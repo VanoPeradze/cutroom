@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased - 2026-12-04 - Pro timeline: track codes, Roll/Slide in the toolbar, track height
+
+- Track headers show pro codes: **V1/V2** for the recordings, **A1** for their sound, then saved tracks as V3…, A2…, T1… and **ST1** for captions. Track names stay as they are.
+- **Roll** and **Slide** are now in the timeline toolbar next to Select, Slip, Range and Cut. Roll moves the cut between the selected clip and its neighbor to the playhead; Slide moves the selected clip to start at the playhead while its neighbors adjust. When they are unavailable, hovering says why.
+- **Track height S / M / L** in the corner above the track headers makes music, overlay and text tracks smaller or larger. The choice is remembered.
+
 ## Unreleased - 2026-12-04 - Pro workspace: night mode, layouts, dual viewer
 
 - CUTROOM now opens in **night mode** by default, like pro editors. The moon/sun button still switches, and your choice is remembered.

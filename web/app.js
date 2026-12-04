@@ -14,7 +14,7 @@ import { planLayerGroupMove, planLayerGroupRemove, planLayerGroupDuplicate, veri
 import { planLayerGroupFrame, verifyLayerGroupFrame } from "./layer-group-frame.js?v=20261117-match-frame3";
 import { planLayerGroupRelocate, verifyLayerGroupRelocate } from "./layer-group-tracks.js?v=20261116-track-levels2";
 import { applyTranslations, dictionaries } from "./i18n.js?v=1.2-beta";
-import { TimelineView, formatTime, editableClips, timelineDuration, sequenceBlocks, sequenceGaps, sequenceGapClosureIssue, rippleMoveStart } from "./timeline.js?v=20261117-editing-context1-markers1-precision1";
+import { TimelineView, formatTime, editableClips, timelineDuration, sequenceBlocks, sequenceGaps, sequenceGapClosureIssue, rippleMoveStart } from "./timeline.js?v=20261117-editing-context1-markers1-precision1-codes1";
 import { MediaStudio, libraryInsertReadiness, libraryAssetUsage, readLibraryShotMarks } from "./media-studio.js?v=20261117-audio-source1-mixer1-roll1-slide1-take1-ow1-sourceview1-opacity1-ripplechapter1-matchseam1-sourcedrag1-frame1-voiceclean1-tech1-handoff1";
 import { initMediaFrameEditor } from "./viewer-transform.js?v=20261116-transform2";
 import { initTimelineMediaDrop } from "./timeline-media-drop.js?v=20261117-editing-context1-sourcedrag1";
@@ -55,6 +55,7 @@ import { reviewEditingRequest } from "./request-review.js?v=20261116-settings1";
 import { initEditProxies } from "./edit-proxy.js?v=20261204-proxy1";
 import { initLocalImport } from "./local-browser.js?v=20261204-local2";
 import { initWorkspaceLayouts } from "./workspace-layouts.js?v=20261204-layout1";
+import { initTimelinePro } from "./timeline-pro.js?v=20261204-pro1";
 
 const $ = (selector, root = document) => root.querySelector(selector);
 const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
@@ -2445,6 +2446,7 @@ async function boot() {
   if (typeof initReviewMarkers === "function") state.timeline.reviewMarkers = initReviewMarkers(state.timeline.navigation?.bar,
     document.getElementById("timelineMarkersDialog"), {snapshot:reviewMarkerSnapshot,write:writeReviewMarker,
       pause:pauseAllMedia,seek:t=>seekPreview(t),notify:toast});
+  if (typeof initTimelinePro === "function") state.timelinePro = initTimelinePro({ document, window, getTimeline: () => state.timeline });
   initializeEditingPositions();
   initializeKeyboardProfile();
   state.audioMeter = new AudioThresholdView(elements.audioMeterCanvas);

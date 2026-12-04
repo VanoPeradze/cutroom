@@ -387,3 +387,10 @@ Filling tries `os.link` first. A hard link shares the bytes without copying them
 - Shortcuts are Shift+0…4 by `event.code`, ignored in fields, dialogs, with Ctrl/Cmd/Alt or on repeat. No keyboard profile binds Shift+digits (tested).
 - Source beside Program is CSS only: `#advancedPanel.dual-viewer` widens the inspector column (`--workspace-inspector-width` override) while a source monitor (`.library-source-monitor` or `.source-review-monitor`) is open in the media panel, and gives its video a larger height. No media element moves in the DOM; Focus source keeps its own layout.
 
+## December 4: pro timeline (codes, Roll/Slide, track height)
+
+- `withTrackCodes` in `timeline.js` adds a display-only `code` to header lanes (`data-track-code`, drawn by CSS `::before`). Sources are V1/V2, the source sound A1, saved tracks count up in model order per kind (visual from V3 with two sources, audio from A2, text T1), captions ST1. Labels, ids and stacking are unchanged.
+- `timeline-pro.js` adds Roll and Slide icon buttons to `.timeline-tools`. They press the inspector's existing `[data-roll=playhead]` / `[data-slide=playhead]` commands, mirror their `disabled` state and use the owner's status text as the reason. No new gesture or edit path.
+- Track height (`cutroom-track-height-v1`: small 0.7, medium 1, large 1.5) calls `TimelineView.setTrackScale`, which scales only added media rows (`trackRowHeight`). Source lanes keep their fixed geometry.
+- Fractional output rates (23.976 / 29.97 / 59.94) are not added yet: the edit grid, frame snapping, EDL/FCPXML timecode and every FFmpeg `settb=1/fps` filter assume integer rates (`frame_rates.validate_export_fps`). That needs its own change with exact rationals end to end.
+
