@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased - 2026-12-04 - What you see is what you export: live LUT and scopes
+
+- A loaded **.cube LUT now shows live in the viewer**, applied first like the export does, with the look and sliders on top. Before, the LUT appeared only in the exported file.
+- **Scopes** in the viewer header: **Waveform**, **RGB Parade**, **Vectorscope** (with 75% color targets and a skin-tone line) and **Histogram**. They read the graded picture and warn about clipped highlights or crushed blacks.
+
 ## Unreleased - 2026-12-04 - Pro timeline: track codes, Roll/Slide in the toolbar, track height
 
 - Track headers show pro codes: **V1/V2** for the recordings, **A1** for their sound, then saved tracks as V3…, A2…, T1… and **ST1** for captions. Track names stay as they are.

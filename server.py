@@ -32,7 +32,7 @@ from cutroom.director import analyze_project, refine_project
 from cutroom.edit_styles import UnknownEditStyle, get_edit_style, public_edit_styles, public_style_families
 from cutroom.editing import ManualEditError, apply_manual_edit, apply_source_review_edit, strip_private_edit_history
 from cutroom.reel_proposals import reel_proposal
-from cutroom.grading import LUT_MAX_BYTES, GradingError, normalize_color, normalize_keyframes, save_lut
+from cutroom.grading import LUT_MAX_BYTES, GradingError, lut_path, normalize_color, normalize_keyframes, save_lut
 from cutroom.posting_kit import PostingKitError, PostingKitUnavailable, ai_posting_kit, build_posting_kit
 from cutroom.auto_style import recommend_style
 from cutroom.clip_board import ClipBoardError, build_clip_board, DEFAULT_COUNT as DEFAULT_CLIP_COUNT, DEFAULT_LENGTH as DEFAULT_CLIP_LENGTH
@@ -1503,6 +1503,17 @@ def create_app(settings: Settings | None = None) -> Flask:
         name = re.sub(r"[\x00-\x1f\x7f]", "", str(request.args.get("name") or "LUT")).strip()[:120] or "LUT"
         return jsonify({"lut": {"id": lut_id, "name": name}})
 
+    @app.get("/api/projects/<project_id>/luts/<lut_id>")
+    def read_lut(project_id: str, lut_id: str):
+        # The canonical stored .cube, so the viewer can show the same LUT live.
+        store.load(project_id)
+        path = lut_path(store.project_dir(project_id), {"lut_id": lut_id})
+        if path is None:
+            raise APIInputError("lut_not_found", "This LUT is not in the project.", 404)
+        response = Response(path.read_text(encoding="utf-8"), mimetype="text/plain")
+        response.headers["Cache-Control"] = "private, max-age=31536000, immutable"
+        return response
+
     @app.post("/api/projects/<project_id>/reel-proposal")
     def review_reel_candidate(project_id: str):
         payload = _json_object()
@@ -2086,9 +2097,13 @@ def create_app(settings: Settings | None = None) -> Flask:
 
     @app.get("/api/local-files")
     def browse_local_files():
-        # Names on this computer are private: same-site requests only.
-        if request.headers.get("Sec-Fetch-Site", "").lower() == "cross-site":
-            raise APIInputError("cross_site_request", "Cross-site API requests are not allowed.", 403)
+        # Names on this computer are private: only CUTROOM's own page may list
+        # them (loopback Host is already enforced for every API request).
+        if request.headers.get("Sec-Fetch-Site", "same-origin").lower() not in {"same-origin", "none"}:
+            raise APIInputError("cross_site_request", "Only CUTROOM's own window can list this computer's folders.", 403)
+        origin = request.headers.get("Origin")
+        if origin and not _origin_matches_request(origin):
+            raise APIInputError("invalid_origin", "The request origin does not match this CUTROOM instance.", 403)
         from cutroom.local_files import LocalFileError, listing, roots
         path = request.args.get("path")
         if not path:

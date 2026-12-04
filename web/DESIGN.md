@@ -394,3 +394,10 @@ Filling tries `os.link` first. A hard link shares the bytes without copying them
 - Track height (`cutroom-track-height-v1`: small 0.7, medium 1, large 1.5) calls `TimelineView.setTrackScale`, which scales only added media rows (`trackRowHeight`). Source lanes keep their fixed geometry.
 - Fractional output rates (23.976 / 29.97 / 59.94) are not added yet: the edit grid, frame snapping, EDL/FCPXML timecode and every FFmpeg `settb=1/fps` filter assume integer rates (`frame_rates.validate_export_fps`). That needs its own change with exact rationals end to end.
 
+## December 4: live LUT and scopes
+
+- `GET /api/projects/<id>/luts/<lut_id>` returns the canonical stored `.cube` (content-hash id, so it is cached as immutable; unknown ids are 404 through `grading.lut_path`).
+- `live-grade.js` lays a WebGL2 canvas over each preview video while the grade has a LUT. The shader samples a 3D texture at texel centers (trilinear; FFmpeg uses tetrahedral, so values match closely, not bit for bit). The canvas copies the video's computed `object-fit`, `object-position`, `transform` and `transform-origin`, so layouts, framing and zoom line up. The pane's existing CSS grade (look and sliders) applies on top, matching the export order (lut3d, then look, then eq/temperature). Without WebGL2 the old note ("applied on export") stays.
+- `color-motion.js` reports the shown grade through `onGrade`, including unsaved slider moves, and the note says when the LUT is live.
+- `scopes.js` samples the graded picture at 192×108 about 8 times a second while open: the live LUT canvas when present, else the video, drawn with the same CSS grade through `ctx.filter`. Waveform/Parade use 128 levels, the vectorscope uses Rec. 709 Cb/Cr, clipping hints use luma (≥250 or ≤4). Nothing is sampled while the panel is closed.
+

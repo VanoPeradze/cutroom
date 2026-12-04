@@ -34,7 +34,7 @@ import {planGroupJoin,verifyGroupJoin} from "./group-join.js?v=20261118-join1-ti
 import {takeContext, planTake, verifyTake, initTakeReplacement} from "./replace-take.js?v=20261118-take1";
 import { rollPair, planRoll, verifyRoll, initRollingEdit } from "./rolling-edit.js?v=20261118-slide1";
 import { makeExportRangePlan, sameExportRangePlan, exportFrameTime, exportRangeLabel } from "./range-export.js?v=20261117-1";
-import { initColorMotion } from "./color-motion.js?v=20261128-autozoom1";
+import { initColorMotion } from "./color-motion.js?v=20261128-autozoom1-live1";
 import { initFirstRecordingGuide } from "./first-recording-guide.js?v=20261117-firstrecording1";
 import { KEYBOARD_PROFILES, resolveEditorShortcut, isEditorTransportSpace, shortcutRows } from "./keyboard.js?v=20261116-slip1-markers1-markrange1-shuttle1";
 import { AudioThresholdView } from "./audio-meter.js?v=20261112-workbench1";
@@ -56,6 +56,9 @@ import { initEditProxies } from "./edit-proxy.js?v=20261204-proxy1";
 import { initLocalImport } from "./local-browser.js?v=20261204-local2";
 import { initWorkspaceLayouts } from "./workspace-layouts.js?v=20261204-layout1";
 import { initTimelinePro } from "./timeline-pro.js?v=20261204-pro1";
+import { initLiveGrade } from "./live-grade.js?v=20261204-grade1";
+import { initScopes } from "./scopes.js?v=20261204-scopes1";
+import { colorCssFilter } from "./color-motion.js?v=20261128-autozoom1-live1";
 
 const $ = (selector, root = document) => root.querySelector(selector);
 const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
@@ -684,7 +687,15 @@ function initColorMotionPanel() {
   if (typeof initColorMotion !== "function" || !root || state.colorMotion) return;
   const summary = document.querySelector("#colorMotionSection > summary");
   if (summary) summary.textContent = uiCopy("צבע ותנועה", "Color & motion");
+  // The export applies the LUT before the look and sliders; the viewer too.
+  state.liveGrade = typeof initLiveGrade !== "function" ? null : initLiveGrade({
+    document, window, getProject: () => state.project,
+    videos: [document.getElementById("previewA"), document.getElementById("previewB")],
+    onStatus: () => state.colorMotion?.render?.(),
+  });
   state.colorMotion = initColorMotion(root, {
+    onGrade: (color) => { void state.liveGrade?.sync(state.project?.id, color); },
+    lutLive: () => Boolean(state.liveGrade?.status().live),
     getProject: () => {
       // Include unsaved edits so a re-render never snaps sliders back.
       const queue = state.project ? state.saveQueues.get(state.project.id) : null;
@@ -2371,6 +2382,12 @@ async function boot() {
     document, window, api, getProject: () => state.project,
     mount: document.querySelector("#advancedPanel .studio-header-actions"),
     onChange: () => { if (state.project?.sources?.A) setupPreviewSources(); },
+  });
+  state.scopes = typeof initScopes !== "function" ? null : initScopes({
+    document, window, mount: document.querySelector("#advancedPanel .studio-header-actions"), stage: elements.previewStage,
+    // The graded picture: the live LUT layer when shown, then the viewer's CSS grade.
+    sources: () => [elements.previewA, elements.previewB].map(video => (video && !video.hidden ? state.liveGrade?.layerFor?.(video) || video : null)),
+    gradeFilter: () => (typeof colorCssFilter === "function" ? colorCssFilter(state.project?.manual?.color) : "none"),
   });
   initWorkspace({ document, window, resizeIssue: workspaceResizeIssue, translate: (key, fallback) => state.dictionary?.[key] ?? fallback, onResize: () => state.timeline?.scheduleDraw(), openShortcuts: () => { renderKeyboardHelp(); elements.keyboardDialog.showModal(); } });
   if (typeof initWorkspaceLayouts === "function") {

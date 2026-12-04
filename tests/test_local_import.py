@@ -57,6 +57,8 @@ def test_browse_api_lists_roots_and_blocks_cross_site(app, tmp_path):
     assert client.get(f"/api/local-files?path={tmp_path}").status_code == 200
     assert client.get("/api/local-files?path=/no/such/folder").status_code == 404
     assert client.get("/api/local-files", headers={"Sec-Fetch-Site": "cross-site"}).status_code == 403
+    assert client.get("/api/local-files", headers={"Sec-Fetch-Site": "same-site"}).status_code == 403
+    assert client.get("/api/local-files", headers={"Origin": "http://evil.example"}).status_code == 403
 
 
 def test_local_fill_links_without_copying_and_keeps_original(app, tmp_path):
