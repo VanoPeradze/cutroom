@@ -363,3 +363,12 @@ Export has a stable header and action row around a scrolling body. Back to edit 
 When the media pool is narrowed, list-view Open source and Actions receive separate full-width rows using the existing shelf container. The original controls, their DOM order, drag surface, readiness and usage count stay intact. This addresses the clipped Actions label verified in the earlier 1024px synthetic capture without changing placement semantics.
 
 Verification is recorded in validation-work/editor-flow-20261119/QA.md. New production-render tests compare UI facts against encoded portrait Source, 4:3 Source and 4:5 output after import, edit, Undo/Redo and reopen. This is a bounded local workflow increment, not a release or complete Resolve parity. Current interactive visual acceptance remains unverified because browser control was unavailable and native review approval timed out. Earlier screenshots establish the baseline, not proof of this change's rendered appearance.
+
+
+## December 4: editing proxies (Proxy / Original)
+
+Heavy browser-ready sources get an optional editing proxy, a disposable playback cache in the project's `cache/` folder named by source generation (`edit-proxy-<slot>-<generation>.mp4`). It is never written to `project.json`, so building one does not bump the revision, change a locked track's identity or block a project copy. Export and analysis read the original.
+
+The proxy keeps the original frame rate and start time, scales the short side to 720 px (`edit_proxy_short_side` in config) and puts a keyframe every 0.5 s with no B-frames, so a seek decodes at most half a second. GPU encoders are tried first, then libx264 `veryfast` with `fastdecode`. Proxy jobs use their own single worker and are submitted without a project id, so the many "project has active work" guards never treat an optional cache as blocking work. Source removal, replacement and project deletion cancel and delete them.
+
+The viewer header owns one control: **Proxy | Original**, plus progress or a failure while building, and **Make proxy** for light sources. The choice is a per-browser preference. Switching swaps only the two viewer `<video>` elements, then restores the playhead and play state. Original-footage review, cropping and the embedded-camera editor keep reading the original.

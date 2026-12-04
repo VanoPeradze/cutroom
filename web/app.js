@@ -52,6 +52,7 @@ import { AiDraftReview } from "./ai-draft-review.js?v=20261116-ai-review2";
 import { CaptionAlternatives } from "./caption-alternatives.js?v=20261023";
 import { initCaptionPreview, captionPreviewIssue } from "./caption-preview.js?v=20261128-brand1";
 import { reviewEditingRequest } from "./request-review.js?v=20261116-settings1";
+import { initEditProxies } from "./edit-proxy.js?v=20261204-proxy1";
 
 const $ = (selector, root = document) => root.querySelector(selector);
 const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
@@ -2202,6 +2203,27 @@ function sourceMediaUrl(source) {
   return `${raw}${separator}generation=${encodeURIComponent(generation)}`;
 }
 
+// Viewer playback may use an optional editing proxy; export never does.
+function previewSourceUrl(slot, source) {
+  const base = sourceMediaUrl(source);
+  return state.editProxy ? state.editProxy.url(slot, source, base) : base;
+}
+
+// Switching between proxy and original keeps the playhead and play state.
+function swapPreviewMedia(video, url) {
+  const previous = video.dataset.url || "";
+  const keep = Boolean(state.editProxy?.sameMedia(previous, url)) && video.readyState > 0;
+  const resume = keep ? { time: previewPlaybackTime(), playing: Boolean(state.preview.playing), project: state.project?.id } : null;
+  if (resume?.playing) pauseAllMedia();
+  video.src = url; video.dataset.url = url; video.load();
+  if (!resume || video !== elements.previewA) return;
+  video.addEventListener("loadedmetadata", () => {
+    if (state.project?.id !== resume.project) return;
+    seekPreview(resume.time);
+    if (resume.playing) playPreview();
+  }, { once: true });
+}
+
 function renderUploadLimits() {
   const label = t("uploadLimit").replace("{size}", formatBytes(maxUploadBytes()));
   $$('[data-upload-limit]').forEach((node) => { node.textContent = label; });
@@ -2329,6 +2351,11 @@ async function boot() {
       state.runtimeGeneration += 1;
       await loadSystem();
     },
+  });
+  state.editProxy = typeof initEditProxies !== "function" ? null : initEditProxies({
+    document, window, api, getProject: () => state.project,
+    mount: document.querySelector("#advancedPanel .studio-header-actions"),
+    onChange: () => { if (state.project?.sources?.A) setupPreviewSources(); },
   });
   initWorkspace({ document, window, resizeIssue: workspaceResizeIssue, translate: (key, fallback) => state.dictionary?.[key] ?? fallback, onResize: () => state.timeline?.scheduleDraw(), openShortcuts: () => { renderKeyboardHelp(); elements.keyboardDialog.showModal(); } });
   initializeMediaStudio();
@@ -7469,7 +7496,7 @@ function renderEmbeddedSaveState() {
 
 function previewEmbeddedCameraSelection() {
   if (!state.project?.sources?.A || !elements.previewA || !elements.previewB) return;
-  const sourceUrl = sourceMediaUrl(state.project.sources.A);
+  const sourceUrl = previewSourceUrl("A", state.project.sources.A);
   if (liveEmbeddedCameraRequest() && elements.previewB.dataset.url !== sourceUrl) {
     elements.previewB.src = sourceUrl;
     elements.previewB.dataset.url = sourceUrl;
@@ -7767,6 +7794,7 @@ function setupPreviewSources() {
   const sourceA = state.project.sources?.A;
   const sourceB = state.project.sources?.B;
   if (!sourceA) {
+    state.editProxy?.sync(state.project);
     for (const video of [elements.previewA, elements.previewB]) {
       video.pause(); video.removeAttribute("src"); video.dataset.url = ""; video.load();
     }
@@ -7777,20 +7805,15 @@ function setupPreviewSources() {
     updatePreviewUI(0);
     return;
   }
-  const sourceAUrl = sourceMediaUrl(sourceA);
-  const sourceBUrl = sourceMediaUrl(sourceB);
-  if (elements.previewA.dataset.url !== sourceAUrl) {
-    elements.previewA.src = sourceAUrl; elements.previewA.dataset.url = sourceAUrl; elements.previewA.load();
-  }
+  state.editProxy?.sync(state.project);
+  const sourceAUrl = previewSourceUrl("A", sourceA);
+  const sourceBUrl = sourceB ? previewSourceUrl("B", sourceB) : "";
+  if (elements.previewA.dataset.url !== sourceAUrl) swapPreviewMedia(elements.previewA, sourceAUrl);
   const embedded = embeddedCameraPreviewCandidate();
   if (embedded && embeddedLayoutConfirmed()) {
-    if (elements.previewB.dataset.url !== sourceAUrl) {
-      elements.previewB.src = sourceAUrl; elements.previewB.dataset.url = sourceAUrl; elements.previewB.load();
-    }
+    if (elements.previewB.dataset.url !== sourceAUrl) swapPreviewMedia(elements.previewB, sourceAUrl);
   } else if (sourceB) {
-    if (elements.previewB.dataset.url !== sourceBUrl) {
-      elements.previewB.src = sourceBUrl; elements.previewB.dataset.url = sourceBUrl; elements.previewB.load();
-    }
+    if (elements.previewB.dataset.url !== sourceBUrl) swapPreviewMedia(elements.previewB, sourceBUrl);
   } else {
     elements.previewB.removeAttribute("src"); elements.previewB.load(); elements.previewB.dataset.url = "";
   }

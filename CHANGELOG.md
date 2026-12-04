@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased - 2026-12-04 - Smooth playback with editing proxies
+
+- Heavy recordings (above 720p, above 30 FPS, high bitrate or longer than 10 minutes) now get a light **editing proxy** automatically in the background: 720p on the short side, the same frame rate and timing, and a keyframe every half second. The original stays untouched and **Export always uses the original**.
+- The viewer header has a **Proxy / Original** switch, like proxy mode in pro editors. Switching keeps the playhead and play state. While a proxy is being made you see its progress and can keep editing; playback moves over to it by itself. Light sources show **Make proxy** if you want one anyway.
+- Proxies are made with the GPU encoder when one is available (NVIDIA, Intel, Apple, AMD) and fall back to the CPU. They run on their own worker, so they never delay importing, AI processing or export, and they never change the saved project or its Undo history.
+- Measured on a 60-second 1080p60 test recording with a keyframe every 10 seconds (typical of OBS): showing a frame after a seek went from about 840 ms to about 56 ms (median of 10 seeks, FFmpeg decode).
+
 ## Unreleased - 2026-11-28 - Clips follow your layout
 
 - **Clips → My edit** (the default once there is an edit) finds moments in the finished timeline instead of the raw main recording. Cards, previews and exports show the arranged layout: stacked, side by side, picture in picture or one source, using both recordings and their placement on the timeline. **Whole recording** keeps the previous search across all of source A.
