@@ -107,6 +107,8 @@ SOURCE_TRACK_EDIT_FIELDS = {
     "track_reset": {"slot"},
 }
 JSON_BODY_ENDPOINTS = {
+    "fill_upload_local",
+    "start_edit_proxy",
     "clip_posting_kit",
     "caption_translation",
     "review_ai_draft",

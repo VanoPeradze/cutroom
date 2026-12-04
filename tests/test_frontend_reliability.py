@@ -603,8 +603,11 @@ def test_pre_director_mixer_has_a_live_generation_versioned_composition_preview(
     assert "first-slot-${mixer.firstSlot.toLowerCase()}" in preview
     assert "source?.generation" in media
     assert "generation=${encodeURIComponent(generation)}" in media
-    assert "sourceMediaUrl(sourceA)" in sources
-    assert "elements.previewA.load()" in sources
+    # Proxy/original choice wraps the generation-versioned source URL.
+    assert 'previewSourceUrl("A", sourceA)' in sources
+    assert "const base = sourceMediaUrl(source);" in function_block(APP, "previewSourceUrl", "swapPreviewMedia")
+    assert "swapPreviewMedia(elements.previewA, sourceAUrl)" in sources
+    assert "video.load()" in function_block(APP, "swapPreviewMedia", "setupPreviewSources")
     assert ".source-composition-canvas.composition-stacked.first-slot-a" in CSS
     assert ".source-composition-canvas.composition-side_by_side.first-slot-b" in CSS
 
