@@ -23,3 +23,9 @@
 .local-import-open { white-space:nowrap; }
 /* Media pool technical line (resolution, frame rate, codec). */
 .library-tech { display:block; color:var(--paper-dim); font-size:10.5px; font-variant-numeric:tabular-nums; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+/* Keep the pool title whole next to both import buttons. */
+#studioShelfMedia .shelf-heading:has(.local-import-open) h3 { flex:1 0 auto; white-space:nowrap; }
+/* The technical line gets its own row under name and duration. */
+#studioShelfMedia[data-library-view] :is(.source-library-card,.media-asset):has(> .library-tech) { grid-template-rows:auto auto auto; }
+#studioShelfMedia[data-library-view] :is(.source-library-card,.media-asset):has(> .library-tech) > .library-thumb { grid-row:1 / 4; }
+#studioShelfMedia[data-library-view] :is(.source-library-card,.media-asset) > small.library-tech { grid-column:2 / -1; grid-row:3; }

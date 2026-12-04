@@ -376,6 +376,14 @@ The viewer header owns one control: **Proxy | Original**, plus progress or a fai
 
 ## December 4: add from this computer (media in place)
 
-The engine runs on the user's own computer, so **From computer** lists folders through `GET /api/local-files` (names, sizes and dates only; cross-site requests refused) and imports through the existing reservation flow. After the normal preflight, `POST /uploads/<token>/local` fills the reservation from the chosen path instead of chunked uploads. Finalization, preparation, cancellation and storage checks are unchanged.
+The engine runs on the user's own computer, so **Computer** (Add from this computer) lists folders through `GET /api/local-files` (names, sizes and dates only; cross-site requests refused) and imports through the existing reservation flow. After the normal preflight, `POST /uploads/<token>/local` fills the reservation from the chosen path instead of chunked uploads. Finalization, preparation, cancellation and storage checks are unchanged.
 
 Filling tries `os.link` first. A hard link shares the bytes without copying them, survives the original being moved or renamed, and is never "offline". Removing the project, source or reservation only drops the link. Different volumes, filesystems without links and read-only originals (preparation may open project media for a durable fingerprint) fall back to a local copy. A true reference to an external path, with Relink and Offline states, is intentionally not used: every renderer, copy and cleanup path assumes project-contained media, and a link keeps that invariant.
+
+## December 4: pro workspace (night default, layouts, dual viewer)
+
+- `ui-shell.js` starts in dark when no valid preference is stored; the system theme no longer decides. A stored light/dark choice still wins.
+- `workspace-layouts.js` adds a Layout and Panels section to the top of the Workspace menu. It only calls the existing owners: `workbenchController.setMediaPoolVisible`, and `workspaceController.setInspectorCollapsed / setInspectorWidth / setTimelineHeight / setTimelineExpanded`. Saved layouts (`cutroom-workspace-layouts-v1`, at most 6) store pool/inspector visibility, inspector width, timeline height and the dual flag; sizes are clamped by the workspace as usual.
+- Shortcuts are Shift+0…4 by `event.code`, ignored in fields, dialogs, with Ctrl/Cmd/Alt or on repeat. No keyboard profile binds Shift+digits (tested).
+- Source beside Program is CSS only: `#advancedPanel.dual-viewer` widens the inspector column (`--workspace-inspector-width` override) while a source monitor (`.library-source-monitor` or `.source-review-monitor`) is open in the media panel, and gives its video a larger height. No media element moves in the DOM; Focus source keeps its own layout.
+

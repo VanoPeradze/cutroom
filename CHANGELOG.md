@@ -1,8 +1,15 @@
 # Changelog
 
+## Unreleased - 2026-12-04 - Pro workspace: night mode, layouts, dual viewer
+
+- CUTROOM now opens in **night mode** by default, like pro editors. The moon/sun button still switches, and your choice is remembered.
+- **Workspace → Layout** has ready arrangements: **Edit** (everything at default sizes), **Viewer** (big picture), **Timeline** (tall timeline for cutting) and **Source + Program**. Name and **save your own layout** (panel visibility and sizes) and pick it again later; up to six are kept on this computer.
+- **Panel shortcuts**: Shift+1 media pool, Shift+2 inspector, Shift+3 tall timeline, Shift+4 source beside Program, Shift+0 back to the Edit layout. They never fire while typing.
+- **Source beside Program**: with it on, an opened source plays in a large viewer next to the edited Program, like a dual viewer. Without an open source nothing changes.
+
 ## Unreleased - 2026-12-04 - Add media from this computer without uploading
 
-- **Media pool → From computer** opens a file browser for this computer (home folders, Videos/Movies and every drive). Pick one or more video, audio or image files and they are added without going through the browser upload.
+- **Media pool → Computer** opens a file browser for this computer (home folders, Videos/Movies and every drive). Pick one or more video, audio or image files and they are added without going through the browser upload.
 - On the same drive CUTROOM **links** the file into the project instead of copying it: no wait, no extra disk space, and the original stays where it is. Deleting the project or the clip removes only the link, never your file. Files on another drive, on a drive without link support (for example exFAT cards) or marked read-only are copied locally instead, still without uploading.
 - The media pool shows each recording's resolution, frame rate and codec under its name.
 

@@ -20,8 +20,8 @@ export function localFile(row) {
 export function initLocalImport({ document: doc = document, api, heading, importFiles, remember = window.localStorage } = {}) {
   if (!heading || !api || !importFiles) return null;
   const make = (tag, className = "", text = "") => { const node = doc.createElement(tag); if (className) node.className = className; if (text) node.textContent = text; return node; };
-  const opener = make("button", "shelf-add local-import-open", "From computer");
-  opener.type = "button";
+  const opener = make("button", "shelf-add local-import-open", "Computer");
+  opener.type = "button"; opener.setAttribute("aria-label", "Add from this computer");
   opener.title = "Add files already on this computer without uploading them. On the same drive nothing is copied and no extra space is used.";
   heading.append(opener);
 

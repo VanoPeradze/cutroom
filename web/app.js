@@ -53,7 +53,8 @@ import { CaptionAlternatives } from "./caption-alternatives.js?v=20261023";
 import { initCaptionPreview, captionPreviewIssue } from "./caption-preview.js?v=20261128-brand1";
 import { reviewEditingRequest } from "./request-review.js?v=20261116-settings1";
 import { initEditProxies } from "./edit-proxy.js?v=20261204-proxy1";
-import { initLocalImport } from "./local-browser.js?v=20261204-local1";
+import { initLocalImport } from "./local-browser.js?v=20261204-local2";
+import { initWorkspaceLayouts } from "./workspace-layouts.js?v=20261204-layout1";
 
 const $ = (selector, root = document) => root.querySelector(selector);
 const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
@@ -2371,6 +2372,17 @@ async function boot() {
     onChange: () => { if (state.project?.sources?.A) setupPreviewSources(); },
   });
   initWorkspace({ document, window, resizeIssue: workspaceResizeIssue, translate: (key, fallback) => state.dictionary?.[key] ?? fallback, onResize: () => state.timeline?.scheduleDraw(), openShortcuts: () => { renderKeyboardHelp(); elements.keyboardDialog.showModal(); } });
+  if (typeof initWorkspaceLayouts === "function") {
+    // The workbench mounts its controllers after the editor markup settles.
+    let layoutTries = 0;
+    const mountLayouts = () => {
+      if (state.layouts || layoutTries++ > 40) return;
+      state.layouts = initWorkspaceLayouts({ document, window });
+      if (!state.layouts) setTimeout(mountLayouts, 250);
+    };
+    if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", () => setTimeout(mountLayouts, 0), { once: true });
+    else setTimeout(mountLayouts, 0);
+  }
   initializeMediaStudio();
   initializeTextStudio();
   // Presentation reads the real project/edit clock, never the source-player label.
