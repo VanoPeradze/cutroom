@@ -363,3 +363,41 @@ Export has a stable header and action row around a scrolling body. Back to edit 
 When the media pool is narrowed, list-view Open source and Actions receive separate full-width rows using the existing shelf container. The original controls, their DOM order, drag surface, readiness and usage count stay intact. This addresses the clipped Actions label verified in the earlier 1024px synthetic capture without changing placement semantics.
 
 Verification is recorded in validation-work/editor-flow-20261119/QA.md. New production-render tests compare UI facts against encoded portrait Source, 4:3 Source and 4:5 output after import, edit, Undo/Redo and reopen. This is a bounded local workflow increment, not a release or complete Resolve parity. Current interactive visual acceptance remains unverified because browser control was unavailable and native review approval timed out. Earlier screenshots establish the baseline, not proof of this change's rendered appearance.
+
+
+## December 4: editing proxies (Proxy / Original)
+
+Heavy browser-ready sources get an optional editing proxy, a disposable playback cache in the project's `cache/` folder named by source generation (`edit-proxy-<slot>-<generation>.mp4`). It is never written to `project.json`, so building one does not bump the revision, change a locked track's identity or block a project copy. Export and analysis read the original.
+
+The proxy keeps the original frame rate and start time, scales the short side to 720 px (`edit_proxy_short_side` in config) and puts a keyframe every 0.5 s with no B-frames, so a seek decodes at most half a second. GPU encoders are tried first, then libx264 `veryfast` with `fastdecode`. Proxy jobs use their own single worker and are submitted without a project id, so the many "project has active work" guards never treat an optional cache as blocking work. Source removal, replacement and project deletion cancel and delete them.
+
+The viewer header owns one control: **Proxy | Original**, plus progress or a failure while building, and **Make proxy** for light sources. The choice is a per-browser preference. Switching swaps only the two viewer `<video>` elements, then restores the playhead and play state. Original-footage review, cropping and the embedded-camera editor keep reading the original.
+
+
+## December 4: add from this computer (media in place)
+
+The engine runs on the user's own computer, so **Computer** (Add from this computer) lists folders through `GET /api/local-files` (names, sizes and dates only; cross-site requests refused) and imports through the existing reservation flow. After the normal preflight, `POST /uploads/<token>/local` fills the reservation from the chosen path instead of chunked uploads. Finalization, preparation, cancellation and storage checks are unchanged.
+
+Filling tries `os.link` first. A hard link shares the bytes without copying them, survives the original being moved or renamed, and is never "offline". Removing the project, source or reservation only drops the link. Different volumes, filesystems without links and read-only originals (preparation may open project media for a durable fingerprint) fall back to a local copy. A true reference to an external path, with Relink and Offline states, is intentionally not used: every renderer, copy and cleanup path assumes project-contained media, and a link keeps that invariant.
+
+## December 4: pro workspace (night default, layouts, dual viewer)
+
+- `ui-shell.js` starts in dark when no valid preference is stored; the system theme no longer decides. A stored light/dark choice still wins.
+- `workspace-layouts.js` adds a Layout and Panels section to the top of the Workspace menu. It only calls the existing owners: `workbenchController.setMediaPoolVisible`, and `workspaceController.setInspectorCollapsed / setInspectorWidth / setTimelineHeight / setTimelineExpanded`. Saved layouts (`cutroom-workspace-layouts-v1`, at most 6) store pool/inspector visibility, inspector width, timeline height and the dual flag; sizes are clamped by the workspace as usual.
+- Shortcuts are Shift+0…4 by `event.code`, ignored in fields, dialogs, with Ctrl/Cmd/Alt or on repeat. No keyboard profile binds Shift+digits (tested).
+- Source beside Program is CSS only: `#advancedPanel.dual-viewer` widens the inspector column (`--workspace-inspector-width` override) while a source monitor (`.library-source-monitor` or `.source-review-monitor`) is open in the media panel, and gives its video a larger height. No media element moves in the DOM; Focus source keeps its own layout.
+
+## December 4: pro timeline (codes, Roll/Slide, track height)
+
+- `withTrackCodes` in `timeline.js` adds a display-only `code` to header lanes (`data-track-code`, drawn by CSS `::before`). Sources are V1/V2, the source sound A1, saved tracks count up in model order per kind (visual from V3 with two sources, audio from A2, text T1), captions ST1. Labels, ids and stacking are unchanged.
+- `timeline-pro.js` adds Roll and Slide icon buttons to `.timeline-tools`. They press the inspector's existing `[data-roll=playhead]` / `[data-slide=playhead]` commands, mirror their `disabled` state and use the owner's status text as the reason. No new gesture or edit path.
+- Track height (`cutroom-track-height-v1`: small 0.7, medium 1, large 1.5) calls `TimelineView.setTrackScale`, which scales only added media rows (`trackRowHeight`). Source lanes keep their fixed geometry.
+- Fractional output rates (23.976 / 29.97 / 59.94) are not added yet: the edit grid, frame snapping, EDL/FCPXML timecode and every FFmpeg `settb=1/fps` filter assume integer rates (`frame_rates.validate_export_fps`). That needs its own change with exact rationals end to end.
+
+## December 4: live LUT and scopes
+
+- `GET /api/projects/<id>/luts/<lut_id>` returns the canonical stored `.cube` (content-hash id, so it is cached as immutable; unknown ids are 404 through `grading.lut_path`).
+- `live-grade.js` lays a WebGL2 canvas over each preview video while the grade has a LUT. The shader samples a 3D texture at texel centers (trilinear; FFmpeg uses tetrahedral, so values match closely, not bit for bit). The canvas copies the video's computed `object-fit`, `object-position`, `transform` and `transform-origin`, so layouts, framing and zoom line up. The pane's existing CSS grade (look and sliders) applies on top, matching the export order (lut3d, then look, then eq/temperature). Without WebGL2 the old note ("applied on export") stays.
+- `color-motion.js` reports the shown grade through `onGrade`, including unsaved slider moves, and the note says when the LUT is live.
+- `scopes.js` samples the graded picture at 192×108 about 8 times a second while open: the live LUT canvas when present, else the video, drawn with the same CSS grade through `ctx.filter`. Waveform/Parade use 128 levels, the vectorscope uses Rec. 709 Cb/Cr, clipping hints use luma (≥250 or ≤4). Nothing is sampled while the panel is closed.
+

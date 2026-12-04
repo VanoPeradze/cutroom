@@ -6,7 +6,9 @@
   const valid = (value) => value === "light" || value === "dark";
   let theme;
   try { theme = localStorage.getItem(storageKey); } catch {}
-  if (!valid(theme)) theme = window.matchMedia?.("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+  // Like pro editors, CUTROOM starts in night mode; Day stays one click away
+  // and a saved choice always wins.
+  if (!valid(theme)) theme = "dark";
 
   function applyTheme(value) {
     theme = value;

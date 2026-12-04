@@ -30,3 +30,6 @@
 .color-lut-row .color-lut-name { flex: 1 0 100%; order: 3; }
 .color-lut-row [hidden] { display: none; }
 .color-lut-row .button { flex: none; white-space: nowrap; }
+/* Live LUT: a WebGL copy of the frame over the video, with the same box rules. */
+.preview-pane .live-grade-layer { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; pointer-events:none; }
+.preview-pane video[hidden] + .live-grade-layer { display:none; }

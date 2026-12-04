@@ -1,0 +1,12 @@
+/* Pro timeline: track codes, Roll/Slide at the playhead and track height. */
+.track-header[data-track-code]::before { content:attr(data-track-code); flex:none; min-width:24px; padding:2px 4px; border-radius:3px; background:var(--surface-inset); color:var(--paper); font:650 10px/1.2 var(--font); font-variant-numeric:tabular-nums; text-align:center; }
+.track-header[data-track-code^="A"]::before { color:var(--cyan-text); }
+.track-header[data-track-code^="T"]::before,.track-header[data-track-code^="ST"]::before { color:var(--paper-dim); }
+/* Roll ][ and Slide [⇄] use the toolbar's icon treatment (text stays the name). */
+.studio-workspace .timeline-tools [data-timeline-command=roll] { --chrome-icon:url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'><path d='M9 5H6v14h3M15 5h3v14h-3M12 3v18'/></svg>"); }
+.studio-workspace .timeline-tools [data-timeline-command=slide] { --chrome-icon:url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'><rect x='7' y='6' width='10' height='12' rx='1'/><path d='M4 12H2m20 0h-2M4 9l-2 3 2 3M20 9l2 3-2 3'/></svg>"); }
+.studio-workspace .timeline-tools [data-timeline-command]:disabled { opacity:.42; }
+.timeline-track-height { position:absolute; z-index:2; inset-block-start:5px; inset-inline-start:8px; display:inline-flex; gap:1px; padding:1px; border:1px solid var(--line); border-radius:4px; background:var(--surface-inset); }
+.timeline-track-height button { width:22px; height:20px; min-height:20px; padding:0; border:0; border-radius:3px; background:transparent; color:var(--muted); font:600 10px/1 var(--font); }
+.timeline-track-height button:hover { color:var(--paper); background:var(--surface-hover); }
+.timeline-track-height button[aria-pressed=true] { background:var(--surface-selected); color:var(--paper); }

@@ -367,7 +367,8 @@ def test_job_manager_separates_background_and_foreground_work():
     jobs = (ROOT / "cutroom" / "jobs.py").read_text(encoding="utf-8")
     assert {"prepare_source", "prepare_asset", "model_install"} <= JobManager.BACKGROUND_KINDS
     assert 'self.background_executor' in jobs
-    assert 'executor = self.background_executor if kind in self.BACKGROUND_KINDS else self.executor' in jobs
+    assert 'else self.background_executor if kind in self.BACKGROUND_KINDS else self.executor' in jobs
+    assert "edit_proxy" in JobManager.PROXY_KINDS and 'self.proxy_executor' in jobs
 
 
 def test_director_uses_honest_evidence_fallback_when_transcription_fails():

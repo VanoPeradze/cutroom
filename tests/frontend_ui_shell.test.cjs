@@ -88,13 +88,13 @@ for (const theme of ["light", "dark"]) {
   });
 }
 
-test("missing and invalid preferences follow the system, with light fallback when unavailable", () => {
+test("missing and invalid preferences start in night mode, like pro editors", () => {
   for (const stored of [null, "sepia", "", "system"]) {
     for (const systemDark of [false, true]) {
-      assert.equal(harness({ stored, systemDark }).root.dataset.theme, systemDark ? "dark" : "light");
+      assert.equal(harness({ stored, systemDark }).root.dataset.theme, "dark");
     }
   }
-  assert.equal(harness({ matchMedia: false }).root.dataset.theme, "light");
+  assert.equal(harness({ matchMedia: false }).root.dataset.theme, "dark");
 });
 
 test("toggling synchronizes theme, accessible state, label, icon, meta color and storage", () => {

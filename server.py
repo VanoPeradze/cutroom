@@ -32,7 +32,7 @@ from cutroom.director import analyze_project, refine_project
 from cutroom.edit_styles import UnknownEditStyle, get_edit_style, public_edit_styles, public_style_families
 from cutroom.editing import ManualEditError, apply_manual_edit, apply_source_review_edit, strip_private_edit_history
 from cutroom.reel_proposals import reel_proposal
-from cutroom.grading import LUT_MAX_BYTES, GradingError, normalize_color, normalize_keyframes, save_lut
+from cutroom.grading import LUT_MAX_BYTES, GradingError, lut_path, normalize_color, normalize_keyframes, save_lut
 from cutroom.posting_kit import PostingKitError, PostingKitUnavailable, ai_posting_kit, build_posting_kit
 from cutroom.auto_style import recommend_style
 from cutroom.clip_board import ClipBoardError, build_clip_board, DEFAULT_COUNT as DEFAULT_CLIP_COUNT, DEFAULT_LENGTH as DEFAULT_CLIP_LENGTH
@@ -107,6 +107,8 @@ SOURCE_TRACK_EDIT_FIELDS = {
     "track_reset": {"slot"},
 }
 JSON_BODY_ENDPOINTS = {
+    "fill_upload_local",
+    "start_edit_proxy",
     "clip_posting_kit",
     "caption_translation",
     "review_ai_draft",
@@ -526,6 +528,9 @@ def _cleanup_old_source(project_root: Path, slot: str, source: Any, keep: Path |
     thumbnails = project_root / "cache" / f"thumbnails-{slot}"
     if thumbnails.is_dir():
         shutil.rmtree(thumbnails)
+    from cutroom.edit_proxy import remove_proxies
+
+    remove_proxies(project_root, slot)
 
 
 _SCREEN_SOURCE_HINTS = frozenset({
@@ -949,7 +954,7 @@ def create_app(settings: Settings | None = None) -> Flask:
             origin = request.headers.get("Origin")
             if origin and not _origin_matches_request(origin):
                 raise APIInputError("invalid_origin", "The request origin does not match this CUTROOM instance.", 403)
-        copy_writers = {"upload_source", "upload_asset", "preflight_upload", "append_upload",
+        copy_writers = {"upload_source", "upload_asset", "preflight_upload", "append_upload", "fill_upload_local",
                         "cancel_upload", "stabilize_source", "retry_asset_preparation", "retry_source_preparation",
                         "delete_source", "cancel_source_upload", "prepare_ai_runtime",
                         "install_model", "upload_lut"}
@@ -1499,6 +1504,17 @@ def create_app(settings: Settings | None = None) -> Flask:
             raise APIInputError("invalid_lut", str(error)) from error
         name = re.sub(r"[\x00-\x1f\x7f]", "", str(request.args.get("name") or "LUT")).strip()[:120] or "LUT"
         return jsonify({"lut": {"id": lut_id, "name": name}})
+
+    @app.get("/api/projects/<project_id>/luts/<lut_id>")
+    def read_lut(project_id: str, lut_id: str):
+        # The canonical stored .cube, so the viewer can show the same LUT live.
+        store.load(project_id)
+        path = lut_path(store.project_dir(project_id), {"lut_id": lut_id})
+        if path is None:
+            raise APIInputError("lut_not_found", "This LUT is not in the project.", 404)
+        response = Response(path.read_text(encoding="utf-8"), mimetype="text/plain")
+        response.headers["Cache-Control"] = "private, max-age=31536000, immutable"
+        return response
 
     @app.post("/api/projects/<project_id>/reel-proposal")
     def review_reel_candidate(project_id: str):
@@ -2081,6 +2097,40 @@ def create_app(settings: Settings | None = None) -> Flask:
                                          transport_lease=request.environ.get("cutroom.upload.transport_lease", ""))
         return jsonify({"upload_token": upload_token, "received_bytes": received})
 
+    @app.get("/api/local-files")
+    def browse_local_files():
+        # Names on this computer are private: only CUTROOM's own page may list
+        # them (loopback Host is already enforced for every API request).
+        if request.headers.get("Sec-Fetch-Site", "same-origin").lower() not in {"same-origin", "none"}:
+            raise APIInputError("cross_site_request", "Only CUTROOM's own window can list this computer's folders.", 403)
+        origin = request.headers.get("Origin")
+        if origin and not _origin_matches_request(origin):
+            raise APIInputError("invalid_origin", "The request origin does not match this CUTROOM instance.", 403)
+        from cutroom.local_files import LocalFileError, listing, roots
+        path = request.args.get("path")
+        if not path:
+            return jsonify({"roots": roots()})
+        try:
+            return jsonify(listing(path))
+        except LocalFileError as error:
+            raise APIInputError("local_folder_unavailable", str(error), 404) from error
+
+    @app.post("/api/projects/<project_id>/uploads/<upload_token>/local")
+    def fill_upload_local(project_id: str, upload_token: str):
+        from cutroom.local_files import LocalFileError, checked_file
+        payload = _json_object()
+        _reject_unknown_fields(payload, {"path"})
+        ticket = upload_storage.get(project_id, upload_token)
+        kinds = {"video"} if ticket.purpose == "source" else {"video", "audio", "image"}
+        try:
+            source = checked_file(payload.get("path"), kinds)
+        except LocalFileError as error:
+            raise APIInputError("local_file_unavailable", str(error), 404) from error
+        if sanitize_filename(source.name) != ticket.filename:
+            raise APIInputError("upload_target_mismatch", "The chosen file does not match this import.", 409)
+        result = upload_storage.fill_from_local(project_id, upload_token, source)
+        return jsonify({"upload_token": upload_token, **result})
+
     @app.post("/api/projects/<project_id>/uploads/<upload_token>/cancel")
     def cancel_upload(project_id: str, upload_token: str):
         with project_job_gate:
@@ -2416,6 +2466,7 @@ def create_app(settings: Settings | None = None) -> Flask:
             for transaction_key in [key for key in upload_transactions if key[0] == project_id]:
                 transaction = upload_transactions.pop(transaction_key)
                 discard_upload_rollback(transaction)
+            app.extensions["cutroom_cancel_edit_proxies"](project_id)
             try:
                 store.delete(project_id)
             except OSError as exc:
@@ -2928,6 +2979,7 @@ def create_app(settings: Settings | None = None) -> Flask:
             for active_job in jobs.active(project_id=project_id, kind="prepare_source"):
                 if str(active_job.dedupe_key).split(":", 1)[0] == slot:
                     jobs.cancel(active_job.id)
+            app.extensions["cutroom_cancel_edit_proxies"](project_id, slot)
             try:
                 project = store.update(project_id, remove)
             except SourceAlreadyMissing:
@@ -3318,6 +3370,68 @@ def create_app(settings: Settings | None = None) -> Flask:
         }
         return jsonify(response), (202 if accepted and latest.status in {"queued", "running"} else 200)
 
+    def edit_proxy_jobs(project_id: str, slot: str | None = None) -> list[Any]:
+        # Proxy jobs are global (project_id=None) so an optional playback cache
+        # never counts as "active work" that blocks editing, export or copying.
+        prefix = f"{project_id}:" + (f"{slot}:" if slot else "")
+        return [job for job in jobs.active(kind="edit_proxy", limit=64) if str(job.dedupe_key).startswith(prefix)]
+
+    def cancel_edit_proxies(project_id: str, slot: str | None = None, wait_seconds: float = 6.0) -> None:
+        active = edit_proxy_jobs(project_id, slot)
+        for job in active:
+            jobs.cancel(job.id)
+        deadline = time.monotonic() + wait_seconds
+        while active and time.monotonic() < deadline:
+            time.sleep(0.1)
+            active = [job for job in active if jobs.get(job.id) and jobs.get(job.id).status in {"queued", "running"}]
+
+    app.extensions["cutroom_cancel_edit_proxies"] = cancel_edit_proxies
+
+    def edit_proxy_view(project: dict[str, Any]) -> dict[str, Any]:
+        from cutroom.edit_proxy import status as proxy_status
+        result = {}
+        for slot in ("A", "B"):
+            source = (project.get("sources") or {}).get(slot)
+            generation = str((source or {}).get("generation") or "")
+            job = next((item for item in edit_proxy_jobs(project["id"], slot) if str(item.dedupe_key).endswith(f":{generation}")), None)
+            result[slot] = proxy_status(store.project_dir(project["id"]), slot, source, settings,
+                                        building=job is not None, progress=job.progress if job else None)
+            if job is not None:
+                result[slot]["job_id"] = job.id
+        return result
+
+    @app.get("/api/projects/<project_id>/edit-proxies")
+    def get_edit_proxies(project_id: str):
+        project = store.load(project_id)
+        return jsonify({"sources": edit_proxy_view(project)})
+
+    @app.post("/api/projects/<project_id>/edit-proxies/<slot>")
+    def start_edit_proxy(project_id: str, slot: str):
+        slot = slot.upper()
+        if slot not in {"A", "B"}:
+            raise APIInputError("invalid_slot", "Slot must be A or B.", 400)
+        payload = _json_object()
+        _reject_unknown_fields(payload, {"generation"})
+        project = store.load(project_id)
+        source = (project.get("sources") or {}).get(slot)
+        if not isinstance(source, dict) or source.get("preparation") not in {None, "ready"}:
+            raise APIInputError("source_not_ready", "Wait until the source is ready before creating a proxy.", 409)
+        generation = str(source.get("generation") or "")
+        if payload.get("generation") not in (None, generation):
+            raise APIInputError("source_changed", "The source changed. Refresh the project.", 409)
+        if not source.get("browser_ready"):
+            raise APIInputError("proxy_not_needed", "This source already plays from a light preview copy.", 409)
+        current = edit_proxy_view(project)[slot]
+        if current.get("status") in {"ready", "building"}:
+            return jsonify({"sources": edit_proxy_view(project)})
+        from cutroom.edit_proxy import proxy_paths
+        proxy_paths(store.project_dir(project_id), slot, generation)  # validates the generation
+        with project_job_gate:
+            copies.require_idle()
+            jobs.submit("edit_proxy", None, _build_edit_proxy, project_id, slot, generation, store, settings,
+                        dedupe_key=f"{project_id}:{slot}:{generation}")
+        return jsonify({"sources": edit_proxy_view(store.load(project_id))}), 202
+
     @app.get("/api/projects/<project_id>/media/<slot>")
     def project_media(project_id: str, slot: str):
         project = store.load(project_id)
@@ -3326,6 +3440,16 @@ def create_app(settings: Settings | None = None) -> Flask:
             return jsonify({"error": "not_found", "message": "Source not found."}), 404
         relative = source.get("preview_relative_path") or source.get("relative_path")
         path = _safe_project_child(store.project_dir(project_id), relative)
+        if request.args.get("playback") == "proxy" and source.get("generation"):
+            # Optional editing proxy: a disposable, seek-friendly playback copy.
+            # A missing proxy silently falls back to the normal preview file.
+            from cutroom.edit_proxy import proxy_paths
+            try:
+                proxy, _failed = proxy_paths(store.project_dir(project_id), slot.upper(), str(source["generation"]))
+            except ValueError:
+                proxy = None
+            if proxy is not None and proxy.is_file():
+                return send_file(proxy, conditional=True, download_name=f"proxy-{slot.upper()}.mp4")
         if (path is None or not path.is_file()) and source.get("browser_ready"):
             # Proxies are disposable caches; a missing one must not hide a
             # compatible original. Do not fall back to unsupported codecs.
@@ -3695,6 +3819,57 @@ def _mark_source_preparation(
         # The source/project was intentionally replaced or removed. Its newer
         # state must never be overwritten by the stale worker finishing.
         return
+
+
+def _build_edit_proxy(
+    context: JobContext,
+    project_id: str,
+    slot: str,
+    generation: str,
+    store: ProjectStore,
+    settings: Settings,
+) -> dict[str, Any]:
+    """Create one optional editing proxy without touching project.json."""
+    from cutroom.edit_proxy import build as build_proxy, proxy_paths
+
+    project_dir = store.project_dir(project_id)
+    last_check = [0.0]
+
+    def source_still_current() -> dict[str, Any]:
+        try:
+            latest = store.load(project_id)
+        except (FileNotFoundError, OSError, ValueError):
+            raise JobCancelled("Project was removed")
+        current = (latest.get("sources") or {}).get(slot)
+        if not isinstance(current, dict) or str(current.get("generation") or "") != generation:
+            raise JobCancelled("Source was replaced")
+        return current
+
+    def cancel_check() -> None:
+        context.check_cancelled()
+        now = time.monotonic()
+        if now - last_check[0] >= 2.0:
+            last_check[0] = now
+            source_still_current()
+
+    source = source_still_current()
+    path = _safe_project_child(project_dir, source.get("relative_path"))
+    if path is None or not path.is_file():
+        raise RuntimeError("The original source file is missing.")
+    proxy, failed = proxy_paths(project_dir, slot, generation)
+    duration = float(source.get("duration") or 0)
+    context.update(0.02, "Creating editing proxy")
+    result = build_proxy(
+        path, proxy, failed, settings, fps=float(source.get("fps") or 0), duration=duration,
+        cancel_check=cancel_check, progress=lambda value, message: context.update(value, message),
+    )
+    try:
+        source_still_current()
+    except JobCancelled:
+        proxy.unlink(missing_ok=True)
+        raise
+    context.update(1.0, "Editing proxy ready")
+    return {"slot": slot, **result}
 
 
 def _prepare_source(

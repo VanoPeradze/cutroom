@@ -1,0 +1,10 @@
+/* Playback media: Proxy / Original, like proxy mode in pro editors. */
+.playback-media { display:inline-flex; align-items:center; gap:0; padding:0; border-radius:3px; background:var(--surface-inset); }
+.playback-media > button[data-playback-media] { height:26px; min-height:26px; padding:2px 8px; border:0; border-radius:2px; background:transparent; color:var(--paper-dim); font-size:11px; font-weight:600; cursor:pointer; }
+.playback-media > button[data-playback-media][aria-pressed=true] { background:var(--surface-selected); color:var(--cyan-text); }
+.playback-media-status { padding:0 6px; color:var(--paper-dim); font-size:11px; font-variant-numeric:tabular-nums; white-space:nowrap; }
+.playback-media-status:empty { visibility:hidden; width:0; padding:0; }
+.playback-media-status[data-state=failed] { color:var(--danger-text, var(--paper)); }
+.playback-media-action { height:26px; min-height:26px; margin-inline-start:2px; padding:2px 8px; border:0; border-radius:2px; background:var(--surface-raised); color:var(--paper); font-size:11px; cursor:pointer; }
+.playback-media > button:focus-visible { outline:2px solid var(--focus, var(--cyan)); outline-offset:1px; }
+

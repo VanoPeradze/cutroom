@@ -231,6 +231,9 @@ class JobContext:
 
 class JobManager:
     BACKGROUND_KINDS = {"prepare_source", "prepare_asset", "model_install"}
+    # Editing proxies are optional playback caches. They get their own single
+    # worker so a long transcode never delays importing or exporting media.
+    PROXY_KINDS = frozenset({"edit_proxy"})
     HEAVY_KINDS = frozenset({"director", "refine", "render", "caption_alternative", "prepare_source", "prepare_asset"})
 
     def __init__(
@@ -251,6 +254,7 @@ class JobManager:
             max_workers=max(1, int(background_workers)),
             thread_name_prefix="cutroom-background",
         )
+        self.proxy_executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="cutroom-proxy")
         self._heavy_slots = threading.BoundedSemaphore(max(1, int(heavy_workers))) if heavy_workers is not None else None
         self.max_pending = max(1, int(max_pending))
         self.per_key_limit = max(1, int(per_key_limit))
@@ -404,7 +408,8 @@ class JobManager:
         kind = normalized_kind
         project_id = normalized_project_id
         key = self._key(kind, project_id, normalized_key)
-        executor = self.background_executor if kind in self.BACKGROUND_KINDS else self.executor
+        executor = (self.proxy_executor if kind in self.PROXY_KINDS
+                    else self.background_executor if kind in self.BACKGROUND_KINDS else self.executor)
         with self.lock:
             self._prune_locked()
             active = [
@@ -608,3 +613,4 @@ class JobManager:
                 self.cancel(job.id)
         self.executor.shutdown(wait=wait, cancel_futures=cancel_pending)
         self.background_executor.shutdown(wait=wait, cancel_futures=cancel_pending)
+        self.proxy_executor.shutdown(wait=wait, cancel_futures=cancel_pending)
