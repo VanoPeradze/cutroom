@@ -372,3 +372,10 @@ Heavy browser-ready sources get an optional editing proxy, a disposable playback
 The proxy keeps the original frame rate and start time, scales the short side to 720 px (`edit_proxy_short_side` in config) and puts a keyframe every 0.5 s with no B-frames, so a seek decodes at most half a second. GPU encoders are tried first, then libx264 `veryfast` with `fastdecode`. Proxy jobs use their own single worker and are submitted without a project id, so the many "project has active work" guards never treat an optional cache as blocking work. Source removal, replacement and project deletion cancel and delete them.
 
 The viewer header owns one control: **Proxy | Original**, plus progress or a failure while building, and **Make proxy** for light sources. The choice is a per-browser preference. Switching swaps only the two viewer `<video>` elements, then restores the playhead and play state. Original-footage review, cropping and the embedded-camera editor keep reading the original.
+
+
+## December 4: add from this computer (media in place)
+
+The engine runs on the user's own computer, so **From computer** lists folders through `GET /api/local-files` (names, sizes and dates only; cross-site requests refused) and imports through the existing reservation flow. After the normal preflight, `POST /uploads/<token>/local` fills the reservation from the chosen path instead of chunked uploads. Finalization, preparation, cancellation and storage checks are unchanged.
+
+Filling tries `os.link` first. A hard link shares the bytes without copying them, survives the original being moved or renamed, and is never "offline". Removing the project, source or reservation only drops the link. Different volumes, filesystems without links and read-only originals (preparation may open project media for a durable fingerprint) fall back to a local copy. A true reference to an external path, with Relink and Offline states, is intentionally not used: every renderer, copy and cleanup path assumes project-contained media, and a link keeps that invariant.

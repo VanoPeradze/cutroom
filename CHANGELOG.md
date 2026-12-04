@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased - 2026-12-04 - Add media from this computer without uploading
+
+- **Media pool → From computer** opens a file browser for this computer (home folders, Videos/Movies and every drive). Pick one or more video, audio or image files and they are added without going through the browser upload.
+- On the same drive CUTROOM **links** the file into the project instead of copying it: no wait, no extra disk space, and the original stays where it is. Deleting the project or the clip removes only the link, never your file. Files on another drive, on a drive without link support (for example exFAT cards) or marked read-only are copied locally instead, still without uploading.
+- The media pool shows each recording's resolution, frame rate and codec under its name.
+
 ## Unreleased - 2026-12-04 - Smooth playback with editing proxies
 
 - Heavy recordings (above 720p, above 30 FPS, high bitrate or longer than 10 minutes) now get a light **editing proxy** automatically in the background: 720p on the short side, the same frame rate and timing, and a keyframe every half second. The original stays untouched and **Export always uses the original**.

@@ -1,0 +1,25 @@
+/* Add from this computer: a compact file browser for linking media in place. */
+.local-browser { width:min(860px, calc(100vw - 32px)); max-height:min(640px, calc(100vh - 32px)); padding:0; border:1px solid var(--line-strong); border-radius:8px; background:var(--surface-raised); color:var(--paper); }
+.local-browser-form { display:flex; flex-direction:column; height:min(640px, calc(100vh - 34px)); margin:0; }
+.local-browser-header { padding:14px 16px 8px; border-bottom:1px solid var(--line); }
+.local-browser-header h2 { margin:0 0 4px; font-size:16px; }
+.local-browser-note { margin:0; color:var(--paper-dim); font-size:12px; }
+.local-browser-body { display:grid; grid-template-columns:160px 1fr; min-height:0; flex:1; }
+.local-browser-places { display:flex; flex-direction:column; gap:2px; padding:8px; overflow:auto; border-inline-end:1px solid var(--line); background:var(--surface-inset); }
+.local-browser-places button { justify-content:flex-start; text-align:start; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.local-browser-main { display:flex; flex-direction:column; min-width:0; min-height:0; }
+.local-browser-bar { display:flex; align-items:center; gap:8px; padding:8px 12px; border-bottom:1px solid var(--line); }
+.local-browser-path { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:var(--paper-dim); font-size:12px; }
+.local-browser-list { flex:1; margin:0; padding:4px 0; overflow:auto; list-style:none; }
+.local-browser-list li > button, .local-browser-list label { display:flex; align-items:center; gap:8px; width:100%; min-height:30px; padding:4px 12px; border:0; background:transparent; color:var(--paper); font-size:13px; text-align:start; cursor:pointer; }
+.local-browser-folder > button::before { content:""; width:14px; height:11px; border-radius:2px; background:var(--paper-dim); opacity:.55; flex:none; }
+.local-browser-list li > button:hover, .local-browser-list label:hover { background:var(--surface-selected); }
+.local-browser-name { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.local-browser-meta { color:var(--paper-dim); font-size:11px; white-space:nowrap; font-variant-numeric:tabular-nums; }
+.local-browser-status { margin:0; padding:6px 12px; color:var(--paper-dim); font-size:12px; }
+.local-browser-status:empty { display:none; }
+.local-browser-actions { display:flex; justify-content:flex-end; gap:8px; padding:10px 16px; border-top:1px solid var(--line); }
+@media (max-width: 640px) { .local-browser-body { grid-template-columns:1fr; } .local-browser-places { flex-direction:row; flex-wrap:wrap; border-inline-end:0; border-bottom:1px solid var(--line); max-height:96px; } }
+.local-import-open { white-space:nowrap; }
+/* Media pool technical line (resolution, frame rate, codec). */
+.library-tech { display:block; color:var(--paper-dim); font-size:10.5px; font-variant-numeric:tabular-nums; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }

@@ -952,7 +952,7 @@ def create_app(settings: Settings | None = None) -> Flask:
             origin = request.headers.get("Origin")
             if origin and not _origin_matches_request(origin):
                 raise APIInputError("invalid_origin", "The request origin does not match this CUTROOM instance.", 403)
-        copy_writers = {"upload_source", "upload_asset", "preflight_upload", "append_upload",
+        copy_writers = {"upload_source", "upload_asset", "preflight_upload", "append_upload", "fill_upload_local",
                         "cancel_upload", "stabilize_source", "retry_asset_preparation", "retry_source_preparation",
                         "delete_source", "cancel_source_upload", "prepare_ai_runtime",
                         "install_model", "upload_lut"}
@@ -2083,6 +2083,36 @@ def create_app(settings: Settings | None = None) -> Flask:
         received = upload_storage.append(project_id, upload_token, int(offset), length, request.stream,
                                          transport_lease=request.environ.get("cutroom.upload.transport_lease", ""))
         return jsonify({"upload_token": upload_token, "received_bytes": received})
+
+    @app.get("/api/local-files")
+    def browse_local_files():
+        # Names on this computer are private: same-site requests only.
+        if request.headers.get("Sec-Fetch-Site", "").lower() == "cross-site":
+            raise APIInputError("cross_site_request", "Cross-site API requests are not allowed.", 403)
+        from cutroom.local_files import LocalFileError, listing, roots
+        path = request.args.get("path")
+        if not path:
+            return jsonify({"roots": roots()})
+        try:
+            return jsonify(listing(path))
+        except LocalFileError as error:
+            raise APIInputError("local_folder_unavailable", str(error), 404) from error
+
+    @app.post("/api/projects/<project_id>/uploads/<upload_token>/local")
+    def fill_upload_local(project_id: str, upload_token: str):
+        from cutroom.local_files import LocalFileError, checked_file
+        payload = _json_object()
+        _reject_unknown_fields(payload, {"path"})
+        ticket = upload_storage.get(project_id, upload_token)
+        kinds = {"video"} if ticket.purpose == "source" else {"video", "audio", "image"}
+        try:
+            source = checked_file(payload.get("path"), kinds)
+        except LocalFileError as error:
+            raise APIInputError("local_file_unavailable", str(error), 404) from error
+        if sanitize_filename(source.name) != ticket.filename:
+            raise APIInputError("upload_target_mismatch", "The chosen file does not match this import.", 409)
+        result = upload_storage.fill_from_local(project_id, upload_token, source)
+        return jsonify({"upload_token": upload_token, **result})
 
     @app.post("/api/projects/<project_id>/uploads/<upload_token>/cancel")
     def cancel_upload(project_id: str, upload_token: str):

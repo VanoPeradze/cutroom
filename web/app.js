@@ -15,7 +15,7 @@ import { planLayerGroupFrame, verifyLayerGroupFrame } from "./layer-group-frame.
 import { planLayerGroupRelocate, verifyLayerGroupRelocate } from "./layer-group-tracks.js?v=20261116-track-levels2";
 import { applyTranslations, dictionaries } from "./i18n.js?v=1.2-beta";
 import { TimelineView, formatTime, editableClips, timelineDuration, sequenceBlocks, sequenceGaps, sequenceGapClosureIssue, rippleMoveStart } from "./timeline.js?v=20261117-editing-context1-markers1-precision1";
-import { MediaStudio, libraryInsertReadiness, libraryAssetUsage, readLibraryShotMarks } from "./media-studio.js?v=20261117-audio-source1-mixer1-roll1-slide1-take1-ow1-sourceview1-opacity1-ripplechapter1-matchseam1-sourcedrag1-frame1-voiceclean1-handoff1";
+import { MediaStudio, libraryInsertReadiness, libraryAssetUsage, readLibraryShotMarks } from "./media-studio.js?v=20261117-audio-source1-mixer1-roll1-slide1-take1-ow1-sourceview1-opacity1-ripplechapter1-matchseam1-sourcedrag1-frame1-voiceclean1-tech1-handoff1";
 import { initMediaFrameEditor } from "./viewer-transform.js?v=20261116-transform2";
 import { initTimelineMediaDrop } from "./timeline-media-drop.js?v=20261117-editing-context1-sourcedrag1";
 import { StabilizationStudio } from "./stabilization-studio.js?v=1.2-beta";
@@ -53,6 +53,7 @@ import { CaptionAlternatives } from "./caption-alternatives.js?v=20261023";
 import { initCaptionPreview, captionPreviewIssue } from "./caption-preview.js?v=20261128-brand1";
 import { reviewEditingRequest } from "./request-review.js?v=20261116-settings1";
 import { initEditProxies } from "./edit-proxy.js?v=20261204-proxy1";
+import { initLocalImport } from "./local-browser.js?v=20261204-local1";
 
 const $ = (selector, root = document) => root.querySelector(selector);
 const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
@@ -2352,6 +2353,18 @@ async function boot() {
       await loadSystem();
     },
   });
+  if (typeof initLocalImport === "function") {
+    const mountLocalImport = () => {
+      if (state.localImport) return;
+      state.localImport = initLocalImport({
+        document, api, heading: document.querySelector("#studioShelfMedia .shelf-heading"),
+        importFiles: files => state.mediaStudio?.uploadFiles(files),
+      });
+    };
+    // After the media pool heading gains its Import button.
+    if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", () => setTimeout(mountLocalImport, 0), { once: true });
+    else setTimeout(mountLocalImport, 0);
+  }
   state.editProxy = typeof initEditProxies !== "function" ? null : initEditProxies({
     document, window, api, getProject: () => state.project,
     mount: document.querySelector("#advancedPanel .studio-header-actions"),
@@ -4486,7 +4499,14 @@ async function uploadWithProgress(url, file, uploadToken, onProgress, onRequest 
     const chunkSize = Number(preflight.chunk_size_bytes);
     if (!Number.isSafeInteger(chunkSize) || chunkSize <= 0) throw new Error("The import chunk size is invalid.");
     notify("sending", 0);
-    for (let offset = 0; offset < file.size;) {
+    if (file.localPath) {
+      // Already on this computer: the engine links (or locally copies) it.
+      const local = await api(`${preflight.upload_url}/local`, { method: "POST", body: JSON.stringify({ path: file.localPath }) });
+      if (Number(local?.received_bytes) !== file.size) throw new Error("The file changed while it was being added. Choose it again.");
+      upload.linked = Boolean(local.linked);
+      notify("sending", 1);
+    }
+    for (let offset = file.localPath ? file.size : 0; offset < file.size;) {
       if (upload.cancelRequested) throw uploadAbortError();
       const chunk = file.slice(offset, Math.min(file.size, offset + chunkSize));
       const result = await sendUploadChunk(preflight.upload_url, chunk, offset, upload,
