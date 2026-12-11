@@ -152,15 +152,24 @@ jobs:
         run: |
           python -m venv "$RUNNER_TEMP/cutroom-regression-venv"
           "$RUNNER_TEMP/cutroom-regression-venv/bin/python" -m pip install -r tests/requirements.txt -c packaging/mac/constraints-macos.txt
+      - name: Diagnose the real FFmpeg reviewed-edit render on Intel
+        if: ${{ matrix.architecture == 'x64' }}
+        timeout-minutes: 7
+        env:
+          PYTHONUNBUFFERED: '1'
+        shell: bash
+        run: |
+          "$RUNNER_TEMP/cutroom-regression-venv/bin/python" -m pytest -o addopts= -o faulthandler_timeout=90 -vv -ra tests/test_ai_draft_review_render.py
       - name: Run the complete Python regression suite with real FFmpeg
-        # Keep the same full collection. Named tests remain visible even if a runner times out.
+        # Ignore pytest.ini reporting-only -q, so the last started test is visible.
+        # Keep the entire test collection and require it to pass on both architectures.
         timeout-minutes: 45
         env:
           PYTHONUNBUFFERED: '1'
         shell: bash
         run: |
           ffmpeg -version
-          "$RUNNER_TEMP/cutroom-regression-venv/bin/python" -m pytest -v -ra --durations=25 --durations-min=0.5
+          "$RUNNER_TEMP/cutroom-regression-venv/bin/python" -m pytest -o addopts= -o faulthandler_timeout=120 -vv -ra --durations=25 --durations-min=0.5
       - name: Run frontend regressions
         timeout-minutes: 3
         run: node --test tests/frontend*.test.cjs
