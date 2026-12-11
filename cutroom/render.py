@@ -1630,7 +1630,10 @@ def _estimate_render_storage(
     # so the final export encodes the audio once.
     normalization_stage_bytes = (output_bytes - audio_bytes + int(math.ceil(whole_duration * STAGE_PCM_BYTES_PER_SECOND))
                                  if normalize_audio else 0)
-    export_work_bytes = output_bytes + normalization_stage_bytes + srt_bytes
+    # The separate AAC pass is small, but exists alongside the final mux.
+    normalization_audio_bytes = (audio_bytes + max(256 * 1024, audio_bytes // 8)
+                                 if normalize_audio else 0)
+    export_work_bytes = output_bytes + normalization_stage_bytes + normalization_audio_bytes + srt_bytes
     project_work_bytes = filter_graph_bytes + ass_bytes + project_commit_bytes
 
     reserve_mb = _finite_float(render_config.get("min_free_mb"), 256.0)
@@ -1647,6 +1650,7 @@ def _estimate_render_storage(
         "encoding_margin_bytes": encoding_margin_bytes,
         "output_bytes": output_bytes,
         "normalization_stage_bytes": normalization_stage_bytes,
+        "normalization_audio_bytes": normalization_audio_bytes,
         "filter_graph_bytes": filter_graph_bytes,
         "caption_ass_bytes": ass_bytes,
         "caption_srt_bytes": srt_bytes,
@@ -2006,6 +2010,7 @@ def render_project(context: JobContext, project_id: str, store: ProjectStore, se
     # QuickTime holds the lossless PCM mix next to the encoded picture and keeps
     # exact frame timing (Matroska's millisecond clock gave 30.001 FPS on copy).
     normalization_stage = settings.exports_dir / f".{safe_name}-{export_id[-8:]}.render-stage.mov"
+    normalization_audio = normalization_stage.with_suffix(".m4a")
     caption_path: Path | None = None
     output_committed = False
     graph_path = store.project_dir(project_id) / "cache" / f"filter-{export_id}.txt"
@@ -2062,17 +2067,20 @@ def render_project(context: JobContext, project_id: str, store: ProjectStore, se
         if normalize_audio:
             context.check_cancelled()
             context.update(0.83, "Normalizing final audio...")
+            # On Intel FFmpeg, interleaving copied video with the buffered
+            # loudnorm/limiter chain can stall. Finish the filtered audio stream
+            # independently, then mux both tracks without re-encoding either.
             normalize_command = [
-                capabilities.executable, "-hide_banner", "-loglevel", "error", "-y",
+                capabilities.executable, "-hide_banner", "-loglevel", "error", "-nostdin", "-y",
                 "-i", str(normalization_stage),
-                "-map", "0:v:0", "-map", "0:a:0", "-c:v", "copy",
+                "-map", "0:a:0", "-vn",
                 "-af", f"{normalization_filter},{scope.audio_trim()}" if scope else normalization_filter,
                 "-c:a", "aac", "-b:a", str(settings.render.get("audio_bitrate", "192k")),
-                "-movflags", "+faststart", "-map_metadata", "-1", "-map_chapters", "-1",
+                "-map_metadata", "-1", "-map_chapters", "-1",
                 "-t", f"{expected_duration:.6f}",
-                "-progress", "pipe:1", "-nostats", str(partial),
+                "-progress", "pipe:1", "-nostats", str(normalization_audio),
             ]
-            normalize_context = _ScaledProgressContext(context, 0.83, 0.96, "Audio")
+            normalize_context = _ScaledProgressContext(context, 0.83, 0.94, "Audio")
             normalize_returncode, normalize_stderr = _run_ffmpeg_process(
                 normalize_context, normalize_command, expected_duration
             )
@@ -2083,6 +2091,23 @@ def render_project(context: JobContext, project_id: str, store: ProjectStore, se
                 raise RuntimeError(
                     f"FFmpeg audio normalization failed{': ' + detail if detail else ''}"
                 )
+            context.check_cancelled()
+            context.update(0.94, "Combining picture and normalized audio...")
+            mux_command = [
+                capabilities.executable, "-hide_banner", "-loglevel", "error", "-nostdin", "-y",
+                "-i", str(normalization_stage), "-i", str(normalization_audio),
+                "-map", "0:v:0", "-map", "1:a:0", "-c", "copy",
+                "-movflags", "+faststart", "-map_metadata", "-1", "-map_chapters", "-1",
+                "-t", f"{expected_duration:.6f}",
+                "-progress", "pipe:1", "-nostats", str(partial),
+            ]
+            mux_context = _ScaledProgressContext(context, 0.94, 0.96, "Combining")
+            mux_returncode, mux_stderr = _run_ffmpeg_process(mux_context, mux_command, expected_duration)
+            if mux_returncode != 0:
+                detail = "\n".join(
+                    line.strip() for line in (mux_stderr or "").splitlines() if line.strip()
+                )[-1600:]
+                raise RuntimeError(f"FFmpeg output mux failed{': ' + detail if detail else ''}")
         context.update(0.97, "Finalizing and verifying output...")
         partial.replace(output)
         metadata = probe_media(output, settings)
@@ -2186,6 +2211,7 @@ def render_project(context: JobContext, project_id: str, store: ProjectStore, se
             caption_ass.unlink(missing_ok=True)
         partial.unlink(missing_ok=True)
         normalization_stage.unlink(missing_ok=True)
+        normalization_audio.unlink(missing_ok=True)
         if not output_committed:
             output.unlink(missing_ok=True)
             if caption_path is not None:
