@@ -1,13 +1,13 @@
 {
-  "bytes": 16611430,
-  "sha256": "fa59f44e34232077e55183f2f0bfbe8f5f8e458e0c1dd303f87336380ea5fc22",
-  "manifest_sha256": "0fd698d6cfedd44f3d9518d457296fceab9bd87c0f0e879dfb9748f84eca4d06",
-  "build_id": "CUTROOM-1.3-beta-mac-20261211-231557",
-  "filename": "CUTROOM-1.3-Beta-combined-d4a3aa7.zip",
-  "url": "https://cutroom-studio--be4lhadycq.expo.app/downloads/CUTROOM-1.3-Beta-combined-d4a3aa7.zip",
+  "bytes": 16610595,
+  "sha256": "75c8d50978f2b969a9645a103f28cd83f136a713a26d701e24202bf91d3824ce",
+  "manifest_sha256": "2fee667ace347c35dafa59e5908816e2336384f3655f31bd8d7b7b8a257009b4",
+  "build_id": "CUTROOM-1.3-beta-mac-20261211-213632",
+  "filename": "CUTROOM-1.3-Beta-combined-7904a45.zip",
+  "url": "https://cutroom-studio--in230h6b1c.expo.app/downloads/CUTROOM-1.3-Beta-combined-7904a45.zip",
   "mirrors": [],
   "version": "1.3-beta",
-  "source_commit": "d4a3aa749620b13bb87e2787d324c2b7aa7325d9",
-  "note": "Built from clean PR #142 audio-normalization fix d4a3aa7. Downloaded immutable staging package matched byte length, SHA-256 and manifest. Both native Mac checks are required before release.",
+  "source_commit": "7904a458854895e198ede31a7fd3254545e3eda9",
+  "note": "Built from clean PR #142 source 7904a45; immutable Expo preview ZIP retrieved and verified by byte length, SHA-256 and manifest. Native qualification pending.",
   "layout": "windows-mac-folders-v1"
 }

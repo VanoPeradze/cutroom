@@ -101,13 +101,15 @@ jobs:
           brew install ffmpeg@7
           echo "$(brew --prefix ffmpeg@7)/bin" >> "$GITHUB_PATH"
       - name: Obtain and verify signed FFmpeg for Intel in temporary runner storage
-        # Static Intel build from evermeet.cx, verified against the publisher's pinned
-        # OpenPGP key. It includes libass, libx264 and vid.stab, which CUTROOM needs.
+        # Match the documented FFmpeg 7 family used by the macOS launcher.
+        # Intel FFmpeg 9.1 stalled in loudness-normalized exports even in an
+        # audio-only pass. Qualify with the signed 7.1.1 Intel test runtime;
+        # do not claim that FFmpeg 9.1 is compatible or remove any test.
         if: ${{ matrix.architecture == 'x64' }}
         timeout-minutes: 8
         shell: bash
         env:
-          FFMPEG_VERSION: '9.1'
+          FFMPEG_VERSION: '7.1.1'
           FFMPEG_SIGNING_KEY: 20F6EA3E0CFD6B4C53447A73476C4B611A660874
         run: |
           set -euo pipefail
