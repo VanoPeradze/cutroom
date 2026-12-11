@@ -4514,7 +4514,7 @@ async function uploadWithProgress(url, file, uploadToken, onProgress, onRequest 
     const preflight = await api(`/api/projects/${route[1]}/uploads/preflight`, {
       method: "POST", body: JSON.stringify({ purpose: upload.purpose, slot: upload.slot || undefined,
         filename: file.name, size_bytes: file.size, upload_token: uploadToken,
-        attach_b_revision: upload.attachRevision }),
+        attach_b_revision: upload.attachRevision, local: file.localPath ? true : undefined }),
     });
     admitted = true;
     rememberUploadStorage(upload, preflight.storage_plan);

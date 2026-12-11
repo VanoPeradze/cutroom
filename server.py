@@ -2048,6 +2048,9 @@ def create_app(settings: Settings | None = None) -> Flask:
         token = payload.get("upload_token")
         if token is not None and not isinstance(token, str):
             raise APIInputError("invalid_upload_token", "The upload token must be a string.")
+        local = payload.get("local", False)
+        if type(local) is not bool:
+            raise APIInputError("invalid_upload_target", "local must be true or false.")
         attach_revision = None
         if "attach_b_revision" in payload:
             attach_revision = payload["attach_b_revision"]
@@ -2076,7 +2079,7 @@ def create_app(settings: Settings | None = None) -> Flask:
             if purpose == "asset" and len(current.get("assets") or {}) >= MAX_ASSETS:
                 raise APIInputError("asset_limit", f"A project can contain at most {MAX_ASSETS} media assets.")
             ticket, facts = upload_storage.admit(project_id, purpose, slot, filename, size, store.project_dir(project_id),
-                                                 token, attach_b_revision=attach_revision)
+                                                 token, attach_b_revision=attach_revision, local=local)
         prefix = f"/api/projects/{project_id}/uploads/{ticket.token}"
         return jsonify({"upload_token": ticket.token, "chunk_size_bytes": CHUNK_BYTES,
                         "received_bytes": 0, "size_bytes": size, "expires_in_seconds": upload_storage.ttl,

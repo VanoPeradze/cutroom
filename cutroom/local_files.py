@@ -28,7 +28,12 @@ def media_kind(path: Path) -> str | None:
 
 
 def roots() -> list[dict[str, str]]:
-    """Places to start browsing: home folders and drives or volumes."""
+    """Places to start browsing: home folders and drives or volumes.
+
+    These are also the only places that can be listed or imported from. A
+    request can name any path, so every path is resolved (following links and
+    ``..``) and must lie inside one of them before anything on disk is read.
+    """
     home = Path.home()
     places: list[tuple[str, Path]] = [("Home", home)]
     for name in ("Videos", "Movies", "Desktop", "Downloads", "Documents", "Pictures", "Music"):
@@ -51,7 +56,6 @@ def roots() -> list[dict[str, str]]:
                 children = []
             for child in children[:32]:
                 places.append((child.name, child))
-        places.append(("Computer", Path("/")))
     seen: set[str] = set()
     result = []
     for label, path in places:
@@ -62,12 +66,44 @@ def roots() -> list[dict[str, str]]:
     return result
 
 
-def checked_directory(value: Any) -> Path:
+def _allowed_bases() -> list[str]:
+    bases = []
+    for place in roots():
+        try:
+            base = os.path.realpath(place["path"])
+        except (OSError, ValueError):
+            continue
+        if base not in bases:
+            bases.append(base)
+    return bases
+
+
+def contained(value: Any, message: str) -> Path:
+    """Resolve a requested path and require it inside a browsing root.
+
+    The returned path is the resolved one, so a symbolic link or ``..`` cannot
+    lead outside the roots after this check.
+    """
     if not isinstance(value, str) or not value or "\0" in value or len(value) > 4096:
-        raise LocalFileError("Choose a folder on this computer.")
-    path = Path(value).expanduser()
-    if not path.is_absolute():
-        raise LocalFileError("Choose a folder on this computer.")
+        raise LocalFileError(message)
+    expanded = os.path.expanduser(value)
+    if not os.path.isabs(expanded):
+        raise LocalFileError(message)
+    try:
+        candidate = os.path.realpath(expanded)
+    except (OSError, ValueError) as error:
+        raise LocalFileError(message) from error
+    for base in _allowed_bases():
+        prefix = base if base.endswith(os.sep) else base + os.sep
+        if candidate == base:
+            return Path(base)
+        if candidate.startswith(prefix):
+            return Path(candidate)
+    raise LocalFileError("CUTROOM only opens files and folders in your home folders and on your drives.")
+
+
+def checked_directory(value: Any) -> Path:
+    path = contained(value, "Choose a folder on this computer.")
     try:
         if not path.is_dir():
             raise LocalFileError("That folder is not available.")
@@ -77,11 +113,7 @@ def checked_directory(value: Any) -> Path:
 
 
 def checked_file(value: Any, kinds: set[str]) -> Path:
-    if not isinstance(value, str) or not value or "\0" in value or len(value) > 4096:
-        raise LocalFileError("Choose a file on this computer.")
-    path = Path(value).expanduser()
-    if not path.is_absolute():
-        raise LocalFileError("Choose a file on this computer.")
+    path = contained(value, "Choose a file on this computer.")
     try:
         if not path.is_file():
             raise LocalFileError("That file is not available.")
@@ -116,7 +148,12 @@ def listing(value: Any) -> dict[str, Any]:
             continue
     folders.sort(key=lambda row: row["name"].lower())
     files.sort(key=lambda row: row["name"].lower())
-    parent = directory.parent if directory.parent != directory else None
+    parent = None
+    if directory.parent != directory:
+        try:
+            parent = contained(str(directory.parent), "")
+        except LocalFileError:
+            parent = None
     return {
         "path": str(directory),
         "parent": str(parent) if parent else None,

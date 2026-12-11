@@ -23,6 +23,8 @@
 - **Media pool → Computer** opens a file browser for this computer (home folders, Videos/Movies and every drive). Pick one or more video, audio or image files and they are added without going through the browser upload.
 - On the same drive CUTROOM **links** the file into the project instead of copying it: no wait, no extra disk space, and the original stays where it is. Deleting the project or the clip removes only the link, never your file. Files on another drive, on a drive without link support (for example exFAT cards) or marked read-only are copied locally instead, still without uploading.
 - The media pool shows each recording's resolution, frame rate and codec under its name.
+- A file that will be linked no longer needs free space for a full copy. When a copy is needed, CUTROOM checks that the whole file fits **before** copying; if it does not, nothing is written and your original and edit are unchanged.
+- The browser opens only your home folders and drives (on Linux, mounted drives under /media and /mnt). Every requested path is resolved, including links and `..`, and must stay inside one of them; the whole-computer "/" entry was removed.
 
 ## Unreleased - 2026-12-04 - Smooth playback with editing proxies
 
