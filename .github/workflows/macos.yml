@@ -91,11 +91,61 @@ jobs:
         with:
           node-version: '22'
       - name: Install compatible FFmpeg 7 with subtitle support from official Homebrew
+        # Homebrew publishes ready-made ffmpeg@7 for Apple Silicon on macOS 15. It
+        # stopped publishing them for macOS 15 Intel, where the install builds about
+        # 58 formulae from source and cannot finish in time.
+        if: ${{ matrix.architecture == 'arm64' }}
         timeout-minutes: 10
         shell: bash
         run: |
           brew install ffmpeg@7
           echo "$(brew --prefix ffmpeg@7)/bin" >> "$GITHUB_PATH"
+      - name: Obtain and verify signed FFmpeg for Intel in temporary runner storage
+        # Static Intel build from evermeet.cx, verified against the publisher's pinned
+        # OpenPGP key. It includes libass, libx264 and vid.stab, which CUTROOM needs.
+        if: ${{ matrix.architecture == 'x64' }}
+        timeout-minutes: 8
+        shell: bash
+        env:
+          FFMPEG_VERSION: '9.1'
+          FFMPEG_SIGNING_KEY: 20F6EA3E0CFD6B4C53447A73476C4B611A660874
+        run: |
+          set -euo pipefail
+          command -v gpg >/dev/null || { echo 'gpg is required to verify FFmpeg' >&2; exit 1; }
+          work="$RUNNER_TEMP/ffmpeg-intel"
+          mkdir -p "$work/bin" "$work/gnupg"
+          chmod 700 "$work/gnupg"
+          export GNUPGHOME="$work/gnupg"
+          fetch() { curl --fail --silent --show-error --location --proto '=https' --tlsv1.2 --retry 3 --output "$1" "$2"; }
+          fetch "$work/signing-key.asc" https://evermeet.cx/ffmpeg/0x1A660874.asc
+          gpg --batch --quiet --import "$work/signing-key.asc"
+          keys="$(gpg --batch --with-colons --fingerprint "$FFMPEG_SIGNING_KEY")"
+          grep -qx "fpr:::::::::${FFMPEG_SIGNING_KEY}:" <<<"$keys" || { echo 'FFmpeg signing key fingerprint mismatch' >&2; exit 1; }
+          for tool in ffmpeg ffprobe; do
+            fetch "$work/$tool.zip" "https://evermeet.cx/ffmpeg/$tool-$FFMPEG_VERSION.zip"
+            fetch "$work/$tool.zip.sig" "https://evermeet.cx/ffmpeg/$tool-$FFMPEG_VERSION.zip.sig"
+            status="$(gpg --batch --status-fd 1 --verify "$work/$tool.zip.sig" "$work/$tool.zip" 2>/dev/null || true)"
+            grep -Eq "^\[GNUPG:\] VALIDSIG .* ${FFMPEG_SIGNING_KEY}\$" <<<"$status" \
+              || { echo "$tool archive signature is not from the pinned key" >&2; exit 1; }
+            listing="$(unzip -Z1 "$work/$tool.zip")"
+            [[ "$listing" == "$tool" ]] || { echo "Unexpected $tool archive contents: $listing" >&2; exit 1; }
+            unzip -q -o "$work/$tool.zip" "$tool" -d "$work/bin"
+            chmod 755 "$work/bin/$tool"
+            archs="$(lipo -archs "$work/bin/$tool")"
+            grep -qw x86_64 <<<"$archs" || { echo "$tool is not an Intel binary" >&2; exit 1; }
+            version="$("$work/bin/$tool" -hide_banner -version)"
+            [[ "${version%%$'\n'*}" == "$tool version $FFMPEG_VERSION"* ]] || { echo "$tool reports an unexpected version" >&2; exit 1; }
+            echo "$tool $FFMPEG_VERSION archive SHA-256: $(shasum -a 256 "$work/$tool.zip" | cut -d ' ' -f 1)" >> "$GITHUB_STEP_SUMMARY"
+          done
+          filters="$("$work/bin/ffmpeg" -nostdin -hide_banner -filters)"
+          encoders="$("$work/bin/ffmpeg" -nostdin -hide_banner -encoders)"
+          for filter in subtitles vidstabdetect vidstabtransform; do
+            grep -Eq "^ [A-Z.|]+ $filter " <<<"$filters" || { echo "FFmpeg lacks the $filter filter" >&2; exit 1; }
+          done
+          for encoder in libx264 aac; do
+            grep -Eq "^ [A-Z.]+ $encoder " <<<"$encoders" || { echo "FFmpeg lacks the $encoder encoder" >&2; exit 1; }
+          done
+          echo "$work/bin" >> "$GITHUB_PATH"
       - name: Install isolated regression dependencies
         timeout-minutes: 8
         shell: bash
