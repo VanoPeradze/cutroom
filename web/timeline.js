@@ -6,6 +6,29 @@ export function timelineDuration(project) {
 }
 
 const CAPTION_ROW_HEIGHT = 26;
+
+/** Pro track codes (V1 A1 T1 ST1) for headers. Display only: names, ids and
+ * stacking stay as saved. Sources are V1/V2 and their sound A1; saved tracks
+ * count upward in model order within their kind. */
+export function withTrackCodes(lanes, layout, state, project) {
+  const sources = ["A", "B"].filter(slot => project?.sources?.[slot]);
+  const order = new Map();
+  const counters = { visual: sources.length, audio: 1, text: 0 };
+  if (state?.enabled) for (const track of state.tracks || []) if (track.kind in counters) order.set(track.id, ++counters[track.kind]);
+  const rows = new Map((layout?.rows || []).map((row, index) => [row.trackId ? `layer-${row.trackId}` : `row-${index}-${row.group}`, row]));
+  return lanes.map(lane => {
+    let code = "";
+    if (lane.key.startsWith("video-")) code = `V${Math.max(1, sources.indexOf(lane.key.slice(6)) + 1)}`;
+    else if (lane.key === "audio") code = "A1";
+    else if (lane.key === "captions") code = "ST1";
+    else if (rows.has(lane.key)) {
+      const row = rows.get(lane.key), kind = row.type in counters ? row.type : "visual";
+      const n = row.trackId && order.has(row.trackId) ? order.get(row.trackId) : ++counters[kind];
+      code = `${kind === "visual" ? "V" : kind === "audio" ? "A" : "T"}${n}`;
+    }
+    return code ? { ...lane, code } : lane;
+  });
+}
 const MIN_CAPTION_SECONDS = .1;
 
 const TIMELINE_FONT = 'Geist, "Noto Sans Hebrew", "Segoe UI", sans-serif';
@@ -1074,6 +1097,21 @@ export class TimelineView {
     return (this.sourceReview || this.scroll.closest?.('.studio-timeline-dock') ? 180 : 310) + (this.hasTrackLanes() ? 68 : 0);
   }
 
+  /** Track height (Small / Medium / Large) scales added media rows only. */
+  trackRowHeight(type) {
+    const base = type === "visual" ? 60 : type === "audio" ? 56 : 44;
+    const scale = [0.7, 1, 1.5].includes(this.trackScale) ? this.trackScale : 1;
+    return Math.round(base * scale);
+  }
+
+  setTrackScale(scale) {
+    const next = [0.7, 1, 1.5].includes(scale) ? scale : 1;
+    if (next === (this.trackScale ?? 1)) return false;
+    this.trackScale = next;
+    this.scheduleDraw();
+    return true;
+  }
+
   mediaRows() {
     if (this.sourceReview) return [];
     const state = timelineLayerTrackState(this.project);
@@ -1092,7 +1130,7 @@ export class TimelineView {
       for (const clip of clips.filter(clip => !known.has(clip.track_id))) rows.push({trackId:null,
         group:`unassigned-${clip.id}`,type:timelineLayerKind(this.project,clip) || "visual",label:"Unassigned track",clips:[clip]});
       let top = this.baseHeight();
-      return rows.map(row => {const height=row.type === "visual" ? 60 : row.type === "audio" ? 56 : 44,
+      return rows.map(row => {const height=this.trackRowHeight(row.type),
         lane={...row,height,top,bottom:top+height};top=lane.bottom;return lane;});
     }
     const rows = [];
@@ -1107,7 +1145,7 @@ export class TimelineView {
     }
     let top = this.baseHeight();
     return rows.map(row => {
-      const height = row.type === 'visual' ? 60 : row.type === 'audio' ? 56 : 44;
+      const height = this.trackRowHeight(row.type);
       const kinds = row.type === 'visual' ? new Set(row.clips.map(clip => this.project.assets[clip.asset_id].kind)) : null;
       const label = row.type === 'visual' ? kinds.size === 1 ? [...kinds][0].toUpperCase() : 'VIDEO / IMAGE'
         : ({music:'MUSIC',voice:'VOICEOVER',effects:'EFFECTS',title:'TEXT',caption:'CAPTIONS'}[row.group] || 'TEXT');
@@ -1423,7 +1461,7 @@ export class TimelineView {
       mute: !state.enabled && row.type === "audio" && names[row.group] && row.group !== "title" && row.group !== "caption" ? row.group : null,
     }));
     if (layout.caption) lanes.push({ key: "captions", label: "Captions", top: layout.caption.top, height: layout.caption.height - 2 });
-    return lanes;
+    return withTrackCodes(lanes, layout, state, this.project);
   }
 
   // One synchronous paint only. Never retain readiness across a frame or use
@@ -1473,6 +1511,7 @@ export class TimelineView {
       item.style.top = `${lane.top}px`; item.style.height = `${lane.height}px`;
       item.classList.toggle("active", Boolean(lane.active));
       item.dataset.lane = lane.key.replace(/-.*$/, "");
+      if (lane.code) item.dataset.trackCode = lane.code; else delete item.dataset.trackCode;
       item.dataset.trackLocked = String(lane.locked === true);
       const managed = Boolean(lane.trackId && typeof this.onTrackManage === "function");
       if (managed && item.firstChild.tagName !== "BUTTON") { const button=document.createElement("button");button.type="button";button.className="track-name track-manage";item.replaceChild(button,item.firstChild); }

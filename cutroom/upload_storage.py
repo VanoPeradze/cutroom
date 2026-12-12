@@ -110,6 +110,10 @@ class UploadTicket:
     # Only the server may associate a preserve-edit source attachment with a
     # reservation. Finalization cannot accidentally fall back to replacement.
     attach_b_revision: int | None = None
+    # A file already on this computer is filled by fill_from_local. It holds no
+    # space until a hard link proves impossible and a local copy must start.
+    local: bool = False
+    copying: bool = False
 
 
 class UploadStorage:
@@ -225,7 +229,11 @@ class UploadStorage:
                         volume = filesystem_id(self.temp_dir)
                         reserved[volume] = reserved.get(volume, 0) + CHUNK_BYTES
                     continue
-                for volume, amount in self._needs(max(0, ticket.size - ticket.received), "chunked-v1", ticket.path.parent).items():
+                if ticket.local and not ticket.copying and not ticket.transport_busy and not ticket.received:
+                    continue
+                buffer = 0 if ticket.copying or ticket.local and not ticket.transport_busy else CHUNK_BYTES
+                for volume, amount in self._needs(max(0, ticket.size - ticket.received), "chunked-v1", ticket.path.parent,
+                                                  chunk_buffer_bytes=buffer).items():
                     reserved[volume] = reserved.get(volume, 0) + amount
             for key, needs in self.legacy.items():
                 if key != legacy_id:
@@ -295,7 +303,7 @@ class UploadStorage:
 
     def admit(self, project_id: str, purpose: str, slot: str | None, filename: str, size: int,
               project_root: Path, token: str | None = None, *,
-              attach_b_revision: int | None = None) -> tuple[UploadTicket, dict[str, Any]]:
+              attach_b_revision: int | None = None, local: bool = False) -> tuple[UploadTicket, dict[str, Any]]:
         with self.lock:
             if self.copy_guard is not None:
                 self.copy_guard()
@@ -309,13 +317,17 @@ class UploadStorage:
                 raise UploadStorageError("too_many_uploads", "Too many imports are pending. Finish or cancel an import and try again.", 429)
             if any(t.project_id == project_id and (purpose == "asset" or t.purpose == "asset" or t.slot == slot) for t in self.tickets.values()):
                 raise UploadStorageError("project_busy", "An import is already pending for this project or source.")
-            facts = self.require(size, data_path=project_root / "media")
+            # A local file on the project's drive is hard-linked without using
+            # space, so its full size is checked only if a copy turns out to be
+            # needed (fill_from_local). Browser transfers reserve it now.
+            facts = (self.require(0, data_path=project_root / "media", chunk_buffer_bytes=0) if local
+                     else self.require(size, data_path=project_root / "media"))
             identity = uuid.uuid4().hex
             path = project_root / "media" / f".incoming-{identity}"
             if path.exists() or path.is_symlink():
                 raise UploadStorageError("upload_conflict", "The staging reservation changed. Try importing again.")
             ticket = UploadTicket(project_id, token, purpose, slot, filename, size, path,
-                                  attach_b_revision=attach_b_revision)
+                                  attach_b_revision=attach_b_revision, local=local)
             try:
                 self._journal(ticket, identity)
             except OSError as error:
@@ -377,6 +389,76 @@ class UploadStorage:
                 ticket.received += count
                 ticket.updated = time.monotonic()
                 return ticket.received
+        except BaseException as error:
+            with self.lock:
+                ticket.cancelled = True
+            if is_storage_full(error):
+                raise self.storage_error(ticket) from error
+            raise
+        finally:
+            with self.lock:
+                ticket.busy = False
+                if ticket.cancelled:
+                    self._remove(ticket)
+
+    def fill_from_local(self, project_id: str, token: str, source: Path) -> dict[str, Any]:
+        """Fill a reserved upload from a file already on this computer.
+
+        A hard link is tried first: no bytes are copied and no extra disk space
+        is used, and deleting the project later removes only the link, never
+        the user's original. A file on another drive, on a filesystem without
+        hard links or without write permission is copied locally instead.
+        """
+        with self.lock:
+            ticket = self.get(project_id, token)
+            if ticket.busy or ticket.finalizing or ticket.transport_busy or ticket.received:
+                raise UploadStorageError("upload_busy", "This upload already has a request in progress.")
+            try:
+                stat = source.stat()
+            except OSError as error:
+                raise UploadStorageError("local_file_missing", "The file is no longer on this computer.", 404) from error
+            if stat.st_size != ticket.size:
+                raise UploadStorageError("local_file_changed", "The file changed size. Choose it again.")
+            ticket.busy = True
+            ticket.updated = time.monotonic()
+        linked = False
+        try:
+            ticket.path.parent.mkdir(parents=True, exist_ok=True)
+            if ticket.path.exists() or ticket.path.is_symlink():
+                raise UploadStorageError("upload_conflict", "The staging reservation changed. Try importing again.")
+            if os.access(source, os.W_OK):
+                try:
+                    os.link(source, ticket.path)
+                    linked = True
+                except OSError:
+                    linked = False
+            if not linked:
+                # Another drive, a read-only original or no hard-link support:
+                # check the whole copy fits before the first byte is written.
+                with self.lock:
+                    self.require(ticket.size, exclude=ticket, data_path=ticket.path.parent, chunk_buffer_bytes=0)
+                    ticket.copying = True
+                count = 0
+                with source.open("rb") as reader, ticket.path.open("xb") as handle:
+                    while True:
+                        if ticket.cancelled:
+                            raise UploadStorageError("upload_cancelled", "The upload was cancelled.")
+                        chunk = reader.read(8 * 1024**2)
+                        if not chunk:
+                            break
+                        handle.write(chunk)
+                        count += len(chunk)
+                        with self.lock:
+                            ticket.received = min(count, ticket.size - 1)
+                            ticket.updated = time.monotonic()
+                    handle.flush()
+                    os.fsync(handle.fileno())
+                if count != ticket.size:
+                    raise UploadStorageError("local_file_changed", "The file changed while it was being imported. Choose it again.")
+            with self.lock:
+                ticket.received = ticket.size
+                ticket.updated = time.monotonic()
+            return {"received_bytes": ticket.size, "linked": linked}
         except BaseException as error:
             with self.lock:
                 ticket.cancelled = True

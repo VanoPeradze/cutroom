@@ -109,5 +109,10 @@ def test_api_uploads_a_lut_and_saves_the_grade(tmp_path, monkeypatch):
     assert saved.status_code == 200
     assert saved.get_json()["project"]["manual"]["color"]["lut_id"] == lut["id"]
     assert client.patch(base, json={"manual": {"color": {"look": "neon"}}}).status_code == 400
+    stored = client.get(f"{base}/luts/{lut['id']}")
+    assert stored.status_code == 200 and stored.mimetype == "text/plain"
+    assert stored.get_data(as_text=True).startswith("LUT_3D_SIZE 17\n")
+    assert client.get(f"{base}/luts/0123456789abcdef").status_code == 404
+    assert client.get(f"{base}/luts/..%2Fproject").status_code == 404
     assert client.patch(base, json={"manual": {"keyframes": [{"time": 1, "zoom": 5}]}}).status_code == 400
     app.extensions["cutroom_jobs"].shutdown(wait=True, cancel_pending=True)

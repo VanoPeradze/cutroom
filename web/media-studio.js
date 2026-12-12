@@ -95,6 +95,18 @@ export function libraryVideoAt(project, time = null, trackOrder = null) {
 }
 
 // Library rows show a frame (or a waveform for sound) and the clip length.
+// Technical facts for the media pool, like the clip columns in pro editors.
+export function libraryTechnical(media) {
+  const width = Number(media?.width) || 0, height = Number(media?.height) || 0;
+  if (!width || !height) return '';
+  const parts = [`${width}×${height}`];
+  const fps = Number(media?.fps) || 0;
+  if (fps > 0) parts.push(`${Math.abs(fps - Math.round(fps)) < .01 ? Math.round(fps) : fps.toFixed(2)} fps`);
+  const codec = String(media?.video_codec || '').trim();
+  if (codec && codec !== 'unknown') parts.push(codec.toUpperCase());
+  return parts.join(' · ');
+}
+
 function libraryClock(seconds) {
   const value = Math.max(0, Math.round(Number(seconds) || 0));
   return `${String(Math.floor(value / 60)).padStart(2, '0')}:${String(value % 60).padStart(2, '0')}`;
@@ -2011,7 +2023,9 @@ export class MediaStudio {
         const badge = document.createElement('b'); badge.textContent = slot;
         const copy = document.createElement('span'); copy.textContent = source.name || `Source ${slot}`; card.title = `Review source ${slot}: ${copy.textContent}`;
         const detail = document.createElement('small'); detail.dataset.kind = 'video'; detail.textContent = `${slot} · ${libraryClock(source.duration)}`;
-        card.append(thumb,badge,copy,detail); card.addEventListener('click', () => this.options.reviewSource?.(slot)); this.sourceLibrary.append(card);
+        card.append(thumb,badge,copy,detail);
+        const tech = libraryTechnical(source); if (tech) { const line = document.createElement('small'); line.className = 'library-tech'; line.textContent = tech; card.append(line); card.title += ` · ${tech}`; }
+        card.addEventListener('click', () => this.options.reviewSource?.(slot)); this.sourceLibrary.append(card);
       }
     }
     const usage=libraryAssetUsage(project);
@@ -2024,6 +2038,7 @@ export class MediaStudio {
       });
       const title = document.createElement('span'); title.textContent = asset.name; title.title = asset.name; card.append(title);
       const meta = document.createElement('small'); meta.className = 'media-asset-meta'; meta.dataset.kind = asset.kind; meta.textContent = asset.kind === 'image' ? 'Image' : `${asset.kind === 'audio' ? 'Audio' : 'Video'} · ${libraryClock(asset.duration)}`; card.append(meta);
+      const assetTech = asset.kind === 'audio' ? '' : libraryTechnical(asset); if (assetTech) { const line = document.createElement('small'); line.className = 'library-tech'; line.textContent = assetTech; card.append(line); }
       const button = document.createElement('button'); button.type = 'button'; button.dataset.asset = asset.id;
       button.textContent = asset.status === 'ready' ? asset.kind === 'video' ? '+ Overlay' : '+ Add' : asset.status || 'Preparing'; button.disabled = asset.status !== 'ready'; card.append(button); library.append(card);
       if (asset.kind === 'video') {

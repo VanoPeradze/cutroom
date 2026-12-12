@@ -198,6 +198,7 @@ export function initColorMotion(root, options) {
     const filter = colorCssFilter(color);
     stage.style.setProperty("--grade-filter", filter);
     stage.classList.toggle("is-graded", filter !== "none");
+    options.onGrade?.(color);
   }
   function previewMotion(frame) {
     if (!stage) return;
@@ -222,7 +223,9 @@ export function initColorMotion(root, options) {
     lutName.textContent = color.lut_id ? `LUT: ${color.lut_name || "LUT"}` : copy("לא נבחר LUT", "No LUT selected");
     lutRemove.hidden = !color.lut_id;
     colorNote.textContent = color.lut_id
-      ? copy("התצוגה המקדימה משוערת. ה־LUT מוחל במלואו בייצוא.", "The preview is approximate. The LUT is applied in full on export.")
+      ? options.lutLive?.()
+        ? copy("ה־LUT מוצג בצופה בזמן אמת, כמו בייצוא. הלוק והסליידרים קרובים לייצוא.", "The LUT is shown live in the viewer, as on export. Look and sliders closely match export.")
+        : copy("התצוגה המקדימה משוערת. ה־LUT מוחל במלואו בייצוא.", "The preview is approximate. The LUT is applied in full on export.")
       : copy("התצוגה המקדימה קרובה לייצוא. לחיצה כפולה על סליידר מאפסת אותו.", "The preview closely matches export. Double-click a slider to reset it.");
   }
   function renderKeyframes() {

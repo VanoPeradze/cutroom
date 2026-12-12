@@ -14,8 +14,8 @@ import { planLayerGroupMove, planLayerGroupRemove, planLayerGroupDuplicate, veri
 import { planLayerGroupFrame, verifyLayerGroupFrame } from "./layer-group-frame.js?v=20261117-match-frame3";
 import { planLayerGroupRelocate, verifyLayerGroupRelocate } from "./layer-group-tracks.js?v=20261116-track-levels2";
 import { applyTranslations, dictionaries } from "./i18n.js?v=1.2-beta";
-import { TimelineView, formatTime, editableClips, timelineDuration, sequenceBlocks, sequenceGaps, sequenceGapClosureIssue, rippleMoveStart } from "./timeline.js?v=20261117-editing-context1-markers1-precision1";
-import { MediaStudio, libraryInsertReadiness, libraryAssetUsage, readLibraryShotMarks } from "./media-studio.js?v=20261117-audio-source1-mixer1-roll1-slide1-take1-ow1-sourceview1-opacity1-ripplechapter1-matchseam1-sourcedrag1-frame1-voiceclean1-handoff1";
+import { TimelineView, formatTime, editableClips, timelineDuration, sequenceBlocks, sequenceGaps, sequenceGapClosureIssue, rippleMoveStart } from "./timeline.js?v=20261117-editing-context1-markers1-precision1-codes1";
+import { MediaStudio, libraryInsertReadiness, libraryAssetUsage, readLibraryShotMarks } from "./media-studio.js?v=20261117-audio-source1-mixer1-roll1-slide1-take1-ow1-sourceview1-opacity1-ripplechapter1-matchseam1-sourcedrag1-frame1-voiceclean1-tech1-handoff1";
 import { initMediaFrameEditor } from "./viewer-transform.js?v=20261116-transform2";
 import { initTimelineMediaDrop } from "./timeline-media-drop.js?v=20261117-editing-context1-sourcedrag1";
 import { StabilizationStudio } from "./stabilization-studio.js?v=1.2-beta";
@@ -34,7 +34,7 @@ import {planGroupJoin,verifyGroupJoin} from "./group-join.js?v=20261118-join1-ti
 import {takeContext, planTake, verifyTake, initTakeReplacement} from "./replace-take.js?v=20261118-take1";
 import { rollPair, planRoll, verifyRoll, initRollingEdit } from "./rolling-edit.js?v=20261118-slide1";
 import { makeExportRangePlan, sameExportRangePlan, exportFrameTime, exportRangeLabel } from "./range-export.js?v=20261117-1";
-import { initColorMotion } from "./color-motion.js?v=20261128-autozoom1";
+import { initColorMotion } from "./color-motion.js?v=20261128-autozoom1-live1";
 import { initFirstRecordingGuide } from "./first-recording-guide.js?v=20261117-firstrecording1";
 import { KEYBOARD_PROFILES, resolveEditorShortcut, isEditorTransportSpace, shortcutRows } from "./keyboard.js?v=20261116-slip1-markers1-markrange1-shuttle1";
 import { AudioThresholdView } from "./audio-meter.js?v=20261112-workbench1";
@@ -52,6 +52,13 @@ import { AiDraftReview } from "./ai-draft-review.js?v=20261116-ai-review2";
 import { CaptionAlternatives } from "./caption-alternatives.js?v=20261023";
 import { initCaptionPreview, captionPreviewIssue } from "./caption-preview.js?v=20261128-brand1";
 import { reviewEditingRequest } from "./request-review.js?v=20261116-settings1";
+import { initEditProxies } from "./edit-proxy.js?v=20261204-proxy1";
+import { initLocalImport } from "./local-browser.js?v=20261204-local2";
+import { initWorkspaceLayouts } from "./workspace-layouts.js?v=20261204-layout1";
+import { initTimelinePro } from "./timeline-pro.js?v=20261204-pro1";
+import { initLiveGrade } from "./live-grade.js?v=20261204-grade1";
+import { initScopes } from "./scopes.js?v=20261204-scopes1";
+import { colorCssFilter } from "./color-motion.js?v=20261128-autozoom1-live1";
 
 const $ = (selector, root = document) => root.querySelector(selector);
 const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
@@ -680,7 +687,15 @@ function initColorMotionPanel() {
   if (typeof initColorMotion !== "function" || !root || state.colorMotion) return;
   const summary = document.querySelector("#colorMotionSection > summary");
   if (summary) summary.textContent = uiCopy("צבע ותנועה", "Color & motion");
+  // The export applies the LUT before the look and sliders; the viewer too.
+  state.liveGrade = typeof initLiveGrade !== "function" ? null : initLiveGrade({
+    document, window, getProject: () => state.project,
+    videos: [document.getElementById("previewA"), document.getElementById("previewB")],
+    onStatus: () => state.colorMotion?.render?.(),
+  });
   state.colorMotion = initColorMotion(root, {
+    onGrade: (color) => { void state.liveGrade?.sync(state.project?.id, color); },
+    lutLive: () => Boolean(state.liveGrade?.status().live),
     getProject: () => {
       // Include unsaved edits so a re-render never snaps sliders back.
       const queue = state.project ? state.saveQueues.get(state.project.id) : null;
@@ -2202,6 +2217,27 @@ function sourceMediaUrl(source) {
   return `${raw}${separator}generation=${encodeURIComponent(generation)}`;
 }
 
+// Viewer playback may use an optional editing proxy; export never does.
+function previewSourceUrl(slot, source) {
+  const base = sourceMediaUrl(source);
+  return state.editProxy ? state.editProxy.url(slot, source, base) : base;
+}
+
+// Switching between proxy and original keeps the playhead and play state.
+function swapPreviewMedia(video, url) {
+  const previous = video.dataset.url || "";
+  const keep = Boolean(state.editProxy?.sameMedia(previous, url)) && video.readyState > 0;
+  const resume = keep ? { time: previewPlaybackTime(), playing: Boolean(state.preview.playing), project: state.project?.id } : null;
+  if (resume?.playing) pauseAllMedia();
+  video.src = url; video.dataset.url = url; video.load();
+  if (!resume || video !== elements.previewA) return;
+  video.addEventListener("loadedmetadata", () => {
+    if (state.project?.id !== resume.project) return;
+    seekPreview(resume.time);
+    if (resume.playing) playPreview();
+  }, { once: true });
+}
+
 function renderUploadLimits() {
   const label = t("uploadLimit").replace("{size}", formatBytes(maxUploadBytes()));
   $$('[data-upload-limit]').forEach((node) => { node.textContent = label; });
@@ -2330,7 +2366,41 @@ async function boot() {
       await loadSystem();
     },
   });
+  if (typeof initLocalImport === "function") {
+    const mountLocalImport = () => {
+      if (state.localImport) return;
+      state.localImport = initLocalImport({
+        document, api, heading: document.querySelector("#studioShelfMedia .shelf-heading"),
+        importFiles: files => state.mediaStudio?.uploadFiles(files),
+      });
+    };
+    // After the media pool heading gains its Import button.
+    if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", () => setTimeout(mountLocalImport, 0), { once: true });
+    else setTimeout(mountLocalImport, 0);
+  }
+  state.editProxy = typeof initEditProxies !== "function" ? null : initEditProxies({
+    document, window, api, getProject: () => state.project,
+    mount: document.querySelector("#advancedPanel .studio-header-actions"),
+    onChange: () => { if (state.project?.sources?.A) setupPreviewSources(); },
+  });
+  state.scopes = typeof initScopes !== "function" ? null : initScopes({
+    document, window, mount: document.querySelector("#advancedPanel .studio-header-actions"), stage: elements.previewStage,
+    // The graded picture: the live LUT layer when shown, then the viewer's CSS grade.
+    sources: () => [elements.previewA, elements.previewB].map(video => (video && !video.hidden ? state.liveGrade?.layerFor?.(video) || video : null)),
+    gradeFilter: () => (typeof colorCssFilter === "function" ? colorCssFilter(state.project?.manual?.color) : "none"),
+  });
   initWorkspace({ document, window, resizeIssue: workspaceResizeIssue, translate: (key, fallback) => state.dictionary?.[key] ?? fallback, onResize: () => state.timeline?.scheduleDraw(), openShortcuts: () => { renderKeyboardHelp(); elements.keyboardDialog.showModal(); } });
+  if (typeof initWorkspaceLayouts === "function") {
+    // The workbench mounts its controllers after the editor markup settles.
+    let layoutTries = 0;
+    const mountLayouts = () => {
+      if (state.layouts || layoutTries++ > 40) return;
+      state.layouts = initWorkspaceLayouts({ document, window });
+      if (!state.layouts) setTimeout(mountLayouts, 250);
+    };
+    if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", () => setTimeout(mountLayouts, 0), { once: true });
+    else setTimeout(mountLayouts, 0);
+  }
   initializeMediaStudio();
   initializeTextStudio();
   // Presentation reads the real project/edit clock, never the source-player label.
@@ -2393,6 +2463,7 @@ async function boot() {
   if (typeof initReviewMarkers === "function") state.timeline.reviewMarkers = initReviewMarkers(state.timeline.navigation?.bar,
     document.getElementById("timelineMarkersDialog"), {snapshot:reviewMarkerSnapshot,write:writeReviewMarker,
       pause:pauseAllMedia,seek:t=>seekPreview(t),notify:toast});
+  if (typeof initTimelinePro === "function") state.timelinePro = initTimelinePro({ document, window, getTimeline: () => state.timeline });
   initializeEditingPositions();
   initializeKeyboardProfile();
   state.audioMeter = new AudioThresholdView(elements.audioMeterCanvas);
@@ -4443,7 +4514,7 @@ async function uploadWithProgress(url, file, uploadToken, onProgress, onRequest 
     const preflight = await api(`/api/projects/${route[1]}/uploads/preflight`, {
       method: "POST", body: JSON.stringify({ purpose: upload.purpose, slot: upload.slot || undefined,
         filename: file.name, size_bytes: file.size, upload_token: uploadToken,
-        attach_b_revision: upload.attachRevision }),
+        attach_b_revision: upload.attachRevision, local: file.localPath ? true : undefined }),
     });
     admitted = true;
     rememberUploadStorage(upload, preflight.storage_plan);
@@ -4459,7 +4530,14 @@ async function uploadWithProgress(url, file, uploadToken, onProgress, onRequest 
     const chunkSize = Number(preflight.chunk_size_bytes);
     if (!Number.isSafeInteger(chunkSize) || chunkSize <= 0) throw new Error("The import chunk size is invalid.");
     notify("sending", 0);
-    for (let offset = 0; offset < file.size;) {
+    if (file.localPath) {
+      // Already on this computer: the engine links (or locally copies) it.
+      const local = await api(`${preflight.upload_url}/local`, { method: "POST", body: JSON.stringify({ path: file.localPath }) });
+      if (Number(local?.received_bytes) !== file.size) throw new Error("The file changed while it was being added. Choose it again.");
+      upload.linked = Boolean(local.linked);
+      notify("sending", 1);
+    }
+    for (let offset = file.localPath ? file.size : 0; offset < file.size;) {
       if (upload.cancelRequested) throw uploadAbortError();
       const chunk = file.slice(offset, Math.min(file.size, offset + chunkSize));
       const result = await sendUploadChunk(preflight.upload_url, chunk, offset, upload,
@@ -7469,7 +7547,7 @@ function renderEmbeddedSaveState() {
 
 function previewEmbeddedCameraSelection() {
   if (!state.project?.sources?.A || !elements.previewA || !elements.previewB) return;
-  const sourceUrl = sourceMediaUrl(state.project.sources.A);
+  const sourceUrl = previewSourceUrl("A", state.project.sources.A);
   if (liveEmbeddedCameraRequest() && elements.previewB.dataset.url !== sourceUrl) {
     elements.previewB.src = sourceUrl;
     elements.previewB.dataset.url = sourceUrl;
@@ -7767,6 +7845,7 @@ function setupPreviewSources() {
   const sourceA = state.project.sources?.A;
   const sourceB = state.project.sources?.B;
   if (!sourceA) {
+    state.editProxy?.sync(state.project);
     for (const video of [elements.previewA, elements.previewB]) {
       video.pause(); video.removeAttribute("src"); video.dataset.url = ""; video.load();
     }
@@ -7777,20 +7856,15 @@ function setupPreviewSources() {
     updatePreviewUI(0);
     return;
   }
-  const sourceAUrl = sourceMediaUrl(sourceA);
-  const sourceBUrl = sourceMediaUrl(sourceB);
-  if (elements.previewA.dataset.url !== sourceAUrl) {
-    elements.previewA.src = sourceAUrl; elements.previewA.dataset.url = sourceAUrl; elements.previewA.load();
-  }
+  state.editProxy?.sync(state.project);
+  const sourceAUrl = previewSourceUrl("A", sourceA);
+  const sourceBUrl = sourceB ? previewSourceUrl("B", sourceB) : "";
+  if (elements.previewA.dataset.url !== sourceAUrl) swapPreviewMedia(elements.previewA, sourceAUrl);
   const embedded = embeddedCameraPreviewCandidate();
   if (embedded && embeddedLayoutConfirmed()) {
-    if (elements.previewB.dataset.url !== sourceAUrl) {
-      elements.previewB.src = sourceAUrl; elements.previewB.dataset.url = sourceAUrl; elements.previewB.load();
-    }
+    if (elements.previewB.dataset.url !== sourceAUrl) swapPreviewMedia(elements.previewB, sourceAUrl);
   } else if (sourceB) {
-    if (elements.previewB.dataset.url !== sourceBUrl) {
-      elements.previewB.src = sourceBUrl; elements.previewB.dataset.url = sourceBUrl; elements.previewB.load();
-    }
+    if (elements.previewB.dataset.url !== sourceBUrl) swapPreviewMedia(elements.previewB, sourceBUrl);
   } else {
     elements.previewB.removeAttribute("src"); elements.previewB.load(); elements.previewB.dataset.url = "";
   }

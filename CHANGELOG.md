@@ -1,5 +1,38 @@
 # Changelog
 
+## Unreleased - 2026-12-04 - What you see is what you export: live LUT and scopes
+
+- A loaded **.cube LUT now shows live in the viewer**, applied first like the export does, with the look and sliders on top. Before, the LUT appeared only in the exported file.
+- **Scopes** in the viewer header: **Waveform**, **RGB Parade**, **Vectorscope** (with 75% color targets and a skin-tone line) and **Histogram**. They read the graded picture and warn about clipped highlights or crushed blacks.
+
+## Unreleased - 2026-12-04 - Pro timeline: track codes, Roll/Slide in the toolbar, track height
+
+- Track headers show pro codes: **V1/V2** for the recordings, **A1** for their sound, then saved tracks as V3…, A2…, T1… and **ST1** for captions. Track names stay as they are.
+- **Roll** and **Slide** are now in the timeline toolbar next to Select, Slip, Range and Cut. Roll moves the cut between the selected clip and its neighbor to the playhead; Slide moves the selected clip to start at the playhead while its neighbors adjust. When they are unavailable, hovering says why.
+- **Track height S / M / L** in the corner above the track headers makes music, overlay and text tracks smaller or larger. The choice is remembered.
+
+## Unreleased - 2026-12-04 - Pro workspace: night mode, layouts, dual viewer
+
+- CUTROOM now opens in **night mode** by default, like pro editors. The moon/sun button still switches, and your choice is remembered.
+- **Workspace → Layout** has ready arrangements: **Edit** (everything at default sizes), **Viewer** (big picture), **Timeline** (tall timeline for cutting) and **Source + Program**. Name and **save your own layout** (panel visibility and sizes) and pick it again later; up to six are kept on this computer.
+- **Panel shortcuts**: Shift+1 media pool, Shift+2 inspector, Shift+3 tall timeline, Shift+4 source beside Program, Shift+0 back to the Edit layout. They never fire while typing.
+- **Source beside Program**: with it on, an opened source plays in a large viewer next to the edited Program, like a dual viewer. Without an open source nothing changes.
+
+## Unreleased - 2026-12-04 - Add media from this computer without uploading
+
+- **Media pool → Computer** opens a file browser for this computer (home folders, Videos/Movies and every drive). Pick one or more video, audio or image files and they are added without going through the browser upload.
+- On the same drive CUTROOM **links** the file into the project instead of copying it: no wait, no extra disk space, and the original stays where it is. Deleting the project or the clip removes only the link, never your file. Files on another drive, on a drive without link support (for example exFAT cards) or marked read-only are copied locally instead, still without uploading.
+- The media pool shows each recording's resolution, frame rate and codec under its name.
+- A file that will be linked no longer needs free space for a full copy. When a copy is needed, CUTROOM checks that the whole file fits **before** copying; if it does not, nothing is written and your original and edit are unchanged.
+- The browser opens only your home folders and drives (on Linux, mounted drives under /media and /mnt). Every requested path is resolved, including links and `..`, and must stay inside one of them; the whole-computer "/" entry was removed.
+
+## Unreleased - 2026-12-04 - Smooth playback with editing proxies
+
+- Heavy recordings (above 720p, above 30 FPS, high bitrate or longer than 10 minutes) now get a light **editing proxy** automatically in the background: 720p on the short side, the same frame rate and timing, and a keyframe every half second. The original stays untouched and **Export always uses the original**.
+- The viewer header has a **Proxy / Original** switch, like proxy mode in pro editors. Switching keeps the playhead and play state. While a proxy is being made you see its progress and can keep editing; playback moves over to it by itself. Light sources show **Make proxy** if you want one anyway.
+- Proxies are made with the GPU encoder when one is available (NVIDIA, Intel, Apple, AMD) and fall back to the CPU. They run on their own worker, so they never delay importing, AI processing or export, and they never change the saved project or its Undo history.
+- Measured on a 60-second 1080p60 test recording with a keyframe every 10 seconds (typical of OBS): showing a frame after a seek went from about 840 ms to about 56 ms (median of 10 seeks, FFmpeg decode).
+
 ## Unreleased - 2026-11-28 - Clips follow your layout
 
 - **Clips → My edit** (the default once there is an edit) finds moments in the finished timeline instead of the raw main recording. Cards, previews and exports show the arranged layout: stacked, side by side, picture in picture or one source, using both recordings and their placement on the timeline. **Whole recording** keeps the previous search across all of source A.

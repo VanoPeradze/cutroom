@@ -1,0 +1,18 @@
+/* Video scopes over the viewer's corner. */
+.scopes-toggle { height:28px; padding:0 10px; border:1px solid var(--line); border-radius:4px; background:transparent; color:var(--paper-dim); font-size:12px; white-space:nowrap; }
+.scopes-toggle:hover { color:var(--paper); background:var(--surface-hover); }
+.scopes-toggle[aria-pressed=true] { color:var(--paper); background:var(--surface-selected); border-color:var(--line-strong); }
+#previewColumn { position:relative; }
+.viewer-scopes { --scope-grid:rgba(255,255,255,.14); --scope-label:rgba(255,255,255,.5);
+  position:absolute; z-index:6; inset-block-start:46px; inset-inline-end:10px; width:min(400px,calc(100% - 20px)); padding:6px 8px 8px; border:1px solid var(--line-strong); border-radius:6px; background:rgba(10,11,14,.92); color:#e8e6e3; box-shadow:0 12px 30px #0006; }
+.viewer-scopes[hidden] { display:none; }
+.viewer-scopes-header { display:flex; align-items:center; justify-content:space-between; gap:6px; margin-bottom:6px; }
+.viewer-scopes-tabs { display:flex; gap:2px; flex-wrap:wrap; }
+.viewer-scopes-tabs button,.viewer-scopes-close { height:24px; padding:0 8px; border:0; border-radius:3px; background:transparent; color:rgba(232,230,227,.7); font-size:11px; }
+.viewer-scopes-tabs button[aria-pressed=true] { background:rgba(255,255,255,.12); color:#fff; }
+.viewer-scopes-tabs button:hover,.viewer-scopes-close:hover { color:#fff; background:rgba(255,255,255,.08); }
+.viewer-scopes-close { width:24px; padding:0; font-size:15px; }
+.viewer-scopes-canvas { display:block; width:100%; height:auto; aspect-ratio:16/9; background:#050507; border-radius:3px; }
+.viewer-scopes-note { min-height:14px; margin:5px 0 0; color:#ffcf8a; font-size:11px; }
+.viewer-scopes-note:empty { display:none; }
+@media (forced-colors:active) { .viewer-scopes { border-color:CanvasText; background:Canvas; color:CanvasText; } }
