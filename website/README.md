@@ -13,7 +13,7 @@ The homepage now opens with an original three-shot illustration sequence. Play i
 
 The study is local HTML, CSS, SVG and JavaScript: no uploads, audio, remote dependencies, external fonts, or tracking. The poster and actual downloads work without JavaScript. The site-wide motion preference stops the ambient field and illustration pans; explicit playback can still step through static shots.
 
-Local verification: run `npm test` and `node verify.mjs` from this directory. The optional `npm run test:reel-browser` launches a temporary loopback-only server and Chromium, then closes both. See `reel.browser.mjs` for existing Playwright/Chromium and optional screenshot paths. No deploy command is needed for review.
+Local verification: run `npm run prepare:download`, `npm test` and `npm run check` from this directory. The test command prepares the canonical website assets before checking the gallery. No deploy command is needed for review.
 
 ## Previous screening-room website redesign
 

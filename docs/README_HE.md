@@ -45,7 +45,7 @@
 
 ## מתחילים לערוך
 
-1. מורידים את [קובץ ה־ZIP ל־Windows](https://github.com/VanoPeradze/cutroom/releases/download/v1.3-beta-20261128-clips2/CUTROOM-1.3-Beta-Windows-cdbf6a8.zip) או את [החבילה המשולבת ל־Mac](https://github.com/VanoPeradze/cutroom/releases/download/v1.3-beta-20261128-clips2/CUTROOM-1.3-Beta-combined-cdbf6a8.zip) ומחלצים את כל ה־ZIP.
+1. מורידים את [קובץ ה־ZIP ל־Windows](https://github.com/VanoPeradze/cutroom/releases/download/v1.3-beta-20261212-editor2/CUTROOM-1.3-Beta-Windows-7904a45.zip) או את [החבילה המשולבת ל־Mac](https://github.com/VanoPeradze/cutroom/releases/download/v1.3-beta-20261212-editor2/CUTROOM-1.3-Beta-combined-7904a45.zip) ומחלצים את כל ה־ZIP.
 2. משאירים את **App**, את **START HERE.html** ואת קובץ ההפעלה יחד. ב־Windows מפעילים **START CUTROOM.bat**, וב־Mac את **START CUTROOM.command**. בחבילה המשולבת פותחים קודם את תיקיית הפלטפורמה המתאימה.
 3. מחכים לסיום ההתקנה ופותחים פרויקט בדפדפן. משאירים את חלון ההפעלה פתוח בזמן העבודה.
 
