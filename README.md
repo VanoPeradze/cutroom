@@ -14,6 +14,7 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-a38bd0?style=flat-square" alt="MIT license"></a>
   <a href="docs/PLATFORMS.md"><img src="https://img.shields.io/badge/platforms-Windows%20%7C%20macOS%20%7C%20Linux%20(source)-2b3740?style=flat-square" alt="Windows, macOS and Linux from source"></a>
   <a href="docs/AI_CONNECTIONS.md"><img src="https://img.shields.io/badge/AI-optional-1bd9ce?style=flat-square" alt="AI is optional"></a>
+  <a href="https://github.com/VanoPeradze/cutroom/releases"><img src="https://img.shields.io/github/downloads/VanoPeradze/cutroom/total?style=flat-square&amp;label=GitHub%20downloads&amp;color=1bd9ce" alt="GitHub release asset downloads (all releases)"></a>
 </p>
 
 <p align="center">
