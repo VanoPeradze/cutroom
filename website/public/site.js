@@ -118,7 +118,11 @@
   });
   dialog.addEventListener('click', event => { if (event.target === dialog) dialog.close(); });
   dialog.addEventListener('close', () => {
-    screenshotOpener?.focus({preventScroll: true});
+    if (dialog.open) return;
+    const focused = document.activeElement;
+    if (!focused || focused === document.body || dialog.contains(focused)) {
+      screenshotOpener?.focus({preventScroll: true});
+    }
     screenshotOpener = null;
   });
 
@@ -193,7 +197,15 @@
     link.addEventListener('click', event => {
       if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey || event.button !== 0) return;
       const index = tabs.findIndex(tab => tab.id === `tab-${link.dataset.workspace}`);
-      if (index >= 0) selectTab(index, false);
+      if (index >= 0) {
+      selectTab(index, false);
+      if (event.detail === 0) {
+        event.preventDefault();
+        if (location.hash !== link.hash) history.pushState(null, '', link.hash);
+        document.getElementById('workspaces')?.scrollIntoView({block:'start'});
+        tabs[index].focus({preventScroll: true});
+      }
+    }
     });
   });
 
