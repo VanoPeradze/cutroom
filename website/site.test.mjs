@@ -59,7 +59,7 @@ test('the 1.3 beta uses exact Windows, shared Mac/combined and source downloads'
   assert.equal(source.filename, 'SOURCE-1f4b8bf.zip');
   for (const url of [source.url, `/downloads/${source.filename}`, `/downloads/${source.filename}.sha256`]) assert.equal(linksTo(html,url).length,1);
   assert.equal(downloadEntries(release).length,3);
-  assert.match(html, /1\.3 Beta: Pro editing workspace, proxies and video scopes/);
+  assert.match(html, /1\.3 Beta · Per-clip sound and cut review/);
   const update = region('details', 'update-status');
   assert.match(update, /lightweight proxies/);
   assert.match(update, /video scopes and live LUT previews/);
@@ -340,11 +340,43 @@ test('every gallery image links to the exact same full-resolution PNG', () => {
 });
 
 test('sharing metadata uses the actual editor PNG without artwork', () => {
-  const url = 'https://cutroom-studio.expo.app/assets/studio-edit.png';
+  const url = 'https://cutroom-studio.expo.app/assets/cutroom-pro-rgb-20261212.png';
   for (const field of ['property="og:image"', 'name="twitter:image"']) assert.ok(html.includes(`${field} content="${url}"`));
   assert.match(html, /property="og:image:type" content="image\/png"/);
-  assert.match(html, /property="og:image:width" content="1600"/);
-  assert.match(html, /property="og:image:height" content="900"/);
+  assert.match(html, /property="og:image:width" content="1920"/);
+  assert.match(html, /property="og:image:height" content="1080"/);
+});
+
+test('hero keeps direct links, accurate ZIP sizes and both full-resolution captures', () => {
+  const hero = region('section','download');
+  const release = JSON.parse(readFileSync(new URL('./release.json',import.meta.url),'utf8'));
+  for (const item of [release.platforms.windows, release.platforms.mac]) {
+    const [link] = linksTo(hero,item.url);
+    assert.ok(link[2].includes('ZIP · ' + (item.bytes / 1e6).toFixed(1) + ' MB'));
+  }
+  const captures = [...hero.matchAll(/href="(\/assets\/[^"]+\.png)" data-preview="(edit|clips)"/g)];
+  assert.deepEqual(captures.map(c=>c[2]),['edit','clips']);
+  for (const [,src] of captures) {
+    const image = readFileSync(new URL('./public'+src,import.meta.url));
+    assert.deepEqual([image.readUInt32BE(16),image.readUInt32BE(20)],[1920,1080]);
+  }
+  assert.ok(linksTo(hero,'#sound').length);
+  assert.ok(linksTo(region('section','ai'),'#ai-help').length);
+  assert.ok(region('details','previous-updates').includes('Earlier updates'));
+});
+
+test('bilingual demo controls and the original audio screenshot work without a cloud connection', () => {
+  const demo = region('aside','sound');
+  assert.match(html, /src="\/mix-demo\.js\?v=[^"]+" defer/);
+  for (const id of ['mixDemo','mixPlay','mixTime','mixReset','mixClock','mixError']) assert.ok(demo.includes('id="'+id+'"'));
+  for (const track of ['a','b','music']) {
+    assert.ok(demo.includes('data-mix-track="'+track+'"'));
+    assert.ok(demo.includes('data-mix-wave="'+track+'"'));
+  }
+  const [image] = linksTo(demo,'/assets/cutroom-clip-sound-20261214.png');
+  assert.match(image[2],/data-he-alt="[^"]+"/);
+  assert.match(html, /connect-src 'none'/);
+  assert.doesNotMatch(html,/\s(?:→|←|↗|↓)\s*</);
 });
 
 test('gallery has progressive enhancement, original links and keyboard controls', () => {
@@ -625,13 +657,13 @@ test('studio finish stays local, preserves real imagery and has bounded responsi
  assert.match(finish,/@media\(max-width:359px\)/);
  assert.match(finish,/@media\(prefers-reduced-motion:reduce\)/);
  assert.doesNotMatch(finish,/@import|url\(['"]?https?:/);
- assert.match(html,/<span data-he="העריכה שלכם\.">Your edit\.<\/span>/);
+ assert.match(html,/<span data-he="עריכת וידאו">Edit video\.<\/span>/);
  const clips = region('section','clips');
  for(const [workspace, image] of [['clips','clips'],['youtube','youtube-style'],['edit','edit']]){
    assert.match(clips,new RegExp(`data-workspace="${workspace}"[^>]*><img src="/assets/studio-${image}\\.png\\?v=20261128-clips2"`));
  }
  const landing=readFileSync(new URL('./public/landing.css',import.meta.url),'utf8');
- assert.match(html,/href="\/landing\.css\?v=20261214-mix"/);
+ assert.match(html,/href="\/landing\.css\?v=20261215-studio"/);
  assert.doesNotMatch(landing,/@import|url\(['"]?https?:/);
  assert.match(landing,/@media\s*\(prefers-reduced-motion:\s*reduce\)/);
  assert.match(html,/Real interface · 12 December 2026/);

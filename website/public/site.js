@@ -80,6 +80,37 @@
       }
     }
   }));
+  // The two previews are full-size image links without JavaScript. Keep the
+  // enlargement, translated description and selected image together.
+  const preview = document.getElementById('editorImage');
+  const openPreview = document.getElementById('expandShot');
+  const choices = [...document.querySelectorAll('[data-preview]')];
+  const enlarge = document.getElementById('enlargeView');
+  if (preview && openPreview && choices.length) {
+    const description = images.find(item => item.node === preview);
+    const defaults = { en:description.en, he:description.he };
+    for (const choice of choices) {
+      choice.setAttribute('aria-controls','editorImage');
+      choice.addEventListener('click', event => {
+        if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey || event.button !== 0) return;
+        event.preventDefault();
+        if (choice.getAttribute('aria-current') === 'true') return;
+        for (const item of choices) item.removeAttribute('aria-current');
+        choice.setAttribute('aria-current','true');
+        description.en = choice.dataset.description || defaults.en;
+        description.he = choice.dataset.descriptionHe || defaults.he;
+        preview.alt = description[language];
+        preview.src = openPreview.href = choice.href;
+      });
+    }
+    if (enlarge) {
+      enlarge.hidden = false;
+      enlarge.addEventListener('click', () => {
+        openPreview.click();
+        if (dialog.open) screenshotOpener = enlarge;
+      });
+    }
+  }
   const screenshotLinks = [...document.querySelectorAll('#expandShot, [data-screenshot]')];
   const expandedImage = document.getElementById('expandedImage');
   const originalImage = document.getElementById('originalImage');
