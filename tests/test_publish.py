@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import os
 import subprocess
 from pathlib import Path
 
@@ -99,10 +100,13 @@ def test_private_repository_check_is_read_only(tmp_path, monkeypatch):
 def repository(tmp_path):
     root = tmp_path / "repo"
     root.mkdir()
-    subprocess.run(["git", "init", "--quiet", str(root)], check=True, capture_output=True)
+    # On Windows, restoring a patched os.environ can drop empty GIT_CONFIG_VALUE_n
+    # entries from the native environment. Pass Python's complete copy as publish.run does.
+    env = os.environ.copy()
+    subprocess.run(["git", "init", "--quiet", str(root)], check=True, capture_output=True, env=env)
     for field, value in (("user.name", "CUTROOM synthetic test"), ("user.email", "synthetic@example.invalid"),
                          ("commit.gpgsign", "false"), ("core.hooksPath", ".git/unused-test-hooks")):
-        subprocess.run(["git", "-C", str(root), "config", field, value], check=True, capture_output=True)
+        subprocess.run(["git", "-C", str(root), "config", field, value], check=True, capture_output=True, env=env)
     return root
 
 

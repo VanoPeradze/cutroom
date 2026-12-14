@@ -8,17 +8,17 @@ const release = {filename: 'CUTROOM-test.zip', bytes: bytes.length, sha256: crea
 test('accepts the exact approved bytes', () => assert.equal(verifyArchive(bytes, release), bytes));
 test('rejects wrong size', () => assert.throws(() => verifyArchive(Buffer.alloc(1), release), /size mismatch/));
 test('rejects same-size corruption', () => assert.throws(() => verifyArchive(Buffer.alloc(bytes.length), release), /checksum mismatch/));
-test('showcase-size packages retain exact size and checksum verification', () => {
-  const largerBytes = Buffer.alloc(10 * 1024 * 1024 + 1, 0x5a);
-  const largerRelease = {...release, bytes: largerBytes.length, sha256: createHash('sha256').update(largerBytes).digest('hex')};
+test('source archives over 16 MiB retain exact size and checksum verification', () => {
+  const largerBytes = Buffer.alloc(16 * 1024 * 1024 + 1, 0x5a);
+  const largerRelease = {filename: 'SOURCE-abcdef0.zip', bytes: largerBytes.length, sha256: createHash('sha256').update(largerBytes).digest('hex')};
   assert.equal(verifyArchive(largerBytes, largerRelease), largerBytes);
   largerBytes[largerBytes.length - 1] ^= 1;
   assert.throws(() => verifyArchive(largerBytes, largerRelease), /checksum mismatch/);
   assert.throws(() => verifyArchive(largerBytes.subarray(1), largerRelease), /size mismatch/);
 });
-test('release sizes remain bounded to 16 MiB before reading or downloading', () => {
-  assert.doesNotThrow(() => assertArchiveSize(16 * 1024 * 1024));
-  for (const size of [16 * 1024 * 1024 + 1, 0, -1, 1.5, NaN, Infinity, '1024', undefined]) {
+test('release sizes remain bounded to 24 MiB before reading or downloading', () => {
+  assert.doesNotThrow(() => assertArchiveSize(24 * 1024 * 1024));
+  for (const size of [24 * 1024 * 1024 + 1, 0, -1, 1.5, NaN, Infinity, '1024', undefined]) {
     assert.throws(() => assertArchiveSize(size), /Invalid release size/);
     assert.throws(() => verifyArchive(bytes, {...release, bytes: size}), /Invalid release size/);
   }

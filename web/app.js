@@ -14,8 +14,8 @@ import { planLayerGroupMove, planLayerGroupRemove, planLayerGroupDuplicate, veri
 import { planLayerGroupFrame, verifyLayerGroupFrame } from "./layer-group-frame.js?v=20261117-match-frame3";
 import { planLayerGroupRelocate, verifyLayerGroupRelocate } from "./layer-group-tracks.js?v=20261116-track-levels2";
 import { applyTranslations, dictionaries } from "./i18n.js?v=1.2-beta";
-import { TimelineView, formatTime, editableClips, timelineDuration, sequenceBlocks, sequenceGaps, sequenceGapClosureIssue, rippleMoveStart } from "./timeline.js?v=20261117-editing-context1-markers1-precision1-codes1";
-import { MediaStudio, libraryInsertReadiness, libraryAssetUsage, readLibraryShotMarks } from "./media-studio.js?v=20261117-audio-source1-mixer1-roll1-slide1-take1-ow1-sourceview1-opacity1-ripplechapter1-matchseam1-sourcedrag1-frame1-voiceclean1-tech1-handoff1";
+import { TimelineView, formatTime, editableClips, timelineDuration, sequenceBlocks, sequenceGaps, sequenceGapClosureIssue, rippleMoveStart } from "./timeline.js?v=20261117-editing-context1-markers1-precision1-codes1-sound1";
+import { MediaStudio, libraryInsertReadiness, libraryAssetUsage, readLibraryShotMarks } from "./media-studio.js?v=20261117-audio-source1-mixer1-roll1-slide1-take1-ow1-sourceview1-opacity1-ripplechapter1-matchseam1-sourcedrag1-frame1-voiceclean1-tech1-handoff1-sound1";
 import { initMediaFrameEditor } from "./viewer-transform.js?v=20261116-transform2";
 import { initTimelineMediaDrop } from "./timeline-media-drop.js?v=20261117-editing-context1-sourcedrag1";
 import { StabilizationStudio } from "./stabilization-studio.js?v=1.2-beta";
@@ -23,7 +23,7 @@ import { ChromaStudio } from "./chroma-studio.js?v=20261116-layer-locks4";
 import { ChromaPreview } from "./chroma-preview.js?v=1.2-beta";
 import { SourceReview } from "./source-review.js?v=20261117-editing-context1";
 import { initWorkspace } from "./workspace.js?v=20261116-workspace2-console1-firstrecording1";
-import { initRangeAudition } from "./range-audition.js?v=20261117-range2";
+import { initRangeAudition } from "./range-audition.js?v=20261214-cut-review1";
 import { initReviewMarkers, reviewMarkerRows } from "./review-markers.js?v=20261117-1";
 import {planTrackOverwrite, describeTrackOverwrite, verifyTrackOverwrite} from "./track-overwrite.js?v=20261118-tracklift1";
 import {initTrackLift,planTrackLift,verifyTrackLift} from "./track-lift.js?v=20261118-lift1";
@@ -36,7 +36,7 @@ import { rollPair, planRoll, verifyRoll, initRollingEdit } from "./rolling-edit.
 import { makeExportRangePlan, sameExportRangePlan, exportFrameTime, exportRangeLabel } from "./range-export.js?v=20261117-1";
 import { initColorMotion } from "./color-motion.js?v=20261128-autozoom1-live1";
 import { initFirstRecordingGuide } from "./first-recording-guide.js?v=20261117-firstrecording1";
-import { KEYBOARD_PROFILES, resolveEditorShortcut, isEditorTransportSpace, shortcutRows } from "./keyboard.js?v=20261116-slip1-markers1-markrange1-shuttle1";
+import { KEYBOARD_PROFILES, resolveEditorShortcut, isEditorTransportSpace, shortcutRows } from "./keyboard.js?v=20261116-slip1-markers1-markrange1-shuttle1-review1";
 import { AudioThresholdView } from "./audio-meter.js?v=20261112-workbench1";
 import { initWelcome, workflowSettings, cloudProviderName } from "./welcome.js?v=20261119-manual-entry1";
 import { initTranscriptionEngine } from "./transcription-engine.js?v=20261111";
@@ -46,9 +46,10 @@ import { initTrackProtection } from "./track-protection.js?v=1.2-beta";
 import { TextStudio } from "./text-studio.js?v=20261116-caption-preview3";
 import { initNumericScrub } from "./numeric-scrub.js?v=20261116-move2";
 import { ReelProposalReview, supportsReelReview } from "./reel-proposals.js?v=20261022";
-import { ClipBoard } from "./clip-board.js?v=20261128-layout-manual2";
+import { ClipBoard } from "./clip-board.js?v=20261128-layout-manual2-sound1";
+import { initClipSound } from "./clip-sound.js?v=20261214-sound1";
 import { manualClipRows, editClock } from "./manual-clips.js?v=20261127-1";
-import { AiDraftReview } from "./ai-draft-review.js?v=20261116-ai-review2";
+import { AiDraftReview } from "./ai-draft-review.js?v=20261214-ai-review3";
 import { CaptionAlternatives } from "./caption-alternatives.js?v=20261023";
 import { initCaptionPreview, captionPreviewIssue } from "./caption-preview.js?v=20261128-brand1";
 import { reviewEditingRequest } from "./request-review.js?v=20261116-settings1";
@@ -528,7 +529,10 @@ function initializeMediaStudio() {
   tab.addEventListener("keydown", handleStudioTabKeydown);
   initializePreviewRepairs();
   state.mediaStudio = new MediaStudio(panel, elements.previewStage, {
-    libraryRoot: document.getElementById("studioShelfMedia"), saveStateChanged: renderProjectSaveState, rate: shuttleRate,
+    libraryRoot: document.getElementById("studioShelfMedia"), saveStateChanged: () => {
+      renderProjectSaveState();
+      state.clipSound?.sync();
+    }, rate: shuttleRate,
     usage: {issue:mediaUsageNavigationIssue,find:openMediaAssetUses,reveal:revealMediaPoolAsset},
     audioSource: {
       create: typeof initAudioSourceReview==="function" ? initAudioSourceReview : null, issue: audioSourceNavigationIssue, place: placeAudioSource,
@@ -717,17 +721,30 @@ function initColorMotionPanel() {
   });
 }
 
+// Sound follows the clip's original 1× clock, even if its picture is retimed
+// or hidden by the current layout. A gap is silent, never a source switch.
+function previewOriginalTime(project, slot, point, defaultSlot) {
+  if (!project.sources?.[slot]?.has_audio || !point) return null;
+  const enabled = point.clip?.audio_enabled ?? (slot === defaultSlot);
+  return enabled === true ? point.sourceTime : null;
+}
+
 function updateMediaPreview() {
   updateChromaPlayback();
   updateTextPreview();
   state.colorMotion?.sync(colorMotionOutputTime());
   if (!state.mediaStudio || !state.project?.draft) return;
   const project = playbackProject(), time = previewPlaybackTime(), sourceMode = previewUsesSourceTime();
-  const mixer = sourceMixerSettings(), slot = mixer.audioSlot || "A", source = project.sources?.[slot];
-  const point = previewUsesIndependentTracks() ? trackAt(project,slot,time,mixer.syncOffset)
-    : {sourceTime:time-(slot === "B" ? mixer.syncOffset : 0)};
+  const mixer = sourceMixerSettings(), defaultSlot = mixer.audioSlot || "A";
+  const independent = previewUsesIndependentTracks(), originals = [];
+  if (!sourceMode) for (const slot of independent ? ["A", "B"] : [defaultSlot]) {
+    const point = independent ? trackAt(project, slot, time, mixer.syncOffset)
+      : {sourceTime: time - (slot === "B" ? mixer.syncOffset : 0)};
+    if (previewOriginalTime(project, slot, point, defaultSlot) == null) continue;
+    originals.push({slot, point, url:sourceMediaUrl(project.sources[slot]), hasAudio:true});
+  }
   state.mediaStudio.sync(sourceMode ? time : sourceToOutputTime(time),state.preview.playing && !state.rangeAudition?.preparing,
-    {sourceMode,point,url:source ? sourceMediaUrl(source) : null,hasAudio:source?.has_audio});
+    {sourceMode, originals});
   if (!sourceMode) { elements.previewA.muted = true; elements.previewB.muted = true; }
 }
 
@@ -2449,10 +2466,41 @@ async function boot() {
       canPlace: () => !foregroundBusy() && !state.mediaStudio?.importQueue?.running,
     });
   }
+  if (typeof initClipSound === "function") {
+    state.clipSound = initClipSound({
+      audio: document.getElementById("playheadSound"), edit: document.getElementById("selectionSound"),
+      format: formatSourceTime, notice: toast,
+      snapshot: () => ({
+        project: state.project, view: state.projectViewToken, open: state.studio.open,
+        time: state.timeline?.playhead ?? 0, selection: state.trimClip,
+        sourceMode: previewUsesSourceTime(), defaultSlot: sourceMixerSettings().audioSlot,
+        media: () => state.mediaStudio?.clips() || [], mixer: state.mediaStudio?.mixer(),
+        levels: state.mediaStudio?.trackLevelValues(),
+        busy: !canEditTimeline() || state.sourceMixerSavePending || state.mediaStudio?.saving || state.timeline?.editPending,
+      }),
+      save: async (row, change, {project,view}) => {
+        const current = () => state.project?.id === project.id && state.projectViewToken === view;
+        if (row.slot) {
+          return applyManualEdit("sequence_clip_audio", change, {
+            strictRevision:true, isCurrent:current, admissionCurrent:() => current() && !previewUsesSourceTime(),
+          });
+        }
+        const studio = state.mediaStudio;
+        if (!studio || studio.options.busy() || studio.queueClip(row.id,change) === false) return false;
+        return studio.flush();
+      },
+    });
+  }
   if (typeof initRangeAudition === "function") {
     state.rangeAudition = initRangeAudition(state.timeline.navigation?.bar, {
-      snapshot: rangeAuditionSnapshot, seek: t => seekPreview(t, undefined, true), play: playPreview, pause: pauseAllMedia,
+      snapshot: () => ({ ...rangeAuditionSnapshot(), target: activeEditTarget() }),
+      seek: t => seekPreview(t, undefined, true), play: playPreview, pause: pauseAllMedia,
       isPlaying: () => state.preview.playing, format: formatSourceTime, ready: rangeAuditionMediaReady, notice: toast,
+      review: {
+        root: document.getElementById("cutReview"), status: document.getElementById("cutReviewStatus"),
+        play: document.getElementById("cutReviewPlay"), previous: document.getElementById("cutReviewPrevious"),
+        next: document.getElementById("cutReviewNext"), clips: targetEditableClips, position: previewTimelineTime,
+      },
     });
     // Add to Clips follows the same In/Out snapshot as range audition.
     const auditionSync = state.rangeAudition?.sync;
@@ -5720,7 +5768,7 @@ async function openAiDraftConfirmation() {
   pauseAllMedia();
   const isCurrent=()=>state.aiDraftReview===review && state.project?.id===projectId && state.project.revision===revision && state.projectViewToken===viewToken
     && currentAiDraftNotice()?.originId===originId && !state.draftDirtyReasons.size;
-  const review=new AiDraftReview({projectId,revision,originId,sourceUrl,api,isCurrent,
+  const review=new AiDraftReview({projectId,revision,originId,sourceUrl,api,isCurrent,sourceAnalysis:state.project.analysis,
     apply:async proposal=>{
       if(!isCurrent() || aiDraftReviewIssue() || proposal?.origin_id!==originId || proposal?.revision!==revision
         || proposal?.project_id!==projectId || proposal?.apply_allowed!==true)return null;
@@ -6497,9 +6545,12 @@ function sourceMixerSettings() {
   const vertical = (state.project?.settings?.aspect || "9:16") === "9:16";
   const firstSlot = ["A", "B"].includes(String(raw.first_slot || "").toUpperCase()) ? String(raw.first_slot).toUpperCase() : vertical ? cameraSlot : "A";
   const primaryRole = ["screen", "camera"].includes(raw.primary_role) ? raw.primary_role : "screen";
-  let audioSlot = ["A", "B"].includes(String(raw.audio_slot || "").toUpperCase()) ? String(raw.audio_slot).toUpperCase() : "A";
+  const requestedAudio = String(raw.audio_slot || state.project?.settings?.audio_source || "").toUpperCase();
+  const explicitAudio = ["A", "B"].includes(requestedAudio);
+  let audioSlot = explicitAudio ? requestedAudio : "A";
   const attachedB = state.project?.sources?.B?.parallel_a_generation;
-  if (!state.project?.sources?.[audioSlot]?.has_audio && !(attachedB && attachedB === state.project.sources?.A?.generation)) {
+  const editedTracks = state.project?.editor_sequence || state.project?.manual?.source_tracks || state.project?.manual?.sequence;
+  if (!explicitAudio && !editedTracks && !state.project?.sources?.[audioSlot]?.has_audio && !(attachedB && attachedB === state.project.sources?.A?.generation)) {
     audioSlot = state.project?.sources?.A?.has_audio ? "A" : state.project?.sources?.B?.has_audio ? "B" : "A";
   }
   const automaticOffset = Number(state.project?.analysis?.sync?.offset || 0);
@@ -8202,6 +8253,8 @@ function publishPreviewPlayhead(time, editTime) {
   state.preview.editCursor = Math.max(0, Math.min(editorDuration(), Number(mapped) || 0));
   state.preview.editCursorProject = state.project?.id;
   state.timeline?.setPlayhead?.(state.preview.editCursor);
+  state.rangeAudition?.updateCursor?.(state.preview.editCursor);
+  state.clipSound?.updateCursor?.(state.preview.editCursor);
   state.mediaStudio?.rollCut?.refresh();
   if (state.project?.editor_sequence && elements.studioPanelFraming?.hidden === false && !state.framingDraft && !state.manualEditBusy) {
     const slot = elements.cropSourceSelect?.value || "A", scope = framingScope(slot);
@@ -8227,6 +8280,7 @@ function tickIndependentPreview() {
   let time = clock.time();
   const loopTarget = state.rangeAudition?.next(time);
   if (loopTarget === false) { pauseAllMedia(); return; }
+  if (loopTarget?.stop) { pauseAllMedia(); seekPreview(loopTarget.at); return; }
   if (loopTarget && typeof loopTarget === "object") {
     time = clock.seek(loopTarget.at);
     if (loopTarget.hold) { state.preview.frame = requestAnimationFrame(tickIndependentPreview); return; }
@@ -8436,8 +8490,12 @@ function syncSecondaryPreview(globalTime) {
   elements.previewA.muted = mixerOwnsAudio || audioFromB;
   elements.previewB.muted = mixerOwnsAudio || !audioFromB;
   if (independent) {
-    elements.previewA.muted = mixerOwnsAudio || mixer.audioSlot !== "A" || !pointA || !sourceA?.has_audio;
-    elements.previewB.muted = mixerOwnsAudio || mixer.audioSlot !== "B" || !pointB || !sourceB?.has_audio;
+    const fullSource = previewUsesSourceTime();
+    const nativeMuted = (slot, point) => mixerOwnsAudio || (fullSource
+      ? slot !== mixer.audioSlot || !point || !project.sources?.[slot]?.has_audio
+      : project.manual?.audio_mixer?.source_muted || previewOriginalTime(project, slot, point, mixer.audioSlot) == null);
+    elements.previewA.muted = nativeMuted("A", pointA);
+    elements.previewB.muted = nativeMuted("B", pointB);
     syncIndependentMedia("A", pointA, showA || !elements.previewA.muted, state.preview.seeking);
     syncIndependentMedia("B", pointB, showB || !elements.previewB.muted, state.preview.seeking, embeddedB ? "A" : "B");
     state.preview.currentCamera = camera;
@@ -9316,6 +9374,7 @@ function selectAdvancedTab(tab, {reveal=true} = {}) {
     if (active) activePanel = panel;
   });
   if (tab === "timeline") window.setTimeout(() => state.timeline.draw(), 20);
+  if (tab === "timeline" || tab === "audio") state.clipSound?.sync();
   if (tab === "transcript") renderTranscript();
   if(reveal)$(`.advanced-tabs button[data-tab="${tab}"]`)?.scrollIntoView({block:"nearest", inline:"nearest"});
   requestAnimationFrame(() => state.timeline?.scheduleDraw?.());
@@ -9921,8 +9980,8 @@ function renderSourceInsert() {
       : (plan.target === "edit" ? "Inserts this source, leaving the other source empty here, and shifts both source tracks and framing." : "Inserts on this source only; the other source stays still.") + " Added media/audio and titles keep their existing times.";
     if (plan.mode === "insert_all") {
       const audioSlot = sourceMixerSettings().audioSlot;
-      const audio = `Source audio stays routed to ${audioSlot}. ` + (audioSlot !== plan.slot
-        ? `Inserting ${plan.slot} picture does not switch its sound; the new interval may be silent. ` : "Selecting this picture does not change mix or gain. ");
+      const audio = `Default source sound stays on ${audioSlot}. ` + (audioSlot !== plan.slot
+        ? `Inserting ${plan.slot} picture does not switch its sound. To hear this silent clip, open Audio and turn on ${plan.slot}. ` : "Selecting this picture does not change mix or gain. ");
       elements.sourceInsertStatus.textContent = `All layers: +${plan.length.toFixed(3)} s at ${formatSourceTime(plan.start)}. Inserts Source ${plan.slot} only; the other source is empty here. Opens time in A/B, framing, imported video/audio/images and custom text: crossing layers split, later parts move together. ${plan.useZone ? "The selected range supplies the inserted length; it is not replaced. " : ""}${audio}One Undo restores the previous edit. Originals stay unchanged.`;
     } else {
       elements.sourceInsertStatus.textContent = `${scope}: ${plan.length.toFixed(3)} s at ${formatSourceTime(plan.start)}. ${effect} ${plan.useZone ? "The edit range determines Source Out; playback speed is unchanged. " : ""}Audio routing is unchanged. Undo is available.`;
@@ -9991,6 +10050,7 @@ function setEditTarget(target, fromTimeline = false) {
   state.editTarget = ["A", "B"].includes(target) && state.project?.sources?.[target] ? target : "edit";
   if (previousTarget !== state.editTarget && elements.sourceInsertForm) closeSourceInsert();
   if (!fromTimeline) state.timeline?.setEditTarget?.(state.editTarget, false);
+  if (previousTarget !== state.editTarget) state.rangeAudition?.sync();
   if (state.project?.editor_sequence) {
     if (!fromTimeline) renderManualControls();
     return;
@@ -10142,7 +10202,7 @@ function renderKeyboardHelp() {
   elements.keyboardLimitations.textContent = profile.limitations || "CUTROOM's own editing keys. Commands apply to your current Together, A only or B only scope.";
   const rows = shortcutRows(profile.id);
   const groups = [
-    ["Playback & navigation", ["toggle_play", "stop", "play_forward", "play_reverse", "frame_back", "frame_forward", "previous_edit", "next_edit", "jump_start", "jump_end", "review_marker"]],
+    ["Playback & navigation", ["toggle_play", "stop", "play_forward", "play_reverse", "frame_back", "frame_forward", "previous_edit", "next_edit", "review_cut", "jump_start", "jump_end", "review_marker"]],
     ["Tools & cuts", ["tool_select", "tool_range", "tool_blade", "tool_remove_between", "split", "delete_selection", "restore_selection"]],
     ["Selection & trimming", ["mark_in", "mark_out", "select_clip", "mark_selected_layers", "clear_selection", "trim_start", "trim_end"]],
     ["Timeline view", ["toggle_snapping", "zoom_in", "zoom_out", "fit"]],
@@ -10280,6 +10340,10 @@ function handleEditorShortcut(event) {
     return;
   }
   const action = resolveEditorShortcut(event, state.keyboardProfile);
+  if (action === "review_cut") {
+    if (!event.repeat && state.rangeAudition?.reviewCut?.()) { event.preventDefault(); event.stopPropagation?.(); }
+    return;
+  }
   if(action==="mark_selected_layers"){if(!event.repeat&&state.markedLayers?.apply(true)){event.preventDefault();event.stopPropagation?.();}return;}
   if(action==="review_marker"){if(!event.repeat && state.timeline?.reviewMarkers?.open()){event.preventDefault();event.stopPropagation?.();}return;}
   if(selectedLayerGroupIds().length && (["trim_start","trim_end","split","delete_selection","restore_selection","clear_selection"].includes(action)
@@ -10605,6 +10669,7 @@ function renderManualControls() {
   }
   if (elements.clipDuplicate) elements.clipDuplicate.disabled = !sequence || !selectedTimelineClip() || busy;
   renderClipTrim();
+  state.clipSound?.sync();
   state.trackProtection?.render();
   const locked = state.trackProtection?.lockedNames(target) || [];
   if (locked.length) {
@@ -10728,7 +10793,7 @@ function timelineEditIdentity(project, action, detail = {}) {
     captions: project?.editor_captions, overrides: project?.manual?.caption_overrides,
   }) };
   const bindings = project?.timeline_bindings;
-  if (bindings?.version !== 1 || !["sequence_split", "sequence_trim", "sequence_speed"].includes(action)
+  if (bindings?.version !== 1 || !["sequence_split", "sequence_trim", "sequence_speed", "sequence_clip_audio"].includes(action)
     || !Array.isArray(bindings.id_actions) || !bindings.id_actions.includes(action)) return null;
   if (bindings.revision !== project.revision) throw new Error("The edit changed. Select the clip again and retry.");
   const track = bindings.tracks?.find(row => row.legacy_slot === detail.slot);
@@ -10844,7 +10909,7 @@ async function applyManualEdit(action, detail = {}, { isCurrent = () => true, st
   if (unlocking && (state.mediaStudio?.saving || state.textStudio?.saving || state.chromaStudio?.saving)) return null;
   if (!unlocking && (!action.startsWith("text_") || layerStructural) && state.textStudio && !(await state.textStudio.flush())) return null;
   if (state.project?.id !== displayedProjectId || state.manualEditBusy || foregroundBusy() || !isCurrent()) return null;
-  if (!unlocking && (action === "undo" || action === "redo" || action === "sequence_ripple_delete" || layerStructural) && state.mediaStudio && !(await state.mediaStudio.flush())) return null;
+  if (!unlocking && (action === "undo" || action === "redo" || action === "sequence_ripple_delete" || action === "sequence_clip_audio" || layerStructural) && state.mediaStudio && !(await state.mediaStudio.flush())) return null;
   if (state.project?.id !== displayedProjectId || state.manualEditBusy || foregroundBusy() || !isCurrent()) return null;
   state.timeline?.cancelPendingCut?.();
   const projectId = state.project.id, editViewToken = state.projectViewToken;
@@ -10852,7 +10917,7 @@ async function applyManualEdit(action, detail = {}, { isCurrent = () => true, st
   let preservedTime = previewTimelineTime();
   // Mixer and layer adjustments do not change the main playback clock. Keep
   // auditioning while their automatic saves run, without reloading the video.
-  const liveMediaAction = trackAudio || action === "media_update" || action === "set_audio_mixer" || action === "set_track_lock" || action === "layer_track_lock" || (action.startsWith("text_") && !layerStructural)
+  const liveMediaAction = trackAudio || action === "sequence_clip_audio" || action === "media_update" || action === "set_audio_mixer" || action === "set_track_lock" || action === "layer_track_lock" || (action.startsWith("text_") && !layerStructural)
     || action.startsWith("caption_");
   let finishManualEdit;
   const manualEditPromise = new Promise((resolve) => { finishManualEdit = resolve; });
@@ -12988,7 +13053,7 @@ function clipTimelineRange(clip) {
 function clipComposition(clip, range = clipTimelineRange(clip)) {
   const project = editorProject();
   if (!range || !project?.sources?.A || project.__timelineUnavailable) return null;
-  if (!project.sources.B && clip?.clock !== "edit") return null;
+  if (!project.sources.B && clip?.clock !== "edit" && !project.manual?.source_tracks?.A?.some(row => row.audio_enabled != null)) return null;
   const mixer = sourceMixerSettings();
   const [width, height] = previewExportDimensions();
   const pip = width > 0 && height > 0 ? creatorPipGeometry(width, height, mixer) : null;
@@ -13006,15 +13071,21 @@ function clipComposition(clip, range = clipTimelineRange(clip)) {
       else if (camera === "camera") camera = mixer.cameraSlot;
       else if (camera === "embedded_stack" && !sourceB) camera = embeddedLayoutConfirmed() ? camera : "A";
       else if (camera !== "B" && !twoSource.includes(camera)) camera = "A";
-      const a = independent ? trackAt(project, "A", time, mixer.syncOffset)?.sourceTime ?? null : time;
-      const rawB = !sourceB ? null : independent ? trackAt(project, "B", time, mixer.syncOffset)?.sourceTime ?? null : time - mixer.syncOffset;
+      const pointA = independent ? trackAt(project, "A", time, mixer.syncOffset) : {sourceTime:time};
+      const pointB = !sourceB ? null : independent ? trackAt(project, "B", time, mixer.syncOffset) : {sourceTime:time - mixer.syncOffset};
+      const a = pointA?.sourceTime ?? null, rawB = pointB?.sourceTime ?? null;
       const b = rawB != null && rawB >= 0 && rawB < durationB ? rawB : null;
       // Same fallbacks as the editor preview and render plan: never a black
       // panel when one recording is simply absent at this moment.
       if (a == null && b == null) camera = "black";
       else if (a == null) camera = "B";
       else if (b == null && (camera === "B" || twoSource.includes(camera))) camera = "A";
-      return { camera, A: a, B: b };
+      const muted = project.manual?.audio_mixer?.source_muted;
+      const audio = {
+        A: muted ? null : previewOriginalTime(project, "A", pointA, mixer.audioSlot),
+        B: muted || (!independent && b == null) ? null : previewOriginalTime(project, "B", pointB, mixer.audioSlot),
+      };
+      return { camera, A: a, B: b, audio };
     },
   };
 }

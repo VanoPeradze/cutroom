@@ -114,7 +114,7 @@ test('selected edit range supplies insertion length rather than replacement and 
  assert.equal(run('elements.sourceInsertAt.disabled'),true);run('elements.sourceInsertZone.value="playhead";renderSourceInsert()');assert.equal(run('elements.sourceInsertAt.value'),'00:01.000');assert.equal(run('elements.sourceInsertOut.value'),'00:03.750');
 });
 for(const audio of ['A','B'])test(`all-layer disclosure uses global source audio ${audio}, not selected picture or transcript source`,()=>{
- const {run}=placement(`state.project.manual.source_mixer.audio_slot='${audio}';`);assert.match(run('elements.sourceInsertStatus.textContent'),new RegExp('Source audio stays routed to '+audio));
+ const {run}=placement(`state.project.manual.source_mixer.audio_slot='${audio}';`);assert.match(run('elements.sourceInsertStatus.textContent'),new RegExp('Default source sound stays on '+audio));
  if(audio==='A')assert.match(run('elements.sourceInsertStatus.textContent'),/does not switch its sound.*silent/);else assert.match(run('elements.sourceInsertStatus.textContent'),/does not change mix or gain/);
  assert.equal(run('requests.length'),0);
 });

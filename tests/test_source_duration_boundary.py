@@ -4,7 +4,7 @@ import copy
 import pytest
 
 from cutroom.editing import ManualEditError, apply_manual_edit
-from cutroom.render import _frame_aligned_plan
+from cutroom.render import _frame_aligned_plan, project_caption_items
 from cutroom.sequence import editor_sequence_snapshot, materialize_sequence
 from cutroom.source_tracks import SourceTrackError, source_track_clips
 
@@ -36,6 +36,68 @@ def boundary_project(*, delta=0.008, offset=0, fps=60):
 
 def geometry(project, slot):
     return [(row["start"], row["end"], row["source_start"]) for row in source_track_clips(project, slot)]
+
+
+def correct_caption(project, slot="A"):
+    for source in project["sources"].values():
+        source["has_audio"] = True
+    project["settings"]["captions"] = True
+    project["manual"]["source_mixer"]["audio_slot"] = slot
+    project["analysis"] = {"audio_source": slot, "transcript": {"language": "en", "segments": [
+        {"id": "s0", "start": 0.1, "end": 0.8, "text": "First words", "words": [
+            {"start": 0.1, "end": 0.4, "word": "First"}, {"start": 0.5, "end": 0.8, "word": "words"},
+        ]},
+    ]}}
+    apply_manual_edit(project, {"action": "caption_update", "caption_id": "s0:w0", "text": "Saved words"})
+
+
+@pytest.mark.parametrize("audio", ["A", "B"])
+@pytest.mark.parametrize("payload", [
+    {"action": "sequence_split", "slot": "A", "time": 0.5},
+    {"action": "sequence_split_all", "time": 0.5},
+    {"action": "sequence_trim_edge", "slot": "A", "edge": "end", "start": 0, "end": 1, "time": 0.9},
+])
+def test_corrected_caption_keeps_implicit_seams_through_first_edit_and_reset(audio, payload):
+    project = boundary_project()
+    correct_caption(project, audio)
+    before = copy.deepcopy(project)
+    apply_manual_edit(project, payload)
+    assert project["manual"]["sequence"]["base_source_tracks"] is None
+    assert geometry(project, "A")[-1] == (1, 2.008, 2)
+    assert geometry(project, "B")[-1] == (1, 2, 2)
+    assert project["manual"]["history"] == {"undo_count": 2, "redo_count": 0}
+    assert project["sources"] == before["sources"]
+    assert project["analysis"] == before["analysis"]
+    for action in (None, "undo", "redo", "sequence_reset"):
+        if action:
+            apply_manual_edit(project, {"action": action})
+        if action in {"undo", "sequence_reset"}:
+            assert "source_tracks" not in project["manual"]
+            assert "sequence" not in project["manual"]
+        assert editor_sequence_snapshot(project)["duration"] == 2.008
+        caption, = project_caption_items(project, aligned=False)
+        assert (caption["text"], caption["local_text"], caption["start"], caption["end"]) == ("Saved words", True, 0.1, 0.8)
+
+
+def test_corrected_caption_keeps_gapless_close_a_true_noop():
+    project = boundary_project()
+    correct_caption(project)
+    before = copy.deepcopy(project)
+    apply_manual_edit(project, {"action": "sequence_close_gaps"})
+    assert project == before
+
+
+@pytest.mark.parametrize("action", ["media_append", "media_insert"])
+def test_video_placement_after_caption_edit_preserves_implicit_seams(action):
+    project = boundary_project()
+    correct_caption(project)
+    asset_id = "asset_" + "a" * 32
+    project["assets"] = {asset_id: {"id": asset_id, "kind": "video", "duration": 1, "status": "ready"}}
+    placement = {"start": 1} if action == "media_insert" else {}
+    apply_manual_edit(project, {"action": action, "asset_id": asset_id, **placement})
+    assert editor_sequence_snapshot(project)["duration"] == 3.008
+    assert project["manual"]["sequence"]["base_source_tracks"] is None
+    assert project_caption_items(project, aligned=False)[0]["text"] == "Saved words"
 
 
 @pytest.mark.parametrize("action", ["media", "mixer", "text", "split"])

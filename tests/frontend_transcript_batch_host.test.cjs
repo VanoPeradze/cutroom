@@ -714,7 +714,7 @@ for (const [name, guard, code] of [['copy', 'projectCopySourceBusy', 'project_co
 
 test('alignment stylesheet and its approved cache remain unchanged', () => {
   const crypto = require('node:crypto');
-  assert.equal(crypto.createHash('sha256').update(fs.readFileSync('web/studio-workbench.css')).digest('hex'), '6e9c8497d286cd2993bfc6b64c1f20d761d5c44f0500d7dc26c2d87057491833');
+  assert.equal(crypto.createHash('sha256').update(fs.readFileSync('web/studio-workbench.css','utf8').replace(/\r\n/g,'\n')).digest('hex'), '6e9c8497d286cd2993bfc6b64c1f20d761d5c44f0500d7dc26c2d87057491833');
   assert.match(fs.readFileSync('web/index.html', 'utf8'), /studio-workbench\.css\?v=20261117-urgent-alignment2/);
 });
 

@@ -12,6 +12,50 @@ export function formatAiReviewTime(value) {
   return `${seconds >= 3600 ? pad(Math.floor(seconds / 3600)) + ":" : ""}${pad(Math.floor(seconds / 60) % 60)}:${pad(seconds % 60)}.${String(ms % 1000).padStart(3, "0")}`;
 }
 
+// The saved proposal may have its own private analysis. Only quote the current
+// project's transcript when its clock matches the original A being auditioned.
+function sourceExcerpts(analysis, { ranges, source_duration }) {
+  const transcript = analysis?.transcript;
+  if (analysis?.audio_source !== "A" || analysis.audio_timeline_offset !== 0 || !Array.isArray(transcript?.segments)
+    || [transcript.timeline_offset, transcript.coverage?.timeline_offset].some(value => value !== undefined && value !== 0)
+    || ranges.some((range, i) => i && range.start < ranges[i - 1].end)) return [];
+
+  const excerpts = [], timed = row => finite(row?.start) && finite(row.end) && row.end > row.start;
+  let index = 0, through = 0;
+  // Walk both ordered lists once, including a segment that spans several cuts.
+  const passageAt = time => {
+    while (ranges[index]?.end <= time) index++;
+    return ranges[index];
+  };
+  const append = text => {
+    const existing = excerpts[index] || "";
+    if (existing.length >= 120 || typeof text !== "string") return;
+    const line = (existing + " " + text.slice(0, 256)).replace(/\s+/g, " ").trim();
+    const chars = Array.from(line);
+    if (line) excerpts[index] = chars.length > 120 ? chars.slice(0, 119).join("") + "…" : line;
+  };
+  for (const segment of transcript.segments) {
+    if (!timed(segment) || segment.start < through || segment.end > source_duration) continue;
+    through = segment.end;
+    const range = passageAt(segment.start);
+    if (!range) break;
+    if (segment.end <= range.start) continue;
+    if (segment.start >= range.start && segment.end <= range.end) {
+      append(segment.text);
+    } else if (Array.isArray(segment.words)) {
+      // A crossing sentence cannot stand in for the words inside a passage.
+      let wordEnd = segment.start;
+      for (const word of segment.words) {
+        if (!timed(word) || word.estimated || word.start < wordEnd || word.end > segment.end) continue;
+        wordEnd = word.end;
+        const clip = passageAt(word.start);
+        if (clip && word.start >= clip.start && word.end <= clip.end) append(word.word);
+      }
+    }
+  }
+  return excerpts;
+}
+
 export function aiReviewProposalIssue(proposal, expected) {
   if (!expected || typeof expected.projectId !== "string" || !expected.projectId || !count(expected.revision)
     || typeof expected.originId !== "string" || !expected.originId || !proposal || typeof proposal !== "object" || proposal.project_id !== expected.projectId || proposal.revision !== expected.revision
@@ -165,6 +209,8 @@ export class AiDraftReview {
     request.append(instruction, this.node("p", "", `Style: ${p.request.style || "Not recorded"} · Duration: ${p.request.target_duration === null ? "Not specified" : `${p.request.target_duration} s`} (${p.request.duration_mode || "Not recorded"})`)); this.content.append(request);
     const audition = this.node("section", "ai-review-audition");
     audition.append(this.node("h3", "", "Inspect original source passages"), this.node("p", "ai-review-audition-note", "Original source A at normal speed only. This is not the final composite: source B, layers, effects and the edited audio mix are not auditioned here."));
+    const excerpts = sourceExcerpts(this.options.sourceAnalysis, next);
+    if (excerpts.length) audition.append(this.node("p", "ai-review-audition-note", "Excerpts come from the current project’s source A transcript."));
     const layout = this.node("div", "ai-review-audition-layout"), monitor = this.node("div", "ai-review-monitor");
     this.video = this.node("video"); this.video.playsInline = true; this.video.preload = "metadata"; this.video.controls = false; this.video.playbackRate = this.video.defaultPlaybackRate = 1;
     this.video.setAttribute("aria-label", "Original source A passage preview"); this.video.setAttribute("data-ai-review-video", "");
@@ -174,6 +220,11 @@ export class AiDraftReview {
     const list = this.node("ol", "ai-review-passages"); list.setAttribute("aria-label", "Proposed source passages");
     this.rangeButtons = next.ranges.map((range, index) => {
       const row = this.node("li"), button = this.button(`Passage ${index + 1}: ${formatAiReviewTime(range.start)} – ${formatAiReviewTime(range.end)}`, "data-ai-review-passage", "ai-review-passage");
+      if (excerpts[index]) {
+        const excerpt = this.node("span", "ai-review-excerpt", excerpts[index]);
+        excerpt.dir = "auto";
+        button.append(excerpt);
+      }
       button.setAttribute("aria-pressed", String(index === 0)); button.addEventListener("click", () => this.selectRange(index)); row.append(button); list.append(row); return button;
     });
     layout.append(monitor, list); audition.append(layout); this.content.append(audition);

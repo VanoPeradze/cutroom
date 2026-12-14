@@ -1,8 +1,8 @@
 const test = require('node:test'), assert = require('node:assert/strict'), path = require('node:path'), fs = require('node:fs');
 let pro, timeline;
 test.before(async () => {
-  pro = await import(path.join(__dirname, '../web/timeline-pro.js'));
-  timeline = await import(path.join(__dirname, '../web/timeline.js'));
+  pro = await import('../web/timeline-pro.js');
+  timeline = await import('../web/timeline.js');
 });
 
 test('track heights are Small, Medium (default) and Large', () => {

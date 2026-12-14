@@ -17,7 +17,7 @@ function harness(patch = {}, overrides = {}) {
     insertBefore(b, at) { assert.equal(b, button); assert.equal(at, anchor); } };
   doc.createElement = tag => { assert.equal(tag, 'button'); return button; };
   const calls = []; let playing = false, reads = 0;
-  const api = init(bar, { ...(overrides.ready ? { ready: overrides.ready, now: overrides.now || (()=>0), notice:m=>calls.push(['notice',m]) } : {}), snapshot() { reads++; return {...s}; }, format: v => v.toFixed(2),
+  const api = init(bar, { review: overrides.review, ...(overrides.ready ? { ready: overrides.ready, now: overrides.now || (()=>0), notice:m=>calls.push(['notice',m]) } : {}), snapshot() { reads++; return {...s}; }, format: v => v.toFixed(2),
     seek(t) { calls.push(['seek', t]); overrides.onSeek?.(s); },
     play() { calls.push(['play']); playing = true; return overrides.onPlay?.(); },
     pause() { calls.push(['pause']); playing = false; }, isPlaying: () => overrides.isPlaying?.() ?? playing });
@@ -25,6 +25,58 @@ function harness(patch = {}, overrides = {}) {
     active: () => button.getAttribute('aria-pressed') === 'true' };
 }
 
+function withCuts(patch = {}, options = {}) {
+  let scans = 0;
+  const review = { root: node(), status: node(), play: node(), previous: node(), next: node(),
+    position: () => 2.75, clips() {
+      scans++;
+      return [{start:3,end:5.7},{start:0,end:.4},{start:.4,end:3},{start:5.7,end:6}];
+    }, ...options };
+  return {...harness({target:'edit', ...patch}, {review}), review, scans:()=>scans};
+}
+test('reviews the nearest internal cut, preserving In/Out and the loop button', () => {
+  const h = withCuts(), {review, api} = h;
+  assert.equal(review.status.textContent,'Together · 2 of 3 · 3.00');
+  review.play.emit('click');
+  assert.equal(h.active(),false); assert.equal(review.play.textContent,'Stop');
+  assert.deepEqual(h.calls,[['pause'],['seek',2],['play']]);
+  assert.equal(api.next(3.999),null);
+  assert.deepEqual({...api.next(4.7)},{at:3,stop:true});
+  assert.equal(review.play.textContent,'Play cut');
+  assert.deepEqual([h.s.start,h.s.end],[2,3]);
+  h.click(); assert.equal(h.active(),true);
+  assert.equal(api.next(3),2);
+});
+test('traverses short edge cuts with no range, never drifts with playback or wraps around', () => {
+  const h=withCuts({start:null,end:null,occurrence:true}), {review,api}=h;
+  review.previous.emit('click'); assert.equal(review.previous.disabled,true);
+  assert.equal(h.calls[1][1],0); assert.equal(api.reviewCut(-1),false);
+  for(let i=0;i<180;i++) api.updateCursor(i/30);
+  assert.equal(h.scans(),1); assert.match(review.status.textContent,/1 of 3/);
+  review.next.emit('click');review.next.emit('click');
+  assert.equal(review.next.disabled,true); assert.equal(api.reviewCut(1),false);
+  assert.deepEqual(h.calls.at(-2),['seek',4.7]);
+  assert.deepEqual({...api.next(6)},{at:5.7,stop:true});
+});
+test('cancel, stale targets and stale edit versions cannot seek the playhead back', () => {
+  for(const change of [{target:'B'},{revision:13},{id:'different'},{view:4},{busy:true},{dirtyRange:true},{editMode:false}]) {
+    const h=withCuts();
+    h.api.reviewCut();Object.assign(h.s,change);
+    assert.equal(h.api.next(4),false);
+    assert.equal(h.api.next(5),null);
+  }
+  const h=withCuts(); h.api.reviewCut(); h.api.reviewCut();
+  assert.deepEqual(h.calls.at(-1),['pause']);assert.equal(h.api.next(4),null);
+  h.api.destroy();h.review.next.emit('click');assert.equal(h.calls.length,4);
+});
+test('no edits on this track, source mode and pending operations do not start playback', () => {
+  const h=withCuts({}, {clips:()=>[{start:0,end:6}]});
+  assert.equal(h.review.root.hidden,true);assert.equal(h.api.reviewCut(),false);
+  for(const change of [{busy:true},{editMode:false},{dirtyRange:true},{editor:false}]) {
+    const blocked=withCuts(change);
+    assert.equal(blocked.api.reviewCut(),false);assert.deepEqual(blocked.calls,[]);
+  }
+});
 test('mounts one native transport in the edit navigation only; not in an absent source-monitor bar', () => {
   assert.equal(init(null, {}), null); assert.equal(init({ownerDocument:node(),querySelector:()=>null}, {}), null);
   const h = harness(); assert.equal(h.button.type, 'button'); assert.equal(h.button.id, 'timelineLoopRange');

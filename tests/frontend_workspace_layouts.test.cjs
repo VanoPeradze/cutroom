@@ -1,6 +1,6 @@
 const test = require('node:test'), assert = require('node:assert/strict'), path = require('node:path'), fs = require('node:fs');
 let mod;
-test.before(async () => { mod = await import(path.join(__dirname, '../web/workspace-layouts.js')); });
+test.before(async () => { mod = await import('../web/workspace-layouts.js'); });
 
 const store = (initial = {}) => { const data = { ...initial }; return { getItem: k => (k in data ? data[k] : null), setItem: (k, v) => { data[k] = String(v); }, data }; };
 const key = (code, extra = {}) => ({ code, shiftKey: true, ctrlKey: false, metaKey: false, altKey: false, repeat: false, defaultPrevented: false, target: { closest: () => null }, ...extra });
@@ -41,7 +41,7 @@ test('Shift+0…4 switch layouts and panels, never inside fields or with other m
 });
 
 test('layout keys are not taken by any editor keyboard profile', async () => {
-  const keyboard = await import(path.join(__dirname, '../web/keyboard.js'));
+  const keyboard = await import('../web/keyboard.js');
   for (const profile of keyboard.KEYBOARD_PROFILES || []) {
     for (const code of ['Digit0', 'Digit1', 'Digit2', 'Digit3', 'Digit4']) {
       const event = { code, key: code.slice(-1), shiftKey: true, target: null, composedPath: () => [] };

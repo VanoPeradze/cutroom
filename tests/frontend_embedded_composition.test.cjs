@@ -56,6 +56,16 @@ test('audio source resolution is safe before a project loads and respects pendin
   assert.equal(run('sourceMixerSettings().audioSlot'),'A','pending changes from another project must not leak');
 });
 
+test('missing selected source audio stays silent on edited tracks, with legacy auto-selection preserved', () => {
+  const {run}=app();
+  run(`state.project.sources.A.has_audio=false;
+    state.project.sources.B={has_audio:true,duration:20};`);
+  assert.equal(run('sourceMixerSettings().audioSlot'),'B');
+  assert.equal(run('state.project.manual.source_tracks={A:[],B:[]};sourceMixerSettings().audioSlot'),'A');
+  assert.equal(run('state.project.settings.audio_source="B";sourceMixerSettings().audioSlot'),'B');
+  assert.equal(run('state.project.manual.source_mixer={audio_slot:"A"};sourceMixerSettings().audioSlot'),'A');
+});
+
 function embeddedEditingApp() {
   const harness = app();
   harness.run(`

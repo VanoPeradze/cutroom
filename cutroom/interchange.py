@@ -14,6 +14,8 @@ from typing import Any
 from urllib.parse import quote
 from xml.sax.saxutils import escape, quoteattr
 
+from .source_tracks import source_clip_audio_enabled
+
 COMPOSITES = {"stacked", "side_by_side", "pip"}
 FPS_CHOICES = (24, 25, 30, 50, 60)
 
@@ -48,19 +50,22 @@ def _slots_for(camera: str) -> list[str]:
 def edit_events(snapshot: dict[str, Any], audio_slot: str | None, fps: int) -> list[dict[str, Any]]:
     """Picture and sound events in timeline order, in whole frames.
 
-    Each event: {track: "V1"|"V2"|"A", slot, rec_in, rec_out, src_in, src_out, speed, layout}.
+    Each event: {track: "V1"|"V2"|"A"|"A2", slot, rec_in, rec_out, src_in, src_out, speed, layout}.
     """
     tracks = (snapshot or {}).get("source_tracks") or {}
     plan = ((snapshot or {}).get("sequence") or {}).get("camera_plan") or []
     events: list[dict[str, Any]] = []
 
     def cover(slot: str, start: float, end: float, track: str, layout: str | None) -> None:
+        audio = track in {"A", "A2"}
         for clip in tracks.get(slot) or []:
+            if audio and not source_clip_audio_enabled(clip, slot, audio_slot):
+                continue
             lo, hi = max(start, float(clip["start"])), min(end, float(clip["end"]))
             if hi - lo <= 1e-6:
                 continue
-            speed = float(clip.get("video_speed", 1) or 1) if track != "A" else 1.0
-            source_start = float(clip.get("video_source_start", clip["source_start"])) if track != "A" else float(clip["source_start"])
+            speed = 1.0 if audio else float(clip.get("video_speed", 1) or 1)
+            source_start = float(clip["source_start"] if audio else clip.get("video_source_start", clip["source_start"]))
             src_in = source_start + (lo - float(clip["start"])) * speed
             rec_in, rec_out = _frames(lo, fps), _frames(hi, fps)
             if rec_out <= rec_in:
@@ -75,9 +80,12 @@ def edit_events(snapshot: dict[str, Any], audio_slot: str | None, fps: int) -> l
         layout = str(row.get("camera")) if str(row.get("camera")) in COMPOSITES else None
         for index, slot in enumerate(slots):
             cover(slot, float(row["start"]), float(row["end"]), "V1" if index == 0 else "V2", layout)
-    if audio_slot in {"A", "B"}:
-        cover(audio_slot, 0.0, float((snapshot or {}).get("duration") or 0), "A", None)
-    order = {"V1": 0, "V2": 1, "A": 2}
+    # Keep single-source edits on the original lane and allow overlapping audio.
+    duration = float((snapshot or {}).get("duration") or 0)
+    video_count = len(events)
+    cover("A", 0.0, duration, "A", None)
+    cover("B", 0.0, duration, "A2" if len(events) > video_count else "A", None)
+    order = {"V1": 0, "V2": 1, "A": 2, "A2": 3}
     return sorted(events, key=lambda e: (e["rec_in"], order[e["track"]]))
 
 
@@ -109,7 +117,7 @@ def build_edl(project: dict[str, Any], snapshot: dict[str, Any], audio_slot: str
     number = 0
     for event in edit_events(snapshot, audio_slot, fps):
         number += 1
-        kind = "A" if event["track"] == "A" else "V"
+        kind = "V" if event["track"] in {"V1", "V2"} else event["track"]
         lines.append(f"{number:03d}  {_reel(event['slot'])} {kind:<5} C        "
                      f"{timecode(event['src_in'], fps)} {timecode(event['src_out'], fps)} "
                      f"{timecode(event['rec_in'], fps)} {timecode(event['rec_out'], fps)}")
@@ -155,9 +163,9 @@ def build_fcpxml(project: dict[str, Any], snapshot: dict[str, Any], audio_slot: 
             f'        <sequence format="r0" duration="{_t(duration, fps)}" tcStart="0s" tcFormat="NDF">',
             "          <spine>",
             f'            <gap name="CUTROOM edit" offset="0s" start="0s" duration="{_t(duration, fps)}">']
-    lanes = {"V1": 1, "V2": 2, "A": -1}
+    lanes = {"V1": 1, "V2": 2, "A": -1, "A2": -2}
     for event in events:
-        enable = "audio" if event["track"] == "A" else "video"
+        enable = "audio" if lanes[event["track"]] < 0 else "video"
         length = event["rec_out"] - event["rec_in"]
         speed = event["speed"]
         clip = (f'              <asset-clip ref="a{event["slot"]}" lane="{lanes[event["track"]]}" offset="{_t(event["rec_in"], fps)}" '

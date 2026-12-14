@@ -67,6 +67,57 @@ test('current and staged impact durations stay distinct from candidate source se
 test('proposal descriptions remain text rather than executable markup',async()=>{
   const f=fixture();f.proposal.proposed.title='<img src=x onerror=alert(1)>';f.proposal.warnings=['<script>bad()</script>'];await f.review.open();assert.ok(f.all().some(n=>n.textContent===f.proposal.proposed.title));assert.equal(f.all().some(n=>n.tagName==='IMG'||n.tagName==='SCRIPT'),false);f.review.close();
 });
+const sourceAnalysis = segments => ({audio_source:'A',audio_timeline_offset:0,transcript:{segments}});
+const excerpts = f => f.review.rangeButtons.map(button=>button.children.find(node=>node.className==='ai-review-excerpt'));
+test('passage excerpts are bounded, plain, directional source transcript text and never count as playback',async()=>{
+  const analysis=sourceAnalysis([{start:.5,end:2,text:'שלום   <img src=x>'},{start:3,end:4.5,text:'🎬'.repeat(180)}]);
+  const before=plain(analysis), f=fixture({sourceAnalysis:analysis});
+  assert.equal(await f.review.open(),true);
+  const [left,right]=excerpts(f);
+  assert.equal(left.dir,'auto');assert.equal(left.textContent,'שלום <img src=x>');
+  assert.equal(right.textContent,'🎬'.repeat(119)+'…');
+  assert.ok(f.all().some(n=>n.textContent.includes('current project’s source A transcript')));
+  assert.equal(f.all().some(n=>n.tagName==='IMG'),false);
+  assert.equal(f.review.previewed,false);assert.equal(f.review.applyButton.disabled,true);
+  assert.equal(f.calls.length,1);assert.deepEqual(analysis,before);f.review.close();
+});
+test('one crossing sentence only contributes complete measured words within each passage',async()=>{
+  const f=fixture({sourceAnalysis:sourceAnalysis([
+    {start:0,end:4.2,text:'Do not quote the entire sentence',words:[
+      {start:0,end:.6,word:'crosses'}, {start:.6,end:2,word:'first'}, {start:2,end:3,word:'omitted'},
+      {start:3,end:3.5,word:'second'}, {start:3.6,end:4,word:'estimate',estimated:true},
+    ]},
+    {start:4,end:4.4,text:'overlapping duplicate'}, {start:4.2,end:4.6,text:'untimed crossing'},
+  ])});
+  await f.review.open();
+  const [left,right]=excerpts(f);
+  assert.equal(left.textContent,'first');assert.equal(right.textContent,'second');f.review.close();
+});
+test('secondary, ambiguous or shifted transcripts leave the source-only review intact',async()=>{
+  for(const patch of [{audio_source:'B'},{audio_source:undefined},{audio_timeline_offset:null},
+    {audio_timeline_offset:.25},{'transcript.timeline_offset':-1},{'transcript.coverage':{timeline_offset:2}}]){
+    const analysis=sourceAnalysis([{start:1,end:2,text:'wrong clock'}]);
+    for(const [key,value] of Object.entries(patch)) {
+      if(key.startsWith('transcript.'))analysis.transcript[key.slice(11)]=value;
+      else analysis[key]=value;
+    }
+    const f=fixture({sourceAnalysis:analysis});
+    assert.equal(await f.review.open(),true);assert.ok(excerpts(f).every(row=>!row));
+    await f.play();assert.equal(f.review.applyButton.disabled,false);f.review.close();
+  }
+});
+test('long reviews walk the transcript once and skip unusable timings',async()=>{
+  let reads=0;
+  const rows=Array.from({length:2000},(_,i)=>({start:i,end:i+.8,text:String(i)}));
+  const segments=new Proxy([null,{start:'0',end:1,text:'invalid'},...rows],{
+    get(target,key){if(typeof key==='string' && /^\d+$/.test(key))reads++;return target[key];}
+  });
+  const f=fixture({sourceAnalysis:sourceAnalysis(segments)});
+  Object.assign(f.proposal.proposed,{ranges:rows.map(({start,end})=>({start,end})),source_duration:2000,output_duration:1600});
+  assert.equal(await f.review.open(),true);
+  assert.equal(excerpts(f).at(-1).textContent,'1999');assert.ok(reads<=segments.length);
+  f.review.close();
+});
 test('initial metadata seeks once while paused; later durationchange does not reset inspection',async()=>{
   const f=fixture();await f.review.open();f.metadata();assert.equal(f.review.video.currentTime,.5);assert.equal(f.review.video.paused,true);assert.equal(f.review.video.plays,undefined);f.review.video.currentTime=1.2;const seeks=f.review.video.seeks;f.review.video.emit('durationchange');assert.equal(f.review.video.currentTime,1.2);assert.equal(f.review.video.seeks,seeks);f.review.close();
 });

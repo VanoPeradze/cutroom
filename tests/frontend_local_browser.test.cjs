@@ -1,7 +1,7 @@
 const test = require('node:test'), assert = require('node:assert/strict'), path = require('node:path'), fs = require('node:fs');
 let mod, studio;
 test.before(async () => {
-  mod = await import(path.join(__dirname, '../web/local-browser.js'));
+  mod = await import('../web/local-browser.js');
 });
 
 test('a chosen file becomes a File-like import that carries its path', () => {

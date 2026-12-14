@@ -761,7 +761,7 @@ def _prepare_video_append(project: dict[str, Any], payload: dict[str, Any]) -> d
     length = round(source_end - source_start, 9)
     if length < .08 - 1e-9:
         raise MediaLibraryError("Choose at least 0.08 seconds of video to append")
-    value, duration = materialize_sequence(project)
+    value, duration = materialize_sequence(project, for_edit=True)
     end = round(duration + length, 9)
     if end > MAX_SEQUENCE_SECONDS:
         raise MediaLibraryError("The edit timeline cannot exceed 24 hours")
@@ -955,7 +955,7 @@ def _prepare_video_insert(project: dict[str, Any], payload: dict[str, Any]) -> d
     staged = _prepare_video_append(project, payload)  # Asset/range/limit validation.
     occurrence = staged["media_clips"][-1]
     length = round(occurrence["end"] - occurrence["start"], 9)
-    value, duration = materialize_sequence(project)
+    value, duration = materialize_sequence(project, for_edit=True)
     at = number(payload.get("start"), "Insert playhead", 0, duration)
     if abs(at - duration) < 1e-9:
         return staged

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import copy
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
@@ -45,6 +46,25 @@ def test_events_follow_the_camera_plan_and_source_offsets():
     audio = [e for e in events if e["track"] == "A"]
     assert [(e["rec_in"], e["rec_out"], e["speed"]) for e in audio] == [(0, 150, 1.0), (150, 300, 1.0)]
     assert edit_events(SNAPSHOT, None, 30) == video
+
+
+def test_handoff_omits_muted_occurrences_and_keeps_two_normal_speed_audio_lanes():
+    snapshot, project = copy.deepcopy(SNAPSHOT), copy.deepcopy(PROJECT)
+    project["sources"]["B"]["has_audio"] = True
+    snapshot["source_tracks"]["A"][0]["audio_enabled"] = False
+    snapshot["source_tracks"]["B"][0]["audio_enabled"] = True
+    events = edit_events(snapshot, "A", 30)
+    assert [(e["track"], e["slot"], e["rec_in"], e["rec_out"], e["speed"])
+            for e in events if e["track"].startswith("A")] == [
+        ("A2", "B", 0, 300, 1), ("A", "A", 150, 300, 1),
+    ]
+    edl = build_edl(project, snapshot, "A")
+    assert "SRCB     A2    C" in edl and edl.count("SRCA     A     C") == 1
+    root = ET.fromstring(build_fcpxml(project, snapshot, "A", {}))
+    assert [(c.get("ref"), c.get("lane"), c.get("offset")) for c in root.iter("asset-clip")
+            if c.get("srcEnable") == "audio"] == [("aB", "-2", "0s"), ("aA", "-1", "150/30s")]
+    snapshot["source_tracks"]["B"][0]["audio_enabled"] = False
+    assert all(e["track"].startswith("V") for e in edit_events(snapshot, "B", 30))
 
 
 def test_edl_is_cmx3600_with_notes():

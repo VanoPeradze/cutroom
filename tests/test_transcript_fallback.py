@@ -42,6 +42,26 @@ def _audio_profile(duration: float) -> dict:
     }
 
 
+def test_two_event_fallback_covers_both_ends_regardless_of_project_seed():
+    from cutroom.director import _select_audio_highlight_ranges
+    from cutroom.edit_styles import enrich_brief_with_style
+    from cutroom.utils import range_duration
+
+    policy = enrich_brief_with_style({
+        "goal": "short", "edit_style": "stream_story", "duration_mode": "target",
+    })["style_profile"]["selection_policy"]
+    profile = _audio_profile(600)
+    variants = set()
+    # At 27 seconds per event, the 60-second cut can only keep two.
+    for seed in range(48):
+        kept = _select_audio_highlight_ranges(profile, 600, 60, selection_policy=policy, selection_seed=seed)
+        starts = tuple(row["start"] for row in kept)
+        assert len(kept) == 2 and range_duration(kept) == 54
+        assert starts[0] < 200 and starts[1] > 400, (seed, starts)
+        variants.add(starts)
+    assert len(variants) > 1
+
+
 def _run_sparse_director(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,

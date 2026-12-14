@@ -13,8 +13,8 @@ import verify_published_package as published
 
 
 class PublishedPackageSizeTests(unittest.TestCase):
-    def test_showcase_archive_keeps_exact_bytes_and_build_verification(self):
-        content = b"A" * (10 * 1024 * 1024 + 1)
+    def test_archive_at_limit_keeps_exact_bytes_and_build_verification(self):
+        content = b"A" * (24 * 1024 * 1024)
         with tempfile.TemporaryDirectory() as scratch:
             root = Path(scratch)
             metadata = root / "release.json"
@@ -42,7 +42,7 @@ class PublishedPackageSizeTests(unittest.TestCase):
             root = Path(scratch)
             metadata = root / "release.json"
             metadata.write_text(json.dumps({"layout": "windows-mac-folders-v1",
-                "bytes": 16 * 1024 * 1024 + 1, "sha256": "a" * 64,
+                "bytes": 24 * 1024 * 1024 + 1, "sha256": "a" * 64,
                 "url": "https://example.invalid/package.zip", "build_id": "expected"}), encoding="utf-8")
             with patch.object(published.urllib.request, "urlopen") as fetch:
                 with self.assertRaisesRegex(ValueError, "Invalid published release metadata"):
@@ -51,7 +51,7 @@ class PublishedPackageSizeTests(unittest.TestCase):
             self.assertFalse((root / "download.zip").exists())
 
     def test_larger_archives_still_reject_corruption_and_excess_response(self):
-        content = b"A" * (10 * 1024 * 1024 + 1)
+        content = b"A" * (16 * 1024 * 1024 + 1)
         with tempfile.TemporaryDirectory() as scratch:
             root = Path(scratch)
             metadata = root / "release.json"

@@ -1681,9 +1681,10 @@ export class TimelineView {
     this.drawTracks(ctx, px);
     if (sequence) this.drawGaps(ctx, px);
     ctx.save(); ctx.translate(0, extra);
-    this.drawAudioEvidence(ctx, px);
+    const soundLanes = this.waveformLanes();
+    this.drawAudioEvidence(ctx, px, soundLanes);
     this.drawLayouts(ctx, px);
-    this.drawWaveform(ctx, px, width);
+    this.drawWaveform(ctx, px, width, soundLanes);
     ctx.restore();
     this.drawMedia(ctx,px,width,mediaLayout);
     if (this.selection) this.drawSelection(ctx, this.selection, px, cssHeight);
@@ -1798,8 +1799,11 @@ export class TimelineView {
           ctx.save(); ctx.beginPath(); ctx.rect(x + 3, top, width - 6, h); ctx.clip();
           ctx.fillStyle = this.color("label", "#eef5f7"); ctx.font = this.font(10);
           const clipNumber = clipIndex + 1;
-          const clipLabel = `${slot}${clipNumber} · ${formatTime(clip.source_start, true)} · ${(clip.end - clip.start).toFixed(1)}s${clip.video_speed && clip.video_speed!==1 ? ` · ${clip.video_speed}× picture` : ''}`;
           const labelX = Math.max(x + 8, viewportLeft + this.labelInset(64)), labelY = top + (h > 40 ? 29 : 19);
+          const name = `${slot}${clipNumber}`;
+          const sound = clip.audio_enabled === true ? " · Sound" : clip.audio_enabled === false ? " · Muted" : "";
+          const prefix = sound && labelX + ctx.measureText(name + sound).width <= x + width - 6 ? name + sound : name;
+          const clipLabel = `${prefix} · ${formatTime(clip.source_start, true)} · ${(clip.end - clip.start).toFixed(1)}s${clip.video_speed && clip.video_speed!==1 ? ` · ${clip.video_speed}× picture` : ''}`;
           // Thumbnails sit behind the label; a dark chip keeps it legible on any frame.
           ctx.fillStyle = "rgba(8,12,16,.72)"; ctx.fillRect(labelX - 4, labelY - 11, ctx.measureText(clipLabel).width + 8, 15);
           ctx.fillStyle = "#eef5f7";
@@ -1824,16 +1828,22 @@ export class TimelineView {
     }
   }
 
-  drawAudioEvidence(ctx, px) {
+  drawAudioEvidence(ctx, px, lanes = this.waveformLanes()) {
     const ranges = this.project?.analysis?.audio?.ranges || {};
-    const y = this.project?.manual?.sequence ? (this.project.sources?.B ? 182 : 126) : this.compact ? 134 : 220, height = this.project?.manual?.sequence ? 32 : this.compact ? 38 : 74;
-    for (const item of this.audioTimelineRanges(ranges.silence || [])) {
+    const slot = String(this.project?.analysis?.audio_source || this.project?.draft?.audio_source || "A").toUpperCase();
+    const index = lanes.findIndex(lane => lane.slot === slot && lane.state !== "no-audio");
+    if (index < 0) return;
+    const offset = slot === "B" ? Number(this.project?.analysis?.audio_timeline_offset) || 0 : 0;
+    const map = rows => this.sourceTimelineRanges(rows || [], slot, offset, lanes[index].clips);
+    const height = (this.project?.manual?.sequence ? 32 : this.compact ? 38 : 74) / lanes.length;
+    const y = (this.project?.manual?.sequence ? (this.project.sources?.B ? 182 : 126) : this.compact ? 134 : 220) + index * height;
+    for (const item of map(ranges.silence)) {
       const x = Number(item.start) * px;
       const w = Math.max(1, (Number(item.end) - Number(item.start)) * px);
       ctx.fillStyle = "rgba(116,126,132,.12)";
       ctx.fillRect(x, y, w, height);
     }
-    for (const item of this.audioTimelineRanges(ranges.clipping || [])) {
+    for (const item of map(ranges.clipping)) {
       const x = Number(item.start) * px;
       const w = Math.max(2, (Number(item.end) - Number(item.start)) * px);
       ctx.fillStyle = this.color("danger-soft", "rgba(255,83,74,.18)");
@@ -1941,13 +1951,28 @@ export class TimelineView {
     }
   }
 
-  waveformProfile() {
+  waveformDefaultSlot() {
     const project = this.project;
-    const requested = String(this.getAudioSlot?.(project) || project?.manual?.source_mixer?.audio_slot || project?.settings?.audio_source || "A").toUpperCase();
-    let slot = ["A", "B"].includes(requested) ? requested : "A";
-    if (!project?.sources?.[slot] || project.sources[slot].has_audio === false) {
-      slot = ["A", "B"].find(key => project?.sources?.[key] && project.sources[key].has_audio !== false) || slot;
+    const requested = String(this.getAudioSlot?.(project) || project?.manual?.source_mixer?.audio_slot || project?.settings?.audio_source || "").toUpperCase();
+    if (requested === "A" || requested === "B") return requested;
+    if (project?.manual?.source_tracks || project?.manual?.sequence || project?.editor_sequence) return "A";
+    return ["A", "B"].find(key => project?.sources?.[key] && project.sources[key].has_audio !== false) || "A";
+  }
+
+  waveformLanes() {
+    const selected = this.waveformDefaultSlot();
+    if (!this.getTrackClips || !this.project?.manual?.source_tracks) return [this.waveformProfile(selected)];
+    const lanes = [];
+    for (const slot of ["A", "B"]) {
+      if (!this.project.sources?.[slot] || this.project.sources[slot].has_audio === false) continue;
+      const clips = this.getTrackClips(this.project, slot).filter(clip => (clip.audio_enabled ?? (slot === selected)) === true);
+      if (clips.length) lanes.push({ ...this.waveformProfile(slot), clips });
     }
+    return lanes.length ? lanes : [{ ...this.waveformProfile(selected), clips: [] }];
+  }
+
+  waveformProfile(slot = this.waveformDefaultSlot()) {
+    const project = this.project;
     const source = project?.sources?.[slot];
     if (!source || source.has_audio === false) return { slot, profile: null, state: "no-audio", native: true };
     // Upload preparation measures each original source, even in a manual edit
@@ -1960,18 +1985,28 @@ export class TimelineView {
     return { slot, profile: null, state: source.preparation_error ? "unavailable" : source.audio_profile_ready === false ? "pending" : "empty", native: true };
   }
 
-  waveformRanges(profile = this.waveformProfile()) {
+  waveformRanges(profile = this.waveformLanes()[0]) {
     const bins = profile.profile?.waveform;
     if (profile.state !== "ready" || !Array.isArray(bins)) return [];
-    return this.sourceTimelineRanges(bins, profile.slot, profile.native ? 0 : profile.slot === "B" ? Number(this.project?.analysis?.audio_timeline_offset) || 0 : 0);
+    const offset = !profile.native && profile.slot === "B" ? Number(this.project?.analysis?.audio_timeline_offset) || 0 : 0;
+    return this.sourceTimelineRanges(bins, profile.slot, offset, profile.clips);
   }
 
-  drawWaveform(ctx, px, width) {
-    const profile = this.waveformProfile(), bins = this.waveformRanges(profile);
-    const y = this.project?.manual?.sequence ? (this.project.sources?.B ? 186 : 130) : this.compact ? 140 : 230, height = this.compact || this.project?.manual?.sequence ? 26 : 54, mid = y + height / 2;
+  drawWaveform(ctx, px, width, lanes = this.waveformLanes()) {
+    const y = this.project?.manual?.sequence ? (this.project.sources?.B ? 186 : 130) : this.compact ? 140 : 230;
+    const height = this.compact || this.project?.manual?.sequence ? 26 : 54;
     const left = Math.max(0, this.scroll.scrollLeft || 0), right = Math.min(width, left + (this.scroll.clientWidth || width));
     ctx.fillStyle = this.color("wave-bg", "rgba(47,176,138,.14)");
     ctx.fillRect(0, y, Math.min(width, timelineDuration(this.project) * px), height);
+    // Match the picture order (A above B) without shifting other timeline rows.
+    const laneHeight = height / lanes.length;
+    lanes.forEach((profile, index) => {
+      this.drawWaveformLane(ctx, px, profile, left, right, y + (index + .5) * laneHeight, laneHeight);
+    });
+  }
+
+  drawWaveformLane(ctx, px, profile, left, right, mid, height) {
+    const bins = this.waveformRanges(profile);
     ctx.strokeStyle = this.color("grid", "rgba(235,243,245,.22)");
     ctx.lineWidth = 1;
     ctx.beginPath(); ctx.moveTo(left, mid); ctx.lineTo(right, mid); ctx.stroke();
@@ -2017,9 +2052,10 @@ export class TimelineView {
     return this.sourceTimelineRanges(ranges, selected, offset);
   }
 
-  sourceTimelineRanges(ranges, slot, offset = 0) {
+  sourceTimelineRanges(ranges, slot, offset = 0, audibleClips = null) {
     if (!ranges.length || !this.getTrackClips || !this.project?.manual?.source_tracks) return ranges;
-    const project = this.project, clips = this.getTrackClips(project, slot);
+    // Captions use the full recording, even when a clip's sound is off.
+    const project = this.project, clips = audibleClips ?? this.getTrackClips(project, slot);
     if (this.audioCacheProject !== project) { this.audioRangeCache = new Map(); this.audioCacheProject = project; }
     // Drag/trim previews can mutate the same project object. Include clip
     // geometry so a repaint cannot reuse data from before the gesture.

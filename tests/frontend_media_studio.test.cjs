@@ -496,6 +496,58 @@ test('repeated sync, pause and resume reuse one Web Audio connection per element
   assert.equal(first.element.removed,true);
 });
 
+test('two original clocks share a gain bus without restarting B or changing the added mix', async () => {
+  const {studio,attempts}=audioGraphHarness();
+  studio.options.project=()=>({id:'one',manual:{
+    media_clips:[{id:'added',asset_id:'s',role:'music',start:0,end:8,source_start:1}],
+    audio_mixer:{source_db:-6,music_db:-3}
+  },assets:{s:{url:'/song',status:'ready',kind:'audio',duration:10}}});
+  const a={slot:'A',url:'/a',point:{sourceTime:3},hasAudio:true};
+  const b={slot:'B',url:'/b',point:{sourceTime:12},hasAudio:true};
+  studio.sync(2,true,{originals:[a,b]}); await Promise.resolve();
+  const first=studio.players.get('source'), second=studio.players.get('source:B'), song=studio.players.get('a:added');
+  assert.equal(first.element.currentTime,3);
+  assert.equal(second.element.currentTime,12);
+  assert.equal(song.element.currentTime,3);
+  assert.equal(attempts.length,3);
+  for (const input of [first,second]) {
+    assert.equal(input.gain.gain.value,10**(-6/20));
+    assert.equal(input.analyser.connections[0],studio.audioBuses.get('source').gain);
+  }
+  studio.solo='music'; studio.sync(2,true,{originals:[a,b]});
+  assert.equal(first.gain.gain.value,0); assert.equal(second.gain.gain.value,0);
+  assert.equal(song.gain.gain.value,10**(-3/20));
+  studio.solo=null; studio.mixerOverride={source_muted:true}; studio.sync(2,true,{originals:[a,b]});
+  assert.equal(first.gain.gain.value,0); assert.equal(second.gain.gain.value,0);
+  studio.mixerOverride=null; studio.sync(2,true,{originals:[b]});
+  assert.equal(first.element.paused && first.element.removed && first.node.disconnected,true);
+  assert.equal(studio.players.get('source:B'),second);
+  assert.equal(second.gain.gain.value,10**(-6/20));
+  studio.sync(2,true,{originals:[]});
+  assert.deepEqual([...studio.players.keys()],['a:added']);
+  assert.equal(studio.players.get('a:added'),song);
+  assert.equal(song.element.paused,false); assert.equal(attempts.length,3);
+});
+
+test('Original label and normalization count routed clips across the edited timeline only', () => {
+  const {MediaStudio}=loadMixer(), studio=Object.create(MediaStudio.prototype);
+  const tracks={A:[{audio_enabled:false},{}], B:[{audio_enabled:true}]};
+  const project={sources:{A:{has_audio:true},B:{has_audio:true}},editor_sequence:{source_tracks:tracks},
+    manual:{source_tracks:{A:[],B:[]},media_clips:[]}};
+  const label={};
+  Object.assign(studio,{options:{project:()=>project,audioSlot:()=>'A'},overrides:new Map(),
+    audioRoot:{querySelector:s=>s==='[data-channel-name=source]'?label:s==='[data-ducking]'?{}:null,querySelectorAll:()=>[]}});
+  studio.renderMixer();
+  assert.equal(label.textContent,'Original A + B');
+  tracks.A[1].audio_enabled=false; studio.renderMixer();
+  assert.equal(label.textContent,'Original B');
+  assert.equal(studio.audibleChannels().has('source'),true);
+  assert.equal(studio.audibleChannels({source_muted:true}).has('source'),false);
+  tracks.B=[]; studio.renderMixer();
+  assert.equal(label.textContent,'Original · Off');
+  assert.equal(studio.audibleChannels().has('source'),false);
+});
+
 test('already-associated audio recovers on a fresh element and pause never throws', () => {
   const {studio,associated,attempts,nodes}=audioGraphHarness();
   const old=studio.createPlayer('source','audio','/main'); old.element.currentTime=7; old.element.paused=false;

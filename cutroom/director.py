@@ -3,6 +3,7 @@ from __future__ import annotations
 import copy
 import math
 import re
+from collections.abc import Iterator
 from pathlib import Path
 from typing import Any, Callable
 
@@ -1175,6 +1176,55 @@ def _fallback_short_story_ranges(
     return merge_ranges(ranges, gap=0.40)
 
 
+class _HighlightPool:
+    """Spread equally credible moments using only footage accepted into the cut."""
+
+    def __init__(self, candidates: list[dict[str, float]], selection_seed: Any, *, spread_budget: float):
+        ranked = sorted(candidates, key=lambda row: (
+            -row["score"],
+            -_selection_unit(selection_seed, "highlight", row["start"], row["end"]) if selection_seed is not None else 0,
+            row["start"],
+        ))
+        # A seeded first pick near the middle can leave one end unrepresented
+        # when only two clips fit. Among exact ties, start with a moment that
+        # can pair with the opposite end of the evidence, in seeded order.
+        if spread_budget and len(ranked) > 2:
+            tied = [row for row in ranked if row["score"] == ranked[0]["score"]]
+            left = min(tied, key=lambda row: row["end"])
+            right = max(tied, key=lambda row: row["start"])
+            minimum_gap = (right["start"] - left["end"]) * 2 / 3
+            for index, row in enumerate(tied):
+                before, after = row["start"] - left["end"], right["start"] - row["end"]
+                if minimum_gap <= 0 or max(before, after) < minimum_gap:
+                    continue
+                other = left if before > after else right
+                if row["end"] - row["start"] + other["end"] - other["start"] <= spread_budget + 0.05:
+                    ranked.insert(0, ranked.pop(index))
+                    break
+        self._pending = [(row, math.inf) for row in ranked]
+
+    def __iter__(self) -> Iterator[dict[str, float]]:
+        while self._pending:
+            # Start with the strongest event. Distance can only promote a moment
+            # within 5% of the best remaining evidence, regardless of source length.
+            floor = self._pending[0][0]["score"] * 0.95
+            index = 0
+            for i, (row, gap) in enumerate(self._pending):
+                if row["score"] < floor:
+                    break
+                if gap > self._pending[index][1]:
+                    index = i
+            yield self._pending.pop(index)[0]
+
+    def keep(self, start: float, end: float) -> None:
+        # Update each nearest gap once per accepted clip. Rejected candidates
+        # must not push their usable neighbours down the list.
+        self._pending = [
+            (row, min(gap, max(0.0, row["start"] - end, start - row["end"])))
+            for row, gap in self._pending
+        ]
+
+
 def _select_audio_highlight_ranges(
     profile: dict[str, Any],
     duration: float,
@@ -1269,34 +1319,27 @@ def _select_audio_highlight_ranges(
             event_candidates.append({"start": start, "end": end, "score": score,
                                      "active_start": event["start"], "active_end": event["end"],
                                      "center": (peak["start"] + peak["end"]) / 2})
-        ranked_events = sorted(event_candidates, key=lambda row: (-row["score"], row["start"]))
-        if target_mode:
-            # Spread equally credible events over the recording rather than
-            # silently using chronological order as an early-footage bias.
-            # Diversity cannot promote an event more than5% below the best left.
-            pending, ranked_events = ranked_events, []
-            while pending:
-                best = max(row["score"] for row in pending)
-                peers = [row for row in pending if row["score"] >= best * .95]
-                chosen = min(peers, key=lambda row: (
-                    -min((abs(row["center"] - selected["center"]) for selected in ranked_events), default=0),
-                    -row["score"], row["start"],
-                ))
-                ranked_events.append(chosen)
-                pending.remove(chosen)
         event_keep: list[dict[str, float]] = []
-        for event in ranked_events:
+        deferred: list[dict[str, float]] = []
+        pool = _HighlightPool(event_candidates, selection_seed,
+                              spread_budget=0 if not target_mode and style_limit == 1 else target)
+        for event in pool:
             candidate = merge_ranges([*event_keep, event], gap=0.0)
-            if range_duration(candidate) > target + 0.05:
+            seconds = range_duration(candidate)
+            if seconds > target + 0.05:
+                deferred.append(event)
                 continue
             event_keep = candidate
+            pool.keep(event["start"], event["end"])
+            if seconds >= target:
+                break
             if not target_mode and style_limit and len(event_keep) >= max(1, int(style_limit)):
                 break
         if target_mode:
             # Fit a remaining audio-backed window only within an unused event.
             # Unlike speech passages, these are measured activity windows, not
             # assertions that a whole fight/story has been identified.
-            for event in ranked_events:
+            for event in deferred:
                 remaining = target - range_duration(event_keep)
                 if remaining < 8.0:
                     break
@@ -1560,6 +1603,7 @@ def _select_gameplay_moments(
     *,
     pace: str = "balanced",
     selection_policy: dict[str, Any] | None = None,
+    selection_seed: Any = None,
 ) -> list[dict[str, float]]:
     """Pick the strongest gameplay moments: visible action plus excitement in the sound.
 
@@ -1677,11 +1721,13 @@ def _select_gameplay_moments(
         cap = style_limit
     else:
         cap = max(style_limit, natural)
-    top = max(moment["score"] for moment in moments)
+    floor = max(moment["score"] for moment in moments) * (0.25 if target_mode else 0.35)
+    qualified = [moment for moment in moments if moment["score"] >= floor]
     chosen: list[dict[str, float]] = []
     total = 0.0
-    for moment in sorted(moments, key=lambda row: (-row["score"], row["start"])):
-        if len(chosen) >= cap or moment["score"] < top * (0.25 if target_mode else 0.35):
+    pool = _HighlightPool(qualified, selection_seed, spread_budget=target if cap > 1 else 0)
+    for moment in pool:
+        if len(chosen) >= cap:
             break
         remaining = target - total
         if remaining < min(shortest, target) * 0.75:
@@ -1697,6 +1743,7 @@ def _select_gameplay_moments(
             if end - start < min(shortest, remaining) * 0.75:
                 continue
         chosen.append({"start": round(start, 3), "end": round(end, 3)})
+        pool.keep(start, end)
         total += end - start
     return merge_ranges(sorted(chosen, key=lambda row: row["start"]), gap=0.5)
 
@@ -4440,6 +4487,7 @@ def analyze_project(
                 visual_timeline,
                 segments,
                 pace=pace,
+                selection_seed=selection_seed,
                 selection_policy={**selection_policy, "duration_mode": brief.get("duration_mode")},
             ) or _select_audio_highlight_ranges(
                 sound_profile,

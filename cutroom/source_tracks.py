@@ -79,6 +79,11 @@ def minimum_clip_seconds(project: dict[str, Any]) -> float:
     return 1.0 / project_export_fps(project) if has_sequence(project) else MIN_CLIP_SECONDS
 
 
+def source_clip_audio_enabled(clip: dict[str, Any], slot: str, default_slot: str | None) -> bool:
+    """Resolve one occurrence independently. Missing audio or a gap never switches lanes."""
+    return clip.get("audio_enabled", slot == default_slot) is True
+
+
 def _clip_limit(project: dict[str, Any]) -> int:
     return MAX_SEQUENCE_CLIPS if has_sequence(project) else MAX_TRACK_CLIPS
 
@@ -174,6 +179,10 @@ def _validate_clip(project: dict[str, Any], slot: str, item: Any) -> dict[str, A
     if source_start < 0 or source_start + end - start > _duration(project, slot) + EPSILON:
         raise SourceTrackError(f"The clip extends beyond source {slot}'s media")
     result = {"id": clip_id, "start": start, "end": end, "source_start": source_start}
+    if "audio_enabled" in item:
+        if not isinstance(item["audio_enabled"], bool):
+            raise SourceTrackError("Source clip audio_enabled must be true or false")
+        result["audio_enabled"] = item["audio_enabled"]
     if "caption_origin" in item:
         origin = item["caption_origin"]
         if not isinstance(origin, str) or not origin.strip() or len(origin) > 128:
@@ -203,6 +212,14 @@ def _shift_video_start(clip: dict[str, Any], delta: float) -> dict[str, float]:
     if "video_speed" not in clip and "video_source_start" not in clip:
         return {}
     return {"video_source_start": round(max(0.0, clip.get("video_source_start", clip["source_start"]) + delta * clip.get("video_speed", 1)), 9)}
+
+
+def _preserve_caption_origins(project: dict[str, Any], clips: list[dict[str, Any]]) -> None:
+    """Mark detached clips before an edit can replace their selection IDs."""
+    manual = project.get("manual") or {}
+    if manual.get("caption_overrides") or manual.get("caption_dormant_overrides"):
+        for clip in clips:
+            clip.setdefault("caption_origin", clip["id"])
 
 
 def _validated(project: dict[str, Any], slot: str, clips: Any) -> list[dict[str, Any]]:
@@ -314,6 +331,7 @@ def prepare_source_track_edit(project: dict[str, Any], payload: dict[str, Any]) 
         tracks.pop(slot)
         return tracks
     current = _validated(project, slot, tracks[slot]) if slot in tracks else source_track_clips(project, slot)
+    _preserve_caption_origins(project, current)
     updated = copy.deepcopy(current)
     if action == "track_split":
         time = _number(payload.get("time"), "time")
