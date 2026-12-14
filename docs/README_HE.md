@@ -4,7 +4,11 @@
 
 עורך וידאו חינמי בקוד פתוח ל־YouTube, ל־Shorts ול־Reels. חיתוך וידאו, עיצוב הפריים, מיקס סאונד וכתוביות. אפשר לערוך ידנית, או להיעזר בטיוטת AI ולשנות אותה בעצמך.
 
-[הורדת הבטא](https://github.com/VanoPeradze/cutroom/releases/tag/v1.3-beta-20261128-clips2) · [האתר](https://cutroom-studio.expo.app/?lang=he) · [מדריך למשתמש](USER_GUIDE_HE.md) · [English](../README.md)
+[הורדת הבטא](https://github.com/VanoPeradze/cutroom/releases/tag/v1.3-beta-20261214-review1) · [האתר](https://cutroom-studio.expo.app/?lang=he) · [מדריך למשתמש](USER_GUIDE_HE.md) · [English](../README.md)
+
+**מה חדש ב־14 בדצמבר**
+
+פתחו את **Audio** וגשו ל־**Sound at playhead**. אפשר להשאיר את המיקרופון של A פעיל, לשלב את B בקטע אחד ולהשתיק סרטון נוסף בזמן שהמוזיקה ממשיכה. **Auto** מחזיר את קליפ המקור לברירת המחדל. לחצו על **Shift+P** כדי לשמוע את שני צדי החיתוך ולחזור אליו.
 
 [![חלון העריכה של CUTROOM: תצוגה מקדימה, ספריית מדיה, כלי קליפים וציר זמן](images/readme/studio-edit-20261122.png)](images/readme/studio-edit-20261122.png?raw=1)
 
@@ -45,7 +49,7 @@
 
 ## מתחילים לערוך
 
-1. מורידים את [קובץ ה־ZIP ל־Windows](https://github.com/VanoPeradze/cutroom/releases/download/v1.3-beta-20261212-editor2/CUTROOM-1.3-Beta-Windows-7904a45.zip) או את [החבילה המשולבת ל־Mac](https://github.com/VanoPeradze/cutroom/releases/download/v1.3-beta-20261212-editor2/CUTROOM-1.3-Beta-combined-7904a45.zip) ומחלצים את כל ה־ZIP.
+1. מורידים את [קובץ ה־ZIP ל־Windows](https://github.com/VanoPeradze/cutroom/releases/download/v1.3-beta-20261214-review1/CUTROOM-1.3-Beta-Windows-1f4b8bf.zip) או את [החבילה המשולבת ל־Mac](https://github.com/VanoPeradze/cutroom/releases/download/v1.3-beta-20261214-review1/CUTROOM-1.3-Beta-combined-1f4b8bf.zip) ומחלצים את כל ה־ZIP.
 2. משאירים את **App**, את **START HERE.html** ואת קובץ ההפעלה יחד. ב־Windows מפעילים **START CUTROOM.bat**, וב־Mac את **START CUTROOM.command**. בחבילה המשולבת פותחים קודם את תיקיית הפלטפורמה המתאימה.
 3. מחכים לסיום ההתקנה ופותחים פרויקט בדפדפן. משאירים את חלון ההפעלה פתוח בזמן העבודה.
 

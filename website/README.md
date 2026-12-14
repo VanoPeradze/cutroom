@@ -7,6 +7,12 @@ This folder is the maintained website source inside the public [CUTROOM reposito
 It does not run the editor, receive footage, process video, or handle user API keys.
 The previous separate website checkout is not needed for future updates.
 
+## December 14 editor preview
+
+The **Sound at playhead** screenshot comes from the packaged editor interface with two camera sources, music and an added video in a synthetic project. Both cameras and the music are on. The added video is muted. The larger editor preview and gallery keep their original capture dates.
+
+The website links to three assets for this build. The Windows ZIP contains the Windows editor, the combined ZIP has separate `windows` and `mac` folders, and the source ZIP is for development. The Mac button and the combined download use the same archive.
+
 ## Night Drive: the interactive opening
 
 The homepage now opens with an original three-shot illustration sequence. Play it once, seek with the native slider, jump between shots, or compare two differently timed orders. The poster is labeled as a website study, not footage or UI from the downloadable editor. The real, dated editor captures and exact beta downloads are still linked separately. English and Hebrew share the same study without losing the current edit or position on language change.
@@ -147,7 +153,7 @@ node prepare-download.mjs PATH_TO_APPROVED_COMBINED_ZIP
 
 The optional local path restores the combined ZIP; restore the Windows and source files
 from their exact local approved archives or listed URLs into `public/downloads/` as needed, then run the normal
-checks. Mirror use never bypasses the pinned size/SHA-256 checks.
+checks. If an older preview returns HTTP 404 or 410, the helper tries the same filename on the production Expo site. It verifies the pinned byte count and SHA-256 before saving either copy. A checksum mismatch stops the download.
 
 An existing ZIP with the wrong checksum is rejected, not overwritten. Review and move it
 out of the download folder yourself before retrying. All ZIP files in that folder remain
@@ -226,8 +232,8 @@ historical validation pins intact. Prior-release test results cannot qualify a n
 application package.
 
 Update `release.json`, checksum sidecars, visible download links, provenance and
-website checks together. Restore all four new archives locally, verify their sizes
-and hashes, then run the website checks before the authorized production deployment.
+website checks together. Restore each distinct archive locally, verify its size
+and hash, then run the website checks before the authorized production deployment.
 Download the public ZIPs again afterward and compare their bytes, checksums, build
 identity and representative application files. A successful deployment alone does
 not establish that the downloads contain the new editor.
