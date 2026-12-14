@@ -1179,12 +1179,28 @@ def _fallback_short_story_ranges(
 class _HighlightPool:
     """Spread equally credible moments using only footage accepted into the cut."""
 
-    def __init__(self, candidates: list[dict[str, float]], selection_seed: Any):
+    def __init__(self, candidates: list[dict[str, float]], selection_seed: Any, *, spread_budget: float):
         ranked = sorted(candidates, key=lambda row: (
             -row["score"],
             -_selection_unit(selection_seed, "highlight", row["start"], row["end"]) if selection_seed is not None else 0,
             row["start"],
         ))
+        # A seeded first pick near the middle can leave one end unrepresented
+        # when only two clips fit. Among exact ties, start with a moment that
+        # can pair with the opposite end of the evidence, in seeded order.
+        if spread_budget and len(ranked) > 2:
+            tied = [row for row in ranked if row["score"] == ranked[0]["score"]]
+            left = min(tied, key=lambda row: row["end"])
+            right = max(tied, key=lambda row: row["start"])
+            minimum_gap = (right["start"] - left["end"]) * 2 / 3
+            for index, row in enumerate(tied):
+                before, after = row["start"] - left["end"], right["start"] - row["end"]
+                if minimum_gap <= 0 or max(before, after) < minimum_gap:
+                    continue
+                other = left if before > after else right
+                if row["end"] - row["start"] + other["end"] - other["start"] <= spread_budget + 0.05:
+                    ranked.insert(0, ranked.pop(index))
+                    break
         self._pending = [(row, math.inf) for row in ranked]
 
     def __iter__(self) -> Iterator[dict[str, float]]:
@@ -1305,7 +1321,8 @@ def _select_audio_highlight_ranges(
                                      "center": (peak["start"] + peak["end"]) / 2})
         event_keep: list[dict[str, float]] = []
         deferred: list[dict[str, float]] = []
-        pool = _HighlightPool(event_candidates, selection_seed)
+        pool = _HighlightPool(event_candidates, selection_seed,
+                              spread_budget=0 if not target_mode and style_limit == 1 else target)
         for event in pool:
             candidate = merge_ranges([*event_keep, event], gap=0.0)
             seconds = range_duration(candidate)
@@ -1708,7 +1725,7 @@ def _select_gameplay_moments(
     qualified = [moment for moment in moments if moment["score"] >= floor]
     chosen: list[dict[str, float]] = []
     total = 0.0
-    pool = _HighlightPool(qualified, selection_seed)
+    pool = _HighlightPool(qualified, selection_seed, spread_budget=target if cap > 1 else 0)
     for moment in pool:
         if len(chosen) >= cap:
             break

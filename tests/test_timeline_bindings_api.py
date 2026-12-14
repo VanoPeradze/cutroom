@@ -194,6 +194,8 @@ def alias_payload(fixture, action="sequence_split", *, slot="A", **fields):
         payload.update(clip_id=clip["id"], start=0, end=2, source_start=0)
     elif action == "sequence_speed":
         payload.update(clip_id=clip["id"], speed=0.5)
+    elif action == "sequence_clip_audio":
+        payload.update(clip_id=clip["id"], audio_enabled=False)
     payload.update(fields)
     return payload
 
@@ -225,7 +227,7 @@ def semantic_snapshot(snapshot):
     return value
 
 
-@pytest.mark.parametrize("action", ["sequence_split", "sequence_trim", "sequence_speed"])
+@pytest.mark.parametrize("action", ["sequence_split", "sequence_trim", "sequence_speed", "sequence_clip_audio"])
 def test_alias_edits_preserve_other_lane_and_originals_with_exact_undo_redo_and_slot_parity(bindings_api, action):
     _, _, store, project_id = bindings_api
     before = store.load(project_id)
@@ -234,7 +236,9 @@ def test_alias_edits_preserve_other_lane_and_originals_with_exact_undo_redo_and_
     response = post_edit(bindings_api, payload)
     assert response.status_code == 200, response.get_json()
     public = response.get_json()["project"]
-    assert public["timeline_bindings"]["id_actions"] == ["sequence_split", "sequence_trim", "sequence_speed"]
+    assert public["timeline_bindings"]["id_actions"] == [
+        "sequence_split", "sequence_trim", "sequence_speed", "sequence_clip_audio",
+    ]
     after = store.load(project_id)
     after_view = editor_sequence_snapshot(after)
     assert immutable_sections(after) == immutable_sections(before)
@@ -246,9 +250,15 @@ def test_alias_edits_preserve_other_lane_and_originals_with_exact_undo_redo_and_
         assert geometry == [(0, 1, 0), (1, 3, 1)]
     elif action == "sequence_trim":
         assert geometry == [(0, 2, 0)]
-    else:
+    elif action == "sequence_speed":
         assert geometry == [(0, 3, 0)]
         assert clips[0]["video_speed"] == 0.5 and clips[0]["video_source_start"] == 0
+    else:
+        assert geometry == [(0, 3, 0)]
+        assert clips[0]["audio_enabled"] is False
+        assert public["editor_sequence"]["source_tracks"]["A"][0]["audio_enabled"] is False
+        clip = next(row for row in public["timeline_bindings"]["clips"] if row["id"] == payload["clip_id"])
+        assert clip["state"]["audio_enabled"] is False
 
     undo = post_edit(bindings_api, {"action": "undo", "expected_revision": after["revision"]})
     assert undo.status_code == 200, undo.get_json()
@@ -281,6 +291,39 @@ def test_alias_can_include_an_agreeing_slot_without_changing_binding_meaning(bin
     assert response.status_code == 200, response.get_json()
     _, _, store, project_id = bindings_api
     assert len(editor_sequence_snapshot(store.load(project_id))["source_tracks"]["A"]) == 2
+
+
+def test_implicit_clip_can_enable_audio_and_reset_to_project_after_reload(bindings_api):
+    _, before = get_project(bindings_api)
+    assert not before["editor_sequence"]["active"]
+    clip, = before["editor_sequence"]["source_tracks"]["B"]
+    assert "audio_enabled" not in clip
+    for enabled in (True, None):
+        payload = alias_payload(bindings_api, "sequence_clip_audio", slot="B", audio_enabled=enabled)
+        assert payload["clip_id"] == clip["id"]
+        response = post_edit(bindings_api, {**payload, "slot": "B"})
+        assert response.status_code == 200, response.get_json()
+        _, public = get_project(bindings_api)
+        assert public["revision"] == response.get_json()["project"]["revision"] > payload["expected_revision"]
+        expected = {**clip, "audio_enabled": True} if enabled else clip
+        assert public["editor_sequence"]["source_tracks"]["B"] == [expected]
+        assert public["editor_sequence"]["source_tracks"]["A"] == before["editor_sequence"]["source_tracks"]["A"]
+
+
+@pytest.mark.parametrize("invalid", [
+    {"clip_id": "stale"}, {"clip_id": "library-one"}, {"audio_enabled": 1}, {"audio_enabled": "false"},
+    {"audio_enabled": []}, {},
+])
+def test_invalid_clip_audio_requests_do_not_materialize_or_consume_history(bindings_api, invalid):
+    _, _, store, project_id = bindings_api
+    payload = alias_payload(bindings_api, "sequence_clip_audio", **invalid)
+    if not invalid:
+        del payload["audio_enabled"]
+    before = store.state_path(project_id).read_bytes()
+    response = post_edit(bindings_api, payload)
+    assert response.status_code == 400, response.get_json()
+    assert response.get_json()["error"] == ("invalid_manual_edit" if invalid else "invalid_field")
+    assert store.state_path(project_id).read_bytes() == before
 
 
 def test_same_clip_id_in_two_lanes_is_resolved_only_with_the_advertised_track(bindings_api):
@@ -351,10 +394,11 @@ def test_foreign_or_mismatched_identity_cannot_select_another_lane_or_library_as
     assert store.state_path(project_id).read_bytes() == before
 
 
+@pytest.mark.parametrize("action", ["sequence_split", "sequence_clip_audio"])
 @pytest.mark.parametrize("generation", ["replacement-A", None, "", "missing"])
-def test_generation_change_or_unversioned_source_cannot_reuse_an_old_alias_at_current_revision(bindings_api, generation):
+def test_generation_change_or_unversioned_source_cannot_reuse_an_old_alias_at_current_revision(bindings_api, generation, action):
     _, _, store, project_id = bindings_api
-    payload = alias_payload(bindings_api)
+    payload = alias_payload(bindings_api, action)
     def replace(project):
         if generation == "missing":
             project["sources"]["A"].pop("generation")
@@ -369,9 +413,10 @@ def test_generation_change_or_unversioned_source_cannot_reuse_an_old_alias_at_cu
     assert store.state_path(project_id).read_bytes() == before
 
 
-def test_stale_revision_wins_before_alias_resolution_or_edit_materialization(bindings_api, monkeypatch):
+@pytest.mark.parametrize("action", ["sequence_split", "sequence_clip_audio"])
+def test_stale_revision_wins_before_alias_resolution_or_edit_materialization(bindings_api, monkeypatch, action):
     _, _, store, project_id = bindings_api
-    payload = alias_payload(bindings_api)
+    payload = alias_payload(bindings_api, action)
     store.update(project_id, lambda project: project.update(name="A newer saved project"))
     before = store.state_path(project_id).read_bytes()
     def forbidden(*_args, **_kwargs):
@@ -384,10 +429,11 @@ def test_stale_revision_wins_before_alias_resolution_or_edit_materialization(bin
     assert store.state_path(project_id).read_bytes() == before
 
 
-def test_locked_lane_rejects_alias_after_staging_without_consuming_history(bindings_api):
+@pytest.mark.parametrize("action", ["sequence_split", "sequence_clip_audio"])
+def test_locked_lane_rejects_alias_after_staging_without_consuming_history(bindings_api, action):
     _, _, store, project_id = bindings_api
     store.update(project_id, lambda project: project["manual"].update(track_locks={"A": True}))
-    payload = alias_payload(bindings_api)
+    payload = alias_payload(bindings_api, action)
     before = store.state_path(project_id).read_bytes()
     response = post_edit(bindings_api, payload)
     assert response.status_code == 400, response.get_json()

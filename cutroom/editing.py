@@ -1211,7 +1211,10 @@ def _apply_manual_edit(project: dict[str, Any], payload: dict[str, Any], *, snap
     # the project. Failed edits and genuine no-ops must preserve the whole state.
     caption_edits = bool((project.get("manual") or {}).get("caption_overrides") or
                          (project.get("manual") or {}).get("caption_dormant_overrides"))
-    preserve_caption_selection = action in {"sequence_crop", "sequence_podcast_frame"} and caption_alternative_status(project)["active_id"] != "original"
+    preserve_caption_selection = (
+        action in {"sequence_crop", "sequence_podcast_frame", "sequence_clip_audio"}
+        and caption_alternative_status(project)["active_id"] != "original"
+    )
     try:
         sequence_edit = prepare_sequence_edit(project, payload) if action in SEQUENCE_ACTIONS else None
         tracks = prepare_source_track_edit(project, payload) if action in TRACK_ACTIONS else None

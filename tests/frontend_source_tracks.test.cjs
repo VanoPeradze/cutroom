@@ -325,6 +325,50 @@ function sequenceHarness() {
   return h;
 }
 
+test('the edited preview routes A, A+B, B or silence by occurrence with independent audio clocks', () => {
+  const {run} = sequenceHarness();
+  run(`state.project.sources.A.url='/a'; state.project.sources.B.url='/b';
+    state.project.sources.B.generation='B 1';
+    const tracks = state.project.editor_sequence.source_tracks;
+    tracks.A[1].audio_enabled=false;
+    tracks.B=[
+      {id:'b0',start:0,end:1,source_start:3},
+      {id:'b1',start:1,end:3,source_start:8,video_speed:2,video_source_start:2,audio_enabled:true},
+      {id:'b2',start:3,end:4,source_start:10,audio_enabled:false}];
+    state.project.editor_sequence.sequence.camera_plan[0].camera='A';
+    state.mediaStudio={sync(time,playing,routing){globalThis.latest=routing;},pause(){}};
+    const mixAt=time=>{seekPreview(time);return latest.originals.map(input=>[input.slot,input.point.sourceTime,input.url]);};`);
+  assert.deepEqual(plain(run('mixAt(.5)')), [['A',5.5,'/a']]);
+  assert.deepEqual(plain(run('mixAt(1.5)')), [['A',6.5,'/a'],['B',8.5,'/b?generation=B%201']]);
+  assert.equal(run('elements.previewB.hidden && elements.previewA.muted && elements.previewB.muted'),true);
+  assert.deepEqual(plain(run('mixAt(2)')), [['B',9,'/b?generation=B%201']]);
+  assert.deepEqual(plain(run('mixAt(3)')), []);
+  assert.deepEqual(plain(run('mixer.audioSlot="B"; mixAt(.5)')), [['B',3.5,'/b?generation=B%201']]);
+  assert.deepEqual(plain(run('mixAt(3)')), [], 'explicit off still wins for the default slot');
+  assert.deepEqual(plain(run('state.project.sources.B.has_audio=false; mixAt(1.5)')), [], 'no substitution');
+  run('mixer.audioSlot="A"; setPreviewMode("source");');
+  assert.equal(run('latest.sourceMode && !elements.previewA.muted && elements.previewB.muted'),true);
+  assert.deepEqual(plain(run('latest.originals')), []);
+});
+
+test('native fallback and composed cards honor clip mutes, source gaps and audio tails', () => {
+  const {run} = sequenceHarness();
+  run(`const tracks=state.project.editor_sequence.source_tracks;
+    tracks.A[1].audio_enabled=false; tracks.B[0].audio_enabled=true; tracks.B[0].end=3;
+    state.project.sources.B.video_duration=9;
+    const card=clipComposition({clock:'edit'},{start:0,end:4}); seekPreview(.5);`);
+  assert.equal(run('!elements.previewA.muted && !elements.previewB.muted'),true);
+  assert.deepEqual(plain(run('card.at(.5).audio')), {A:5.5,B:8.5});
+  assert.deepEqual(plain(run('card.at(2)')), {camera:'A',A:1,B:null,audio:{A:null,B:10}});
+  run('seekPreview(2)');
+  assert.equal(run('elements.previewA.muted && !elements.previewB.muted'),true);
+  run('seekPreview(3)');
+  assert.equal(run('elements.previewA.muted && elements.previewB.muted'),true);
+  assert.deepEqual(plain(run('card.at(3).audio')), {A:null,B:null});
+  run('state.project.manual.audio_mixer={source_muted:true}');
+  assert.deepEqual(plain(run('clipComposition({clock:"edit"},{start:0,end:4}).at(.5).audio')), {A:null,B:null});
+});
+
 test('Edited cut uses the compact sequence projection and its own media clocks', async () => {
   const h = sequenceHarness();
   h.run('seekPreview(1.5);');

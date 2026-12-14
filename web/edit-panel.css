@@ -22,6 +22,65 @@
 
 #editorMoreTools .edit-group > [hidden] { display: none; }
 
+#studioInspector .clip-sound {
+  padding: var(--space-3);
+  background: var(--surface-1);
+  border-radius: var(--radius-m);
+  margin-block: var(--space-2) var(--space-3);
+  min-width: 0;
+}
+#studioInspector .clip-sound[hidden] { display:none; }
+#studioInspector .clip-sound h4 {
+  margin: 0 0 var(--space-2);
+  font-size: var(--fs-13);
+  color: var(--text-1);
+}
+#studioInspector .clip-sound-line {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding-block: var(--space-1);
+}
+.clip-sound-line > div { flex: 1; min-width: 0; }
+.clip-sound-line strong {
+  display: block;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--text-1);
+  font: 500 var(--fs-13)/1.5 var(--font);
+}
+#studioInspector .clip-sound small, #studioInspector .clip-sound p {
+  display: block;
+  font: 400 var(--fs-12)/1.45 var(--font);
+  font-variant-numeric: tabular-nums;
+  color: var(--text-2);
+  margin: 0;
+}
+#studioInspector .clip-sound p { margin-top: var(--space-2); }
+#studioInspector .clip-sound-line button {
+  min-width: 44px;
+  min-height: 32px;
+  padding: var(--space-1);
+  color: var(--text-2);
+  background: var(--surface-3);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-m);
+  font-size: var(--fs-12);
+}
+#studioInspector .clip-sound-line button[aria-pressed=true] {
+  color: var(--accent-text);
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+#studioInspector .clip-sound-line button:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+@media (max-width: 899px), (pointer: coarse) {
+  #studioInspector .clip-sound-line button { min-height:44px; }
+}
+
 .ai-review-excerpt {
   display: -webkit-box;
   -webkit-box-orient: vertical;

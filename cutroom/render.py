@@ -30,7 +30,10 @@ from .render_inventory import RenderInputInventory, chroma_background_slots, com
 from .output_review import remaining_picture_gaps, review_export
 from .projects import ProjectStore
 from .sequence import editor_keep_ranges, materialize_sequence
-from .source_tracks import has_sequence, has_source_tracks, source_track_clips, timeline_duration, validate_sequence_version
+from .source_tracks import (
+    has_sequence, has_source_tracks, source_clip_audio_enabled, source_track_clips, timeline_duration,
+    validate_sequence_version,
+)
 from .text_clips import validated_text_clips
 from .utils import new_id, now_iso, sanitize_filename
 
@@ -654,7 +657,7 @@ def _sync_offset(project: dict[str, Any]) -> float:
 
 
 def _effective_audio_slot(project: dict[str, Any]) -> str | None:
-    """Return the source that the filter graph can actually put on the timeline."""
+    """Resolve the default recording for inherited clip audio and captions."""
 
     sources = project.get("sources") or {}
     source_a = sources.get("A") or {}
@@ -676,6 +679,22 @@ def _effective_audio_slot(project: dict[str, Any]) -> str | None:
         audio_slot = "B"
     audio_source = source_a if audio_slot == "A" else source_b
     return audio_slot if audio_source.get("has_audio") else None
+
+
+def _source_audio_slots(project: dict[str, Any], default_slot: str | None) -> list[str]:
+    """Identify the recording masters needed by the source bus."""
+    default = [default_slot] if default_slot else []
+    if not (has_sequence(project) or has_source_tracks(project)):
+        return default
+    sources = project.get("sources") or {}
+    audible = [
+        slot for slot in ("A", "B")
+        if (sources.get(slot) or {}).get("has_audio")
+        and any(source_clip_audio_enabled(clip, slot, default_slot) for clip in source_track_clips(project, slot))
+    ]
+    # Preserve a silent audio stream when the selected track contains only
+    # gaps or muted clips. The master never substitutes the other recording.
+    return audible or default
 
 
 def _segment_nodes(
@@ -1049,7 +1068,10 @@ def _source_track_master(project: dict[str, Any], slot: str, *, audio: bool, out
     source_duration = _finite_float(source.get("duration")) if audio else _source_video_duration(source)
     pieces: list[tuple[int, int, float | None, float]] = []
     cursor = 0
+    default_slot = _effective_audio_slot(project) if audio else None
     for clip in source_track_clips(project, slot):
+        if audio and not source_clip_audio_enabled(clip, slot, default_slot):
+            continue  # The existing gap generator inserts sample-bounded silence.
         raw_start = float(clip["start"])
         real_end = min(float(clip["end"]), raw_start + source_duration - float(clip["source_start"]))
         speed = float(clip.get("video_speed", 1)) if not audio else 1.0
@@ -1243,7 +1265,8 @@ def build_filter_graph(project: dict[str, Any], width: int, height: int, caption
     # Avoid decoding/compositing B when every kept segment uses A. This matters
     # for long YouTube cleanups and machines with modest RAM/CPU.
     has_b = b_video_available and b_video_requested
-    has_audio = audio_slot is not None
+    audio_slots = _source_audio_slots(project, audio_slot)
+    has_audio = bool(audio_slots)
     n = len(plan)
     segment_nodes = [
         _segment_nodes(index, item, width, height, project, has_b, b_duration, offset)
@@ -1297,8 +1320,16 @@ def build_filter_graph(project: dict[str, Any], width: int, height: int, caption
             filters.extend(_source_track_master(project, "A", audio=False, output="amasterv", video_input=video_inputs["A"]))
         if has_b:
             filters.extend(_source_track_master(project, "B", audio=False, output="bmaster", video_input=video_inputs["B"]))
-        if has_audio:
-            filters.extend(_source_track_master(project, audio_slot, audio=True, output="amaster"))
+        if len(audio_slots) == 2:
+            # The two masters already contain their own trims and silent gaps.
+            # Match packet sizes before amix (uneven concat edges on FFmpeg 6)
+            # and keep solo passages at unity through the shared source fader.
+            for slot in audio_slots:
+                filters.extend(_source_track_master(project, slot, audio=True, output=f"source{slot}"))
+                filters.append(f"[source{slot}]asetnsamples=n=1024:p=0[aligned{slot}]")
+            filters.append("[alignedA][alignedB]amix=inputs=2:duration=longest:dropout_transition=0:normalize=0[amaster]")
+        elif has_audio:
+            filters.extend(_source_track_master(project, audio_slots[0], audio=True, output="amaster"))
     else:
         filters.append(
             f"{video_inputs['A']}setpts=PTS-STARTPTS,fps={fps},"
@@ -1460,6 +1491,7 @@ def _range_source_limits(project: dict[str, Any], scope: ExportRange) -> dict[st
     except Exception:
         return None
     tracks = ((effective.get("manual") or {}).get("source_tracks") or {})
+    audio_slot = _effective_audio_slot(project)
     limits: dict[str, float] = {}
     out = scope.end + RANGE_SOURCE_MARGIN
     for slot in ("A", "B"):
@@ -1470,14 +1502,19 @@ def _range_source_limits(project: dict[str, Any], scope: ExportRange) -> dict[st
         for row in rows:
             try:
                 start, end, source = float(row["start"]), float(row["end"]), float(row["source_start"])
+                picture = float(row.get("video_source_start", source))
                 speed = float(row.get("video_speed") or 1.0)
             except (KeyError, TypeError, ValueError):
                 return None
-            if not all(math.isfinite(v) for v in (start, end, source, speed)) or speed <= 0:
+            if not all(math.isfinite(v) for v in (start, end, source, picture, speed)) or speed <= 0:
                 return None
             if start >= out:
                 continue
-            need = max(need, source + (min(end, out) - start) * speed)
+            length = min(end, out) - start
+            need = max(need, picture + length * speed)
+            if source_clip_audio_enabled(row, slot, audio_slot):
+                # Picture retiming must not truncate the normal-speed sound.
+                need = max(need, source + length)
         limits[slot] = need + RANGE_SOURCE_MARGIN
     return limits
 
@@ -1593,7 +1630,7 @@ def _estimate_render_storage(
     fps = project_export_fps(project)
     video_bitrate = max(1_000_000.0, float(width) * float(height) * fps * bits_per_pixel)
     render_config = getattr(settings, "render", {}) or {}
-    has_audio = _effective_audio_slot(project) is not None or library_has_audio(project)
+    has_audio = bool(_source_audio_slots(project, _effective_audio_slot(project))) or library_has_audio(project)
     audio_bitrate = _parse_bitrate_bps(render_config.get("audio_bitrate", "192k")) if has_audio else 0
     video_bytes_float = duration * video_bitrate / 8.0
     audio_bytes_float = duration * audio_bitrate / 8.0

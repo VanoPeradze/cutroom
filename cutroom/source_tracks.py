@@ -79,6 +79,11 @@ def minimum_clip_seconds(project: dict[str, Any]) -> float:
     return 1.0 / project_export_fps(project) if has_sequence(project) else MIN_CLIP_SECONDS
 
 
+def source_clip_audio_enabled(clip: dict[str, Any], slot: str, default_slot: str | None) -> bool:
+    """Resolve one occurrence independently. Missing audio or a gap never switches lanes."""
+    return clip.get("audio_enabled", slot == default_slot) is True
+
+
 def _clip_limit(project: dict[str, Any]) -> int:
     return MAX_SEQUENCE_CLIPS if has_sequence(project) else MAX_TRACK_CLIPS
 
@@ -174,6 +179,10 @@ def _validate_clip(project: dict[str, Any], slot: str, item: Any) -> dict[str, A
     if source_start < 0 or source_start + end - start > _duration(project, slot) + EPSILON:
         raise SourceTrackError(f"The clip extends beyond source {slot}'s media")
     result = {"id": clip_id, "start": start, "end": end, "source_start": source_start}
+    if "audio_enabled" in item:
+        if not isinstance(item["audio_enabled"], bool):
+            raise SourceTrackError("Source clip audio_enabled must be true or false")
+        result["audio_enabled"] = item["audio_enabled"]
     if "caption_origin" in item:
         origin = item["caption_origin"]
         if not isinstance(origin, str) or not origin.strip() or len(origin) > 128:

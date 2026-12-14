@@ -1866,6 +1866,79 @@ function waveformStrokes(h) {
   return segments.filter(line => line.from.x === line.to.x && line.from.y !== line.to.y);
 }
 
+test("source waveform draws A above B, filters each occurrence and updates in place", () => {
+  const h = sequenceFixture();
+  const { A, B } = h.project.manual.source_tracks;
+  const bin = start => ({ start, end: start + 1, rms_dbfs: -36 });
+  h.project.pre_analysis = { audio: {
+    A: { waveform: [bin(10), bin(15), bin(0)] }, B: { waveform: [bin(5), bin(15)] },
+  } };
+  B[0].audio_enabled = true;
+  A[1].audio_enabled = false;
+  const at = x => waveformStrokes(h).filter(line => line.from.x === x);
+  const overlap = at(25);
+  assert.equal(overlap.length, 2);
+  assert.ok(overlap[0].to.y < overlap[1].from.y, "both microphones have their own visible row");
+  assert.equal(at(175).length, 0, "muting A does not turn on B");
+  assert.equal(at(275).length, 0, "B's other occurrence still follows the project");
+  assert.equal(at(425).length, 1, "later A audio remains audible");
+  B[0].audio_enabled = false;
+  assert.equal(at(25).length, 1, "muting a clip invalidates cached bins without a geometry change");
+  A[0].audio_enabled = false;
+  assert.equal(at(25).length, 0);
+  delete B[0].audio_enabled;
+  h.project.settings.audio_source = "B";
+  assert.equal(at(25).length, 1);
+  assert.equal(at(275).length, 1);
+  assert.equal(at(425).length, 0);
+});
+
+test("muted legacy B analysis hides waveform and clipping while keeping its caption clock", () => {
+  const h = sequenceFixture();
+  const bins = [{ start: 7, end: 8, rms_dbfs: -12 }];
+  h.project.analysis = { audio_source: "B", audio_timeline_offset: 2, audio: { waveform: bins, ranges: { clipping: bins } } };
+  h.project.manual.source_mixer = { audio_slot: "B" };
+  const clip = h.project.manual.source_tracks.B[0];
+  clip.audio_enabled = false;
+  assert.equal(waveformStrokes(h).length, 0);
+  const countWarnings = () => {
+    h.draws.length = 0;
+    h.timeline.drawAudioEvidence(h.canvas.getContext("2d"), 50);
+    return h.draws.length;
+  };
+  assert.equal(countWarnings(), 0);
+  assert.deepEqual(plain(h.timeline.audioTimelineRanges(bins)), [{ start: 0, end: 1, rms_dbfs: -12 }]);
+  clip.audio_enabled = true;
+  assert.ok(waveformStrokes(h).some(line => line.from.x === 25));
+  assert.equal(countWarnings(), 1);
+});
+
+test("silent selected original never substitutes a second mic unless explicitly enabled", () => {
+  const h = sequenceFixture();
+  h.project.sources.A.has_audio = false;
+  h.project.sources.B.has_audio = true;
+  h.project.pre_analysis = { audio: { B: { waveform: [{ start: 5, end: 6, rms_dbfs: -12 }] } } };
+  assert.equal(waveformStrokes(h).length, 0);
+  h.project.manual.source_tracks.B[0].audio_enabled = true;
+  assert.ok(waveformStrokes(h).some(line => line.from.x === 25));
+  h.project.sources.B.has_audio = false;
+  assert.equal(waveformStrokes(h).length, 0);
+});
+
+test("wide clip labels show only explicit sound choices without changing the timeline layout", () => {
+  const h = sequenceFixture();
+  h.timeline.setEditTarget("A");
+  const before = plain(h.timeline.mediaLayout());
+  h.project.manual.source_tracks.A[0].audio_enabled = false;
+  h.project.manual.source_tracks.B[0].audio_enabled = true;
+  h.timeline.draw();
+  const labels = h.draws.map(row => String(row.text));
+  assert.ok(labels.some(text => text.startsWith("A1 · Muted · ")));
+  assert.ok(labels.some(text => text.startsWith("B1 · Sound · ")));
+  assert.ok(labels.some(text => text.startsWith("A2 · ") && !/Sound|Muted/.test(text)));
+  assert.deepEqual(plain(h.timeline.mediaLayout()), before);
+});
+
 test("manual source audio draws measured upload bins before any AI analysis", () => {
   const h = fixture({ tracks: true });
   h.project.pre_analysis = { audio: { A: { waveform: [{ start: 1, end: 2, rms_dbfs: -20, peak_dbfs: -12 }] } } };

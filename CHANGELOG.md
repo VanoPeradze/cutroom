@@ -1,6 +1,9 @@
 # Changelog
 
-## 2026-12-14 · Review an edit one cut at a time
+## 2026-12-14 · Mix individual clips and review cuts
+
+- In **Audio**, use **Sound at playhead** to mix A, B, added video and audio clips together or mute any one of them. Original controls the combined A/B level. Source clips follow the project default until you change them.
+- The timeline shows the two original waveforms when both are audible. Changing the picture or the sound of a clip leaves the transcript source alone.
 
 - Press **Shift+P** to play across the nearest cut and return to it. **Review cuts** follows the active video track, leaving selections and undo history intact.
 - Saved AI proposals show short source A transcript excerpts when the timing matches. Audio and gameplay highlights now favor moments farther apart when scores are close.

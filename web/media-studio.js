@@ -2125,7 +2125,7 @@ export class MediaStudio {
     const mixer = this.mixer();
     const root = this.audioRoot || this.root;
     const sourceName = root.querySelector('[data-channel-name=source]');
-    if (sourceName) sourceName.textContent = `Original ${this.options.audioSlot?.() || this.project()?.manual?.source_mixer?.audio_slot || this.project()?.settings?.audio_source || 'A'}`;
+    if (sourceName) sourceName.textContent = `Original ${this.originalSlots().join(' + ') || '· Off'}`;
     root.querySelector('[data-ducking]').checked=Boolean(mixer.ducking);
     const voiceCleanup=root.querySelector('[data-voice-cleanup]'); if(voiceCleanup)voiceCleanup.checked=mixer.voice_cleanup===true;
     for (const input of root.querySelectorAll('[data-mix]')) {
@@ -2146,11 +2146,22 @@ export class MediaStudio {
     }
     this.renderClipAudio();
   }
+  // Describe the whole edit, not just the clip currently under the playhead.
+  originalSlots() {
+    const project = this.project();
+    const selected = this.options.audioSlot?.() || project?.manual?.source_mixer?.audio_slot || project?.settings?.audio_source || 'A';
+    const tracks = project?.editor_sequence?.source_tracks ?? project?.manual?.source_tracks;
+    return ['A', 'B'].filter(slot => {
+      const source = project?.sources?.[slot];
+      if (!source || source.has_audio === false) return false;
+      if (!tracks || !Object.hasOwn(tracks, slot)) return slot === selected;
+      return Array.isArray(tracks[slot]) && tracks[slot].some(clip => (clip.audio_enabled ?? (slot === selected)) === true);
+    });
+  }
   // Which channels carry sound in this edit, so the panel can say what a fader does.
   audibleChannels(mixer = this.mixer()) {
     const project = this.project(), active = new Set(), levels=this.trackLevelValues();
-    const slot = this.options.audioSlot?.() || project?.manual?.source_mixer?.audio_slot || project?.settings?.audio_source || 'A';
-    if (project?.sources?.[slot]?.has_audio && !mixer.source_muted) active.add('source');
+    if (!mixer.source_muted && this.originalSlots().some(slot => project.sources[slot].has_audio)) active.add('source');
     for (const clip of this.clips()) {
       const asset = project?.assets?.[clip.asset_id], role = clip.role || 'music';
       if (!asset || clip.enabled === false || clip.muted || levels[clip.track_id]?.muted || mixer[`${role}_muted`]) continue;
@@ -2441,10 +2452,14 @@ export class MediaStudio {
         this.syncPlayer(item,target,rate,playing && target < asset.duration,mediaGain(clip,mixer,clipTime,levels[clip.track_id])*soloGain(item.role)*(item.role==='music' ? this.duckGain:1));
       }
     }
-    if (source.url && source.point && source.hasAudio) {
-      const key='source', item=this.player(key,'audio',source.url,'source'); active.add(key);
+    // Each original has its own decoder. Keep its key stable when the other
+    // clip ends or changes mode, and mix both through the same Original bus.
+    for (const input of source.originals ?? [source]) {
+      if (!input.url || !input.point || !input.hasAudio) continue;
+      const key=input.slot === 'B' ? 'source:B' : 'source';
+      const item=this.player(key,'audio',input.url,'source'); active.add(key);
       item.role='source';
-      this.syncPlayer(item,source.point.sourceTime,1,playing,(mixer.source_muted ? 0 : 10**(Number(mixer.source_db||0)/20))*soloGain('source'));
+      this.syncPlayer(item,input.point.sourceTime,1,playing,(mixer.source_muted ? 0 : 10**(Number(mixer.source_db||0)/20))*soloGain('source'));
     }
     for (const [key,item] of this.players) if (!active.has(key)) this.releasePlayer(key,item);
     this.updateMeters(playing);

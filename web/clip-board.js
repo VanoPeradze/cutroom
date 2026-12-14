@@ -864,7 +864,9 @@ export class ClipBoard {
       if (offset >= duration - .04) { this.stopPreview(); return; }
       const frame = composition.at(offset);
       for (const slot of ["A", "B"]) {
-        const video = videos[slot], target = frame[slot];
+        const video = videos[slot], target = frame[slot] ?? frame.audio?.[slot];
+        // A cut can switch, combine or silence A/B without changing the picture.
+        video.muted = frame.audio ? frame.audio[slot] == null : audioSlot !== slot;
         if (target == null) { if (!video.paused) video.pause(); continue; }
         if (video.readyState >= 1 && Math.abs(video.currentTime - target) > .35) { try { video.currentTime = target; } catch { /* pending */ } }
         if (clock.paused) { if (!video.paused) video.pause(); } else if (video.paused && video.getAttribute("src")) video.play().catch(() => {});

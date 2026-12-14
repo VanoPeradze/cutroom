@@ -34,6 +34,7 @@ SEQUENCE_ACTION_FIELDS = {
     "sequence_crop": {"slot", "start", "end", "x", "y", "zoom"},
     "sequence_podcast_frame": {"slot", "start", "end", "focus", "panel_split", "source_generation", "confirmed_stacked_clean"},
     "sequence_speed": {"slot", "clip_id", "speed"},
+    "sequence_clip_audio": {"slot", "clip_id", "audio_enabled"},
     "sequence_source_restore": {"slot", "source_start", "source_end", "scope"},
     "sequence_source_remove": {"slot", "source_start", "source_end", "scope"},
     "sequence_close_gaps": {"slot"},
@@ -831,7 +832,20 @@ def prepare_sequence_edit(project: dict[str, Any], payload: dict[str, Any]) -> d
         if clip is None:
             raise SourceTrackError("The clip changed; select it again")
         return _ripple_move(value, clip["start"], clip["end"], _placement_time(payload, "start"), slot)
-    if action == "sequence_speed":
+    if action == "sequence_clip_audio":
+        clip = next((clip for clip in clips if clip["id"] == payload.get("clip_id")), None)
+        if clip is None:
+            raise SourceTrackError("The clip changed; select it again")
+        enabled = payload.get("audio_enabled")
+        if "audio_enabled" not in payload or (enabled is not None and not isinstance(enabled, bool)):
+            raise SourceTrackError("Set audio_enabled to true, false or null (project default)")
+        if enabled is None:
+            clip.pop("audio_enabled", None)
+        elif not value["sources"][slot].get("has_audio"):
+            raise SourceTrackError(f"Source {slot} has no audio track")
+        else:
+            clip["audio_enabled"] = enabled
+    elif action == "sequence_speed":
         speed = _number(payload.get("speed"), "speed")
         if not 0.25 <= speed <= 4:
             raise SourceTrackError("Picture speed must be between 0.25 and 4")

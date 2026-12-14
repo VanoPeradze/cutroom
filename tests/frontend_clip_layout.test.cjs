@@ -47,3 +47,27 @@ test('saved Manual ranges use the shared edited-layout clock and routed audio', 
   assert.equal(card.media.hidden,false);
   assert.deepEqual(board.playing.composition.at(.5), {camera:'stacked', A:2.5, B:8.5});
 });
+
+test('composed playback updates both original mutes at each cut without pausing visible pictures', async t => {
+  const {ClipBoard}=await import('../web/clip-board.js');
+  const prior=global.requestAnimationFrame;
+  t.after(()=>{ if (prior) global.requestAnimationFrame=prior; else delete global.requestAnimationFrame; });
+  let draw, frame;
+  global.requestAnimationFrame=callback=>{draw=callback;return 1;};
+  const video=()=>({paused:true,currentTime:0,readyState:2,getAttribute:()=>'/source',
+    play(){this.paused=false;return Promise.resolve();},pause(){this.paused=true;}});
+  const board=Object.create(ClipBoard.prototype), a=video(), b=video();
+  const card={clip:{start:0,end:10},composition:{mixer:{audioSlot:'A'},at:()=>frame},
+    canvas:{getContext:()=>null},progress:{style:{setProperty(){}}}};
+  Object.assign(board,{playing:card,previewVideo:a,previewVideoB:b,syncPlayButton(){}});
+  board.playComposed(card);
+  for(const audio of [{A:0,B:2},{A:null,B:2},{A:0,B:null},{A:null,B:null}]) {
+    frame={camera:'stacked',A:0,B:2,audio};draw();
+    assert.deepEqual([a.muted,b.muted],[audio.A==null,audio.B==null]);
+    assert.equal(a.paused || b.paused,false);
+  }
+  frame={camera:'A',A:4,B:null,audio:{A:null,B:12}};draw();
+  assert.equal(b.currentTime,12); assert.equal(b.paused || b.muted,false);
+  frame={camera:'A',A:5,B:null,audio:{A:5,B:null}};draw();
+  assert.equal(b.paused && b.muted,true);
+});
