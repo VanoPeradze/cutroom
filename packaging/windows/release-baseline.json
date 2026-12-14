@@ -1,12 +1,12 @@
 {
-  "filename": "CUTROOM-1.3-Beta-Windows-b3fa3b9.zip",
-  "bytes": 8274861,
-  "sha256": "468c355b791c574d4b7aab8629041e50095e74eec33f477fc49d667f743179bd",
-  "manifest_sha256": "6a23a1be8d646e47e5a996c40ca155f313abdd45692bab673eed03976b97bc5a",
-  "build_id": "CUTROOM-1.3-beta-20261214-205706",
+  "filename": "CUTROOM-1.3-Beta-Windows-1f4b8bf.zip",
+  "bytes": 8292180,
+  "sha256": "db8d755fefeb9e361a8b8c9b4f47229b6e317a5b0be69a7a72cc0645e753744a",
+  "manifest_sha256": "af6e15c44c649634421ee7b9649054b3dde77556e1d7dac4fb78e00f93d32573",
+  "build_id": "CUTROOM-1.3-beta-20261214-212755",
   "version": "1.3-beta",
-  "source_commit": "b3fa3b9ed33362b3fe7c1e11e6061c3e8fff8b66",
-  "url": "https://cutroom-studio--wjtphndftd.expo.app/downloads/CUTROOM-1.3-Beta-Windows-b3fa3b9.zip",
+  "source_commit": "1f4b8bf5de93d7dce97f0c6c2054d57a450151ad",
+  "url": "https://cutroom-studio--y0fyc7425z.expo.app/downloads/CUTROOM-1.3-Beta-Windows-1f4b8bf.zip",
   "mirrors": [],
-  "note": "Built from clean Git archive b3fa3b9. Immutable Expo preview verified by size and SHA-256 against the package with the verified manifest. Native qualification pending."
+  "note": "Built from clean Git archive 1f4b8bf. Immutable Expo preview verified by size and SHA-256 against the package with the verified manifest. Native qualification pending."
 }
