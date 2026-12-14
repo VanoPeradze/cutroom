@@ -7,6 +7,12 @@ This folder is the maintained website source inside the public [CUTROOM reposito
 It does not run the editor, receive footage, process video, or handle user API keys.
 The previous separate website checkout is not needed for future updates.
 
+## Interactive preview
+
+The Edit and Clips links switch between two real December 12 screenshots. Each still opens its PNG with JavaScript off. The sound demo builds three short musical parts in the browser. Its waveforms come from the same samples you hear. Playback starts on request and stops when the demo leaves the screen. The demo uses no microphone, user media or external audio files.
+
+The ZIP sizes describe the compressed downloads. First setup can install additional components. Local AI models are separate downloads.
+
 ## December 14 editor preview
 
 The **Sound at playhead** screenshot comes from the packaged editor interface with two camera sources, music and an added video in a synthetic project. Both cameras and the music are on. The added video is muted. The larger editor preview and gallery keep their original capture dates.
