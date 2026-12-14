@@ -27,7 +27,7 @@
   <link rel="stylesheet" href="/assets/ui-polish.css?v=1.3-beta-20261107-monitor1">
   <link rel="stylesheet" href="/assets/studio-finish.css?v=20261112-workbench1-20261115-edit-suite1-tokens1">
   <link rel="stylesheet" href="/assets/studio-workbench.css?v=20261117-urgent-alignment2">
-  <link rel="stylesheet" href="/assets/studio-console.css?v=20261119-export1-tokens1">
+  <link rel="stylesheet" href="/assets/studio-console.css?v=20261119-export1-tokens1-compact1">
   <link rel="stylesheet" href="/assets/timeline-command-strip.css?v=20261118-geometry1">
   <link rel="stylesheet" href="/assets/source-view.css?v=20261120-handoff1">
   <link rel="stylesheet" href="/assets/track-lift.css?v=20261118-lift1">
@@ -44,7 +44,7 @@
   <link rel="stylesheet" href="/assets/caption-styles.css?v=20261128-brand1">
   <link rel="stylesheet" href="/assets/cleanup.css?v=20261128-shuttle1">
   <link rel="stylesheet" href="/assets/script-view.css?v=20261128-find1">
-  <link rel="stylesheet" href="/assets/edit-panel.css?v=20261127-editgroups1">
+  <link rel="stylesheet" href="/assets/edit-panel.css?v=20261214-review1">
   <link rel="stylesheet" href="/assets/edit-proxy.css?v=20261204-proxy1">
   <link rel="stylesheet" href="/assets/local-browser.css?v=20261204-local2">
   <link rel="stylesheet" href="/assets/workspace-layouts.css?v=20261204-layout1">
@@ -514,7 +514,30 @@
             </details>
             <details class="editor-more" id="editorMoreTools" open><summary>Clip tools</summary><div class="editor-more-panel edit-groups">
               <div class="edit-group" role="group" aria-labelledby="editGroupCut"><h4 class="edit-group-label" id="editGroupCut" data-i18n="editGroupCut">Cut</h4>
-                <button id="manualSplit" type="button" disabled>Split at playhead</button><button type="button" data-timeline-tool="remove_between" aria-pressed="false">Cut out</button><button id="clipDuplicate" type="button" disabled>Duplicate clip</button><button id="cleanupButton" type="button" aria-haspopup="dialog" title="Find long pauses, hesitations and repeated takes, then choose what to remove">Clean up…</button><button id="hookButton" type="button" aria-haspopup="dialog" title="Find the strongest sentence and copy it to the start as a cold open">Opener…</button><button id="lookPackButton" type="button" aria-haspopup="dialog" title="Set caption style, colour look and zooms together">Style pack…</button><button id="scriptViewButton" type="button" aria-haspopup="dialog" title="Edit by text: select words in the transcript and delete them">Script…</button><button id="promptEditButton" type="button" aria-haspopup="dialog" title="Type what should change, like “remove the long pauses” or “find pricing”">Type an edit…</button><button id="brandKitButton" type="button" aria-haspopup="dialog" title="Brand colour, logo and saved templates">Brand kit…</button><button id="brollButton" type="button" aria-haspopup="dialog" title="Find places in what is said where a cutaway would help, and place your own shots there">B-roll ideas…</button><button type="button" data-timeline-tool="move" aria-pressed="false" disabled hidden>Move clip</button>
+                <button id="manualSplit" type="button" disabled>Split at playhead</button>
+                <button type="button" data-timeline-tool="remove_between" aria-pressed="false">Cut out</button>
+                <button id="clipDuplicate" type="button" disabled>Duplicate clip</button>
+                <button type="button" data-timeline-tool="move" aria-pressed="false" disabled hidden>Move clip</button>
+              </div>
+              <div id="cutReview" class="edit-group" role="group" aria-labelledby="cutReviewHeading" data-editor-transport="on" hidden>
+                <h4 class="edit-group-label" id="cutReviewHeading">Review cuts <kbd>Shift+P</kbd></h4>
+                <span id="cutReviewStatus"></span>
+                <button type="button" id="cutReviewPrevious" title="Play around the previous cut">Previous</button>
+                <button type="button" id="cutReviewPlay" aria-keyshortcuts="Shift+P" aria-describedby="cutReviewStatus">Play cut</button>
+                <button type="button" id="cutReviewNext" title="Play around the next cut">Next</button>
+              </div>
+              <div class="edit-group" role="group" aria-labelledby="editGroupAssist">
+                <h4 class="edit-group-label" id="editGroupAssist">Assisted editing</h4>
+                <button id="cleanupButton" type="button" aria-haspopup="dialog" title="Find long pauses, hesitations and repeated takes, then choose what to remove">Clean up…</button>
+                <button id="hookButton" type="button" aria-haspopup="dialog" title="Find the strongest sentence and copy it to the start as a cold open">Opener…</button>
+                <button id="scriptViewButton" type="button" aria-haspopup="dialog" title="Edit by text: select words in the transcript and delete them">Script…</button>
+                <button id="promptEditButton" type="button" aria-haspopup="dialog" title="Type what should change, like “remove the long pauses” or “find pricing”">Type an edit…</button>
+                <button id="brollButton" type="button" aria-haspopup="dialog" title="Find places in what is said where a cutaway would help, and place your own shots there">B-roll ideas…</button>
+              </div>
+              <div class="edit-group" role="group" aria-labelledby="editGroupStyle">
+                <h4 class="edit-group-label" id="editGroupStyle">Style</h4>
+                <button id="lookPackButton" type="button" aria-haspopup="dialog" title="Set caption style, colour look and zooms together">Style pack…</button>
+                <button id="brandKitButton" type="button" aria-haspopup="dialog" title="Brand colour, logo and saved templates">Brand kit…</button>
               </div>
               <div class="edit-group" role="group" aria-labelledby="editGroupSelection"><h4 class="edit-group-label" id="editGroupSelection" data-i18n="editGroupSelection">Selection</h4>
                 <button id="manualRange" type="button" aria-expanded="false" aria-controls="timelineRangeForm">Range…</button><button id="manualClear" type="button" disabled>Clear selection</button><button id="timelineZoomSelection" type="button" disabled>Zoom to selection</button>
@@ -1110,7 +1133,7 @@
       <footer class="connection-actions"><button class="button ghost" id="forgetCloudKey" type="button">Forget session key</button><button class="button primary" id="saveAIConnection" type="submit">Use this connection</button></footer>
     </form>
   </dialog>
-  <script type="module" src="/assets/app.js?v=20261117-transcript-sections1-console1-firstrecording1-mixer1-range2-export1-markers1-roll1-slide1-take1-ow1-sourceview1-lift1-opacity1-markrange1-groupsplit1-join1-titleclock1-ripplechapter1-matchseam1-editorflow1-sourcedrag1-frame1-handoff1-manualtranscript1-clips10-precision2-flow1-stylefamilies1-wordstyles1-cleanup1-autozoom1-hook1-sfx1-packs1-script1-prompt1-brand1-voiceclean1-shuttle1-xml1-batch1-shorts1-manualclips2-proxy1-local1-layout1-pro1-grade2-localspace1"></script>
+  <script type="module" src="/assets/app.js?v=20261117-transcript-sections1-console1-firstrecording1-mixer1-range2-export1-markers1-roll1-slide1-take1-ow1-sourceview1-lift1-opacity1-markrange1-groupsplit1-join1-titleclock1-ripplechapter1-matchseam1-editorflow1-sourcedrag1-frame1-handoff1-manualtranscript1-clips10-precision2-flow1-stylefamilies1-wordstyles1-cleanup1-autozoom1-hook1-sfx1-packs1-script1-prompt1-brand1-voiceclean1-shuttle1-xml1-batch1-shorts1-manualclips2-proxy1-local1-layout1-pro1-grade2-localspace1-review1"></script>
   <script src="/assets/studio-screens.js?v=20261119-output1" defer></script>
   <script type="module" src="/assets/studio-workbench.js?v=20261116-ai-pane2"></script>
   <script type="module" src="/assets/studio-console.js?v=20261117-console1"></script>

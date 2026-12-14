@@ -10,7 +10,7 @@ export const KEYBOARD_PROFILES = Object.freeze([
 ]);
 
 const ACTION_LABELS = {
-  toggle_play: "Play / pause", stop: "Stop playback", review_marker: "Open review markers at playhead", mark_in: "Mark selection in",
+  toggle_play: "Play / pause", stop: "Stop playback", review_cut: "Play around nearest cut", review_marker: "Open review markers at playhead", mark_in: "Mark selection in",
   mark_out: "Mark selection out", select_clip: "Mark clip at playhead", mark_selected_layers: "Mark selected layers as one timeline range",
   clear_selection: "Clear selection", split: "Split at playhead",
   delete_selection: "Remove selection from edit", restore_selection: "Review / restore original footage",
@@ -32,6 +32,7 @@ const TRIM_SCOPE_NOTE = "Selected media/text: trim or extend only that occurrenc
 // Importing an NLE's common keys there would silently perform the wrong edits.
 const COMMON = [
   key("toggle_play", "Space", "Space"),
+  key("review_cut", "KeyP", "Shift+P", { shift: true, custom: true, note: "Play up to one second either side, then return to the cut." }),
   key("clear_selection", "Escape", "Esc", { custom: true }),
   key("undo", "KeyZ", "Ctrl/Cmd+Z", { mod: true }),
   key("redo", "KeyZ", "Ctrl/Cmd+Shift+Z", { mod: true, shift: true }),

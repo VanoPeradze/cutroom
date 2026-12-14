@@ -8,9 +8,9 @@ from .composition import default_reels_stack
 from .frame_rates import EXPORT_FPS_CHOICES
 from .source_tracks import (
     EPSILON, MAX_SEQUENCE_SECONDS, SourceTrackError, _duration, _finite, _new_id,
-    _number, _validated, _shift_video_start, aligned_source_b_clips, attached_b_generation,
-    has_sequence, minimum_clip_seconds, source_track_clips, timeline_duration, uses_default_b_alignment,
-    validate_sequence_version,
+    _number, _preserve_caption_origins, _shift_video_start, _validated, aligned_source_b_clips,
+    attached_b_generation, has_sequence, minimum_clip_seconds, source_track_clips,
+    timeline_duration, uses_default_b_alignment, validate_sequence_version,
 )
 
 SEQUENCE_ACTION_FIELDS = {
@@ -67,12 +67,13 @@ def editor_keep_ranges(project: dict[str, Any]) -> list[dict[str, float]]:
     return [{"start": start, "end": end} for start, end in _legacy_keeps(project)]
 
 
-def materialize_sequence(project: dict[str, Any]) -> tuple[dict[str, Any], float]:
+def materialize_sequence(project: dict[str, Any], *, for_edit: bool = False) -> tuple[dict[str, Any], float]:
     """Return a detached sequence project and its edit duration; never save it.
 
     Deterministic virtual IDs are the API's stable selection contract. The
     expected project revision protects them if the underlying draft changes.
     Physical source metadata, original draft ranges, and transcript stay intact.
+    Set for_edit to carry edited captions through clip identity changes.
     """
     validate_sequence_version(project)
     if not isinstance(project.get("draft"), dict):
@@ -91,6 +92,8 @@ def materialize_sequence(project: dict[str, Any]) -> tuple[dict[str, Any], float
         for slot in ("A", "B"):
             tracks[slot] = (aligned_source_b_clips(value, tracks["A"]) if slot == "B" and align_b
                             else _validated(value, slot, tracks.get(slot, [])))
+            if for_edit and not (slot == "B" and align_b):
+                _preserve_caption_origins(value, tracks[slot])
         if attachment:
             sequence["attached_b_generation"] = attachment
         return value, duration
@@ -108,6 +111,11 @@ def materialize_sequence(project: dict[str, Any]) -> tuple[dict[str, Any], float
     stored_tracks = stored_tracks if isinstance(stored_tracks, dict) else {}
     implicit_edges: dict[str, set[float]] = {"A": set(), "B": set()}
     for slot, clips in slots.items():
+        if for_edit:
+            # Mark the detached projection only. Writing implicit clips into
+            # stored_tracks would turn automatic A/B edges into explicit cuts
+            # and change the source lanes restored by sequence_reset.
+            _preserve_caption_origins(value, clips)
         target = explicit_edges if slot in stored_tracks else implicit_edges[slot]
         target.update(clip[edge] for clip in clips for edge in ("start", "end"))
     automatic_edges = (implicit_edges["A"] | implicit_edges["B"]) - explicit_edges
@@ -720,7 +728,7 @@ def _ripple_delete_ranges(project: dict[str, Any], ranges: Any) -> dict[str, Any
     for (_, left_end), (right_start, _) in zip(rows, rows[1:]):
         if right_start < left_end - EPSILON:
             raise SourceTrackError("Ranges to remove must not overlap")
-    value, duration = materialize_sequence(project)
+    value, duration = materialize_sequence(project, for_edit=True)
     if rows[-1][1] > duration + EPSILON or rows[0][0] < -EPSILON:
         raise SourceTrackError("Choose ranges inside the edited timeline")
     changed = False
@@ -759,27 +767,9 @@ def prepare_sequence_edit(project: dict[str, Any], payload: dict[str, Any]) -> d
         return manual
     if action == "sequence_ripple_delete_ranges":
         return _ripple_delete_ranges(project, payload.get("ranges"))
-    preparation_project = project
     mixed_delete = action == "sequence_ripple_delete" and bool(
         (project.get("manual") or {}).get("media_clips") or (project.get("manual") or {}).get("text_clips"))
-    if ((action == "sequence_close_gaps" and not payload.get("slot") or mixed_delete)
-            and not has_sequence(project)
-            and (project.get("manual") or {}).get("caption_overrides")):
-        # The first validation pass precedes editing.py's provenance annotation.
-        # Preserve legacy caption lineage on a detached copy before virtual
-        # sequence IDs replace clip IDs; a rejected/no-op edit stays untouched.
-        preparation_project = copy.deepcopy(project)
-        prepared_manual = preparation_project.setdefault("manual", {})
-        prepared_tracks = prepared_manual.get("source_tracks")
-        if not isinstance(prepared_tracks, dict):
-            prepared_tracks = prepared_manual["source_tracks"] = {}
-        for slot in ("A", "B"):
-            if slot not in prepared_tracks and not (slot == "B" and uses_default_b_alignment(project)):
-                prepared_tracks[slot] = source_track_clips(project, slot)
-            for clip in prepared_tracks[slot] if isinstance(prepared_tracks[slot], list) else []:
-                if isinstance(clip, dict) and "id" in clip:
-                    clip.setdefault("caption_origin", clip["id"])
-    value, duration = materialize_sequence(preparation_project)
+    value, duration = materialize_sequence(project, for_edit=True)
     manual = value["manual"]
     if action == "sequence_podcast_frame":
         from .podcast_framing import podcast_crop

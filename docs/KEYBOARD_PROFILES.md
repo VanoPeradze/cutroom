@@ -6,6 +6,8 @@ Open **More editing tools → Shortcuts**, choose **Familiar keys from**, then p
 
 ## Familiar core controls
 
+**Shift+P** plays up to one second before and after the nearest cut on the active video track and returns to the cut. This CUTROOM shortcut works in all five profiles. In **Edit**, open **Clip tools** and use **Previous** or **Next** under **Review cuts** to audition the adjoining cuts. Your existing In and Out marks stay in place.
+
 | Profile | Selection / cutting tools | Split at playhead | Trim start / end | Toggle snapping | Navigation and zoom |
 | --- | --- | --- | --- | --- | --- |
 | CUTROOM | V selects; B blades; R selects a range | S | Q / W | N | Arrows, Home / End; + / −; F fits |

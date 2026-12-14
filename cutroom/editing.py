@@ -8,7 +8,7 @@ from .caption_items import (CAPTION_ACTION_FIELDS, CaptionError, anchor_caption_
                             prepare_caption_edit, remap_caption_overrides)
 from .caption_alternatives import prepare_selection as prepare_caption_selection, status as caption_alternative_status, geometry as caption_geometry
 from .composition import CHROMA_KEY_ACTION_FIELDS, build_manual_embedded_candidate, prepare_chroma_key_edit
-from .source_tracks import TRACK_ACTIONS, SourceTrackError, prepare_source_track_edit, source_track_clips, validate_source_track_sync, validate_sequence_version
+from .source_tracks import TRACK_ACTIONS, SourceTrackError, prepare_source_track_edit, validate_source_track_sync, validate_sequence_version
 from .sequence import SEQUENCE_ACTIONS, prepare_sequence_edit
 from .media_library import MEDIA_ACTION_FIELDS, MediaLibraryError, prepare_media_edit, validate_media_bounds
 from .layer_tracks import LayerTrackError, validate_layer_tracks, assign_new_layer_tracks, explicit_media_destination, validate_locked_layer_changes, restore_current_layer_locks, set_layer_track_lock
@@ -1216,30 +1216,6 @@ def _apply_manual_edit(project: dict[str, Any], payload: dict[str, Any], *, snap
         sequence_edit = prepare_sequence_edit(project, payload) if action in SEQUENCE_ACTIONS else None
         tracks = prepare_source_track_edit(project, payload) if action in TRACK_ACTIONS else None
         media_edit = prepare_media_edit(project, {**payload, "action": action}) if action in MEDIA_ACTION_FIELDS else None
-        if caption_edits and (sequence_edit is not None or tracks is not None or action in {"media_append","media_insert"}):
-            # Annotate only accepted changes on a detached preparation copy.
-            # Invalid edits and no-ops cannot add provenance or consume history.
-            preparation_project = copy.deepcopy(project)
-            prepared_manual = preparation_project.setdefault("manual", {})
-            prepared_tracks = prepared_manual.get("source_tracks")
-            if not isinstance(prepared_tracks, dict):
-                prepared_tracks = prepared_manual["source_tracks"] = {}
-            annotation_slots = (str(payload.get("slot") or "").upper(),) if action in TRACK_ACTIONS else ("A", "B")
-            from .source_tracks import uses_default_b_alignment
-            for slot in annotation_slots:
-                if slot == "B" and action not in TRACK_ACTIONS and uses_default_b_alignment(project):
-                    continue
-                if slot not in prepared_tracks:
-                    prepared_tracks[slot] = source_track_clips(project, slot)
-                for clip in prepared_tracks[slot] if isinstance(prepared_tracks[slot], list) else []:
-                    if isinstance(clip, dict) and "id" in clip:
-                        clip.setdefault("caption_origin", clip["id"])
-            if sequence_edit is not None:
-                sequence_edit = prepare_sequence_edit(preparation_project, payload)
-            if tracks is not None:
-                tracks = prepare_source_track_edit(preparation_project, payload)
-            if action in {"media_append","media_insert"}:
-                media_edit = prepare_media_edit(preparation_project, {**payload, "action": action})
         text_edit = prepare_text_edit(project, {**payload, "action": action}) if action in TEXT_ACTION_FIELDS else None
         layer_edit = prepare_layer_selection_edit(project, {**payload, "action": action}) if action in LAYER_ACTION_FIELDS else None
         if action == "set_source_mixer":

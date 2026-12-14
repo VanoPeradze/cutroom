@@ -1,7 +1,7 @@
 const test = require('node:test'), assert = require('node:assert/strict'), fs = require('node:fs'), path = require('node:path');
 
 let mod;
-test.before(async () => { mod = await import(path.join(__dirname, '../web/edit-proxy.js')); });
+test.before(async () => { mod = await import('../web/edit-proxy.js'); });
 
 class Node {
   constructor(tag) { this.tag = tag; this.children = []; this.dataset = {}; this.attrs = {}; this.events = {}; this.hidden = false; this.textContent = ''; }

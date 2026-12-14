@@ -195,11 +195,33 @@ body.studio-open.console-shell #consoleMenu .manual-history-actions button { min
    compact composition explicitly so native actions cannot overlap each other. */
 @media (max-width:899px),(max-height:539px) {
   body.studio-open.console-shell #appChrome .topbar { grid-template-columns:minmax(76px,1fr) auto; grid-template-rows:44px 36px; }
-  body.studio-open.console-shell #appChrome #homeButton { grid-column:1; grid-row:1; width:auto; min-width:0; }
+  body.studio-open.console-shell #appChrome #homeButton { grid-column:1; grid-row:1; width:auto; min-width:0; max-width:none; }
   body.studio-open.console-shell #appChrome #projectHead { grid-column:1/-1; grid-row:2; width:100%; max-width:none; height:36px; margin:0; }
   body.studio-open.console-shell #appChrome #projectName { min-height:32px; height:32px; width:100%; margin:0; }
   body.studio-open.console-shell #appChrome #renderButton { position:static; inset:auto; height:36px; min-height:36px; min-width:74px; width:auto; margin-inline-start:3px; }
   #advancedPanel.console-ready #workbenchMediaToggle { font-size:0; width:30px; min-width:30px; padding:4px; }
+}
+/* A wide action row expands the mobile layout viewport, pushing the fixed
+   workspace tabs below the visible screen. Give the actions their own row. */
+@media (max-width:520px) {
+  body.studio-open.console-shell #appChrome .topbar { grid-template-columns:auto minmax(0,1fr); grid-template-rows:36px 44px; }
+  body.studio-open.console-shell #appChrome #homeButton { min-height:36px; }
+  body.studio-open.console-shell #appChrome #projectHead { grid-column:2; grid-row:1; }
+  body.studio-open.console-shell #appChrome .top-actions { grid-column:1/-1; grid-row:2; justify-content:space-between; gap:2px; }
+  body.studio-open.console-shell #appChrome #consoleMenu .console-menu-panel { inset-block-start:var(--app-chrome-height,91px); max-height:calc(100dvh - var(--app-chrome-height,91px) - 8px); }
+  body.studio-open #advancedPanel.console-ready > .studio-header { padding-inline:6px; gap:4px; }
+  #advancedPanel.console-ready .monitor-title { display:none; }
+  #advancedPanel.console-ready .studio-header-actions { gap:4px; justify-content:space-between; overflow-x:auto; }
+  body.studio-open #advancedPanel.console-ready .studio-header-actions :is(.scopes-toggle, .playback-media button, .quick-aspect button) { padding-inline:4px; }
+  #advancedPanel.console-ready .playback-media-action { height:28px; line-height:12px; }
+}
+@media (max-width:359px) {
+  body.studio-open.console-shell #appChrome #clipBoardButton .ui-icon { display:none; }
+  body.studio-open.console-shell #appChrome #renderButton { padding-inline:6px; }
+  body.studio-open #advancedPanel.console-ready .studio-header-actions :is(.scopes-toggle, .playback-media button, .quick-aspect button) { padding-inline:3px; }
+}
+@media (max-width:650px) {
+  #advancedPanel.console-ready #studioPreviewDock .preview-controls #addToClipsButton { grid-column:1/-1; }
 }
 /* Preserve the native icon-only pool toggle below the desktop-wide breakpoint. */
 @media (max-width:1199px),(max-height:539px) {

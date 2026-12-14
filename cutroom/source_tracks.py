@@ -205,6 +205,14 @@ def _shift_video_start(clip: dict[str, Any], delta: float) -> dict[str, float]:
     return {"video_source_start": round(max(0.0, clip.get("video_source_start", clip["source_start"]) + delta * clip.get("video_speed", 1)), 9)}
 
 
+def _preserve_caption_origins(project: dict[str, Any], clips: list[dict[str, Any]]) -> None:
+    """Mark detached clips before an edit can replace their selection IDs."""
+    manual = project.get("manual") or {}
+    if manual.get("caption_overrides") or manual.get("caption_dormant_overrides"):
+        for clip in clips:
+            clip.setdefault("caption_origin", clip["id"])
+
+
 def _validated(project: dict[str, Any], slot: str, clips: Any) -> list[dict[str, Any]]:
     if not isinstance(clips, list) or len(clips) > _clip_limit(project):
         raise SourceTrackError(f"A source track supports up to {_clip_limit(project)} clips")
@@ -314,6 +322,7 @@ def prepare_source_track_edit(project: dict[str, Any], payload: dict[str, Any]) 
         tracks.pop(slot)
         return tracks
     current = _validated(project, slot, tracks[slot]) if slot in tracks else source_track_clips(project, slot)
+    _preserve_caption_origins(project, current)
     updated = copy.deepcopy(current)
     if action == "track_split":
         time = _number(payload.get("time"), "time")

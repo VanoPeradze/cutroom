@@ -222,6 +222,14 @@ Click the ruler to move the playhead. **+ / −** zoom around it; **Fit** shows 
 
 **Snap** is beside Undo/Redo in the timeline toolbar. Switch it on to align a trim, range or moved clip to the playhead, A/B cuts or added media/audio edges. A cyan guide names the alignment target. **Alt** temporarily bypasses snapping; **Esc** cancels a drag without saving. Snap starts off, and never makes ruler seeking jump to a cut. Reordering source clips aligns the leading edge and closes the old position; added media can align either edge without reordering the base footage. Source limits still apply: snapping cannot reveal frames that do not exist. The timeline hover readout uses **hours:minutes:seconds:frames** at the output frame rate; a trim shows its actual allowed edge, not an unreachable pointer position.
 
+### Check the rhythm of a draft
+
+In **Review AI draft**, each proposed passage can show a short excerpt from the current project's transcript for source A. CUTROOM leaves the text out when it cannot match the source or timing. Play the passage to check the words before applying the draft.
+
+In **Edited video**, move near a cut and press **Shift+P**. Playback starts up to one second before the cut, continues up to one second past it and parks on the cut. The picture and sound use your edited mix. Your In and Out marks stay in place.
+
+In **Edit**, open **Clip tools**. When the active target has cuts, **Review cuts** shows the nearest cut number and time. **Previous** and **Next** play adjacent cuts. Choose A or B to follow that track's boundaries, or Together to include both. Press **Stop** to pause where you are.
+
 ### Listen to a cut on repeat
 
 In **Edited video**, mark a range of at least 0.25 seconds, then choose **Loop range** above the timeline. To hear a cut in context, put the start just before it and the end just after it. Playback includes the edited picture, titles and mixed sound, even in the Audio workspace. Click **Loop range** again or press Pause to stop where you are. Ordinary Play then continues normally. This is a preview, not an export range: it does not duplicate footage or change your project. A slow decoder can pause briefly at the loop boundary so picture and sound restart together. Browser seeks are not sample-accurate audio loops.

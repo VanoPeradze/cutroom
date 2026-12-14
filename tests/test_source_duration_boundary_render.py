@@ -8,17 +8,19 @@ from types import SimpleNamespace
 
 import pytest
 
+from cutroom.caption_items import caption_lines
+from cutroom.captions import build_srt
 from cutroom.editing import apply_manual_edit
 from cutroom.ffmpeg_compat import export_capabilities
 from cutroom.media import probe_media
 from cutroom.media_render import library_input_args
-from cutroom.render import _frame_aligned_plan, build_filter_graph
+from cutroom.render import _frame_aligned_plan, build_filter_graph, project_caption_items
 from cutroom.sequence import materialize_sequence
-from test_source_duration_boundary import boundary_project, geometry
+from test_source_duration_boundary import boundary_project, correct_caption, geometry
 
 
-@pytest.mark.parametrize("fps", [30, 60])
-def test_real_eight_ms_secondary_eof_music_export_keeps_frames_audio_and_source_end(tmp_path, fps):
+@pytest.mark.parametrize("fps,split_after_caption", [(30, False), (60, False), (60, True)])
+def test_real_eight_ms_secondary_eof_music_export_keeps_frames_audio_and_source_end(tmp_path, fps, split_after_caption):
     ffmpeg, ffprobe = shutil.which("ffmpeg"), shutil.which("ffprobe")
     if not ffmpeg or not ffprobe:
         pytest.skip("FFmpeg runtime is not installed")
@@ -49,9 +51,16 @@ def test_real_eight_ms_secondary_eof_music_export_keeps_frames_audio_and_source_
     asset_id = "asset_" + "c" * 32
     value["assets"] = {asset_id: {"id": asset_id, "kind": "audio", "duration": 1, "status": "ready", "path": "music.wav"}}
     apply_manual_edit(value, {"action": "media_add", "asset_id": asset_id, "start": 0})
+    if split_after_caption:
+        correct_caption(value)
+        apply_manual_edit(value, {"action": "sequence_split", "slot": "A", "time": 0.5})
+        lines = caption_lines(project_caption_items(value, include_hidden=False), 9)
+        sidecar = build_srt({}, [], tmp_path / "boundary.srt", caption_lines=lines)
+        assert "00:00:00,100 --> 00:00:00,800\nSaved words" in sidecar.read_text(encoding="utf-8-sig")
     value, duration = materialize_sequence(value)
     assert duration == 2.008
-    assert geometry(value, "A") == [(0, 1, 0), (1, 2.008, 2)]
+    first = [(0, 0.5, 0), (0.5, 1, 0.5)] if split_after_caption else [(0, 1, 0)]
+    assert geometry(value, "A") == [*first, (1, 2.008, 2)]
     assert geometry(value, "B") == [(0, 1, 0), (1, 2, 2)]
     plan = _frame_aligned_plan(value)
     assert plan == [{"start": 0, "end": 2, "camera": "stacked", "_start_frame": 0, "_end_frame": 2 * fps}]

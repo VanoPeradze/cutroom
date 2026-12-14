@@ -23,7 +23,7 @@ import { ChromaStudio } from "./chroma-studio.js?v=20261116-layer-locks4";
 import { ChromaPreview } from "./chroma-preview.js?v=1.2-beta";
 import { SourceReview } from "./source-review.js?v=20261117-editing-context1";
 import { initWorkspace } from "./workspace.js?v=20261116-workspace2-console1-firstrecording1";
-import { initRangeAudition } from "./range-audition.js?v=20261117-range2";
+import { initRangeAudition } from "./range-audition.js?v=20261214-cut-review1";
 import { initReviewMarkers, reviewMarkerRows } from "./review-markers.js?v=20261117-1";
 import {planTrackOverwrite, describeTrackOverwrite, verifyTrackOverwrite} from "./track-overwrite.js?v=20261118-tracklift1";
 import {initTrackLift,planTrackLift,verifyTrackLift} from "./track-lift.js?v=20261118-lift1";
@@ -36,7 +36,7 @@ import { rollPair, planRoll, verifyRoll, initRollingEdit } from "./rolling-edit.
 import { makeExportRangePlan, sameExportRangePlan, exportFrameTime, exportRangeLabel } from "./range-export.js?v=20261117-1";
 import { initColorMotion } from "./color-motion.js?v=20261128-autozoom1-live1";
 import { initFirstRecordingGuide } from "./first-recording-guide.js?v=20261117-firstrecording1";
-import { KEYBOARD_PROFILES, resolveEditorShortcut, isEditorTransportSpace, shortcutRows } from "./keyboard.js?v=20261116-slip1-markers1-markrange1-shuttle1";
+import { KEYBOARD_PROFILES, resolveEditorShortcut, isEditorTransportSpace, shortcutRows } from "./keyboard.js?v=20261116-slip1-markers1-markrange1-shuttle1-review1";
 import { AudioThresholdView } from "./audio-meter.js?v=20261112-workbench1";
 import { initWelcome, workflowSettings, cloudProviderName } from "./welcome.js?v=20261119-manual-entry1";
 import { initTranscriptionEngine } from "./transcription-engine.js?v=20261111";
@@ -48,7 +48,7 @@ import { initNumericScrub } from "./numeric-scrub.js?v=20261116-move2";
 import { ReelProposalReview, supportsReelReview } from "./reel-proposals.js?v=20261022";
 import { ClipBoard } from "./clip-board.js?v=20261128-layout-manual2";
 import { manualClipRows, editClock } from "./manual-clips.js?v=20261127-1";
-import { AiDraftReview } from "./ai-draft-review.js?v=20261116-ai-review2";
+import { AiDraftReview } from "./ai-draft-review.js?v=20261214-ai-review3";
 import { CaptionAlternatives } from "./caption-alternatives.js?v=20261023";
 import { initCaptionPreview, captionPreviewIssue } from "./caption-preview.js?v=20261128-brand1";
 import { reviewEditingRequest } from "./request-review.js?v=20261116-settings1";
@@ -2451,8 +2451,14 @@ async function boot() {
   }
   if (typeof initRangeAudition === "function") {
     state.rangeAudition = initRangeAudition(state.timeline.navigation?.bar, {
-      snapshot: rangeAuditionSnapshot, seek: t => seekPreview(t, undefined, true), play: playPreview, pause: pauseAllMedia,
+      snapshot: () => ({ ...rangeAuditionSnapshot(), target: activeEditTarget() }),
+      seek: t => seekPreview(t, undefined, true), play: playPreview, pause: pauseAllMedia,
       isPlaying: () => state.preview.playing, format: formatSourceTime, ready: rangeAuditionMediaReady, notice: toast,
+      review: {
+        root: document.getElementById("cutReview"), status: document.getElementById("cutReviewStatus"),
+        play: document.getElementById("cutReviewPlay"), previous: document.getElementById("cutReviewPrevious"),
+        next: document.getElementById("cutReviewNext"), clips: targetEditableClips, position: previewTimelineTime,
+      },
     });
     // Add to Clips follows the same In/Out snapshot as range audition.
     const auditionSync = state.rangeAudition?.sync;
@@ -5720,7 +5726,7 @@ async function openAiDraftConfirmation() {
   pauseAllMedia();
   const isCurrent=()=>state.aiDraftReview===review && state.project?.id===projectId && state.project.revision===revision && state.projectViewToken===viewToken
     && currentAiDraftNotice()?.originId===originId && !state.draftDirtyReasons.size;
-  const review=new AiDraftReview({projectId,revision,originId,sourceUrl,api,isCurrent,
+  const review=new AiDraftReview({projectId,revision,originId,sourceUrl,api,isCurrent,sourceAnalysis:state.project.analysis,
     apply:async proposal=>{
       if(!isCurrent() || aiDraftReviewIssue() || proposal?.origin_id!==originId || proposal?.revision!==revision
         || proposal?.project_id!==projectId || proposal?.apply_allowed!==true)return null;
@@ -8202,6 +8208,7 @@ function publishPreviewPlayhead(time, editTime) {
   state.preview.editCursor = Math.max(0, Math.min(editorDuration(), Number(mapped) || 0));
   state.preview.editCursorProject = state.project?.id;
   state.timeline?.setPlayhead?.(state.preview.editCursor);
+  state.rangeAudition?.updateCursor?.(state.preview.editCursor);
   state.mediaStudio?.rollCut?.refresh();
   if (state.project?.editor_sequence && elements.studioPanelFraming?.hidden === false && !state.framingDraft && !state.manualEditBusy) {
     const slot = elements.cropSourceSelect?.value || "A", scope = framingScope(slot);
@@ -8227,6 +8234,7 @@ function tickIndependentPreview() {
   let time = clock.time();
   const loopTarget = state.rangeAudition?.next(time);
   if (loopTarget === false) { pauseAllMedia(); return; }
+  if (loopTarget?.stop) { pauseAllMedia(); seekPreview(loopTarget.at); return; }
   if (loopTarget && typeof loopTarget === "object") {
     time = clock.seek(loopTarget.at);
     if (loopTarget.hold) { state.preview.frame = requestAnimationFrame(tickIndependentPreview); return; }
@@ -9991,6 +9999,7 @@ function setEditTarget(target, fromTimeline = false) {
   state.editTarget = ["A", "B"].includes(target) && state.project?.sources?.[target] ? target : "edit";
   if (previousTarget !== state.editTarget && elements.sourceInsertForm) closeSourceInsert();
   if (!fromTimeline) state.timeline?.setEditTarget?.(state.editTarget, false);
+  if (previousTarget !== state.editTarget) state.rangeAudition?.sync();
   if (state.project?.editor_sequence) {
     if (!fromTimeline) renderManualControls();
     return;
@@ -10142,7 +10151,7 @@ function renderKeyboardHelp() {
   elements.keyboardLimitations.textContent = profile.limitations || "CUTROOM's own editing keys. Commands apply to your current Together, A only or B only scope.";
   const rows = shortcutRows(profile.id);
   const groups = [
-    ["Playback & navigation", ["toggle_play", "stop", "play_forward", "play_reverse", "frame_back", "frame_forward", "previous_edit", "next_edit", "jump_start", "jump_end", "review_marker"]],
+    ["Playback & navigation", ["toggle_play", "stop", "play_forward", "play_reverse", "frame_back", "frame_forward", "previous_edit", "next_edit", "review_cut", "jump_start", "jump_end", "review_marker"]],
     ["Tools & cuts", ["tool_select", "tool_range", "tool_blade", "tool_remove_between", "split", "delete_selection", "restore_selection"]],
     ["Selection & trimming", ["mark_in", "mark_out", "select_clip", "mark_selected_layers", "clear_selection", "trim_start", "trim_end"]],
     ["Timeline view", ["toggle_snapping", "zoom_in", "zoom_out", "fit"]],
@@ -10280,6 +10289,10 @@ function handleEditorShortcut(event) {
     return;
   }
   const action = resolveEditorShortcut(event, state.keyboardProfile);
+  if (action === "review_cut") {
+    if (!event.repeat && state.rangeAudition?.reviewCut?.()) { event.preventDefault(); event.stopPropagation?.(); }
+    return;
+  }
   if(action==="mark_selected_layers"){if(!event.repeat&&state.markedLayers?.apply(true)){event.preventDefault();event.stopPropagation?.();}return;}
   if(action==="review_marker"){if(!event.repeat && state.timeline?.reviewMarkers?.open()){event.preventDefault();event.stopPropagation?.();}return;}
   if(selectedLayerGroupIds().length && (["trim_start","trim_end","split","delete_selection","restore_selection","clear_selection"].includes(action)

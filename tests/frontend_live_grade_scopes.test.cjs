@@ -1,8 +1,8 @@
 const test = require('node:test'), assert = require('node:assert/strict'), path = require('node:path'), fs = require('node:fs');
 let grade, scopes;
 test.before(async () => {
-  grade = await import(path.join(__dirname, '../web/live-grade.js'));
-  scopes = await import(path.join(__dirname, '../web/scopes.js'));
+  grade = await import('../web/live-grade.js');
+  scopes = await import('../web/scopes.js');
 });
 
 test('the stored .cube parses into a texture-ready grid with its domain', () => {

@@ -41,6 +41,11 @@ function clockHarness() {
     syncSecondaryPreview=updatePreviewUI=publishPreviewPlayhead=()=>{throw Error('Unexpected presentation before routing transport');};`);
   return h;
 }
+test('cut playback stops at the final frame and returns to the exact edit via the shared seek', () => {
+  const h=clockHarness();
+  h.run('state.rangeAudition={next:()=>({at:4.85,stop:true})};tickIndependentPreview();');
+  assert.deepEqual(h.calls,[['pause'],['seek',4.85]]);assert.equal(h.frames.size,0);
+});
 test('looping to zero wins over native end-of-project, updates via the shared seek and schedules only one tick', () => {
   const h=clockHarness();
   h.run('state.rangeAudition={next:t=>t===5?0:null};tickIndependentPreview();');

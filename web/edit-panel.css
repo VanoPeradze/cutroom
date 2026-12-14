@@ -1,4 +1,4 @@
-/* Edit panel: Clip tools grouped by intent (Cut, Selection, Footage) with
+/* Edit panel: Clip tools grouped by intent with
    the keyboard profile as a quiet footer. Presentation only: every button
    keeps its id, label, disabled state and handler. Uses tokens.css scale
    only. Loaded last so it replaces the layered .editor-more-panel rules. */
@@ -21,6 +21,44 @@
 }
 
 #editorMoreTools .edit-group > [hidden] { display: none; }
+
+.ai-review-excerpt {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  text-align: start;
+  margin-top: var(--space-1);
+  color: var(--paper);
+  font-weight: 400;
+}
+
+#editorMoreTools #cutReview[hidden] { display: none; }
+#editorMoreTools #cutReview {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-2) var(--space-1);
+}
+#cutReviewHeading kbd {
+  float: right;
+  font: inherit;
+  color: var(--text-2);
+}
+#cutReviewStatus {
+  grid-column: 1 / -1;
+  font-variant-numeric: tabular-nums;
+  font-size: var(--fs-12);
+  color: var(--text-2);
+}
+#studioInspector #editorMoreTools #cutReview > button {
+  grid-column: auto;
+  padding-inline: var(--space-1);
+  font-size: var(--fs-12);
+}
+#studioInspector #editorMoreTools #cutReviewPlay:enabled {
+  color: var(--accent-text);
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
 
 #editorMoreTools .edit-group-label {
   grid-column: 1 / -1;

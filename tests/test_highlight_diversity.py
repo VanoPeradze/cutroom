@@ -2,8 +2,12 @@ from __future__ import annotations
 
 from typing import Any
 
-from cutroom.director import _select_audio_highlight_ranges
+import pytest
+
+from cutroom.director import _select_audio_highlight_ranges, _select_gameplay_moments
+from cutroom.edit_styles import enrich_brief_with_style
 from cutroom.utils import range_duration
+from cutroom.visual_moments import VisualTimeline
 
 
 def _profile(
@@ -45,6 +49,66 @@ def _assert_valid_ranges(ranges: list[dict[str, float]], duration: float) -> Non
         assert 0.0 <= start < end <= duration
         if index:
             assert float(ranges[index - 1]["end"]) <= start
+
+
+@pytest.mark.parametrize("gameplay", [False, True])
+@pytest.mark.parametrize("mode", ["style", "target"])
+def test_stream_highlights_spread_equal_events_across_an_hour(gameplay: bool, mode: str) -> None:
+    duration = 3600.0
+    starts = range(80, 3600, 240)
+    events = [(start, start + 16, -8.0, -2.0) for start in starts]
+    profile = _profile(duration, events, step=4.0)
+    policy = enrich_brief_with_style({
+        "edit_style": "stream_highlights", "goal": "short", "duration_mode": mode,
+    })["style_profile"]["selection_policy"]
+    visual = VisualTimeline({"available": True, "windows": [
+        {"start": t, "end": t + 8, "screen": "gameplay",
+         "score": 0.9 if t in starts or t - 8 in starts else 0.12}
+        for t in range(0, 3600, 8)
+    ]})
+
+    def select(seed: int) -> list[dict[str, float]]:
+        if gameplay:
+            return _select_gameplay_moments(
+                profile, duration, 70.0, visual, selection_policy=policy, selection_seed=seed,
+            )
+        return _select_audio_highlight_ranges(
+            profile, duration, 70.0, selection_policy=policy, selection_seed=seed,
+        )
+
+    first, alternate = select(1201), select(1202)
+    assert first == select(1201)
+    assert first != alternate
+    for kept in (first, alternate):
+        _assert_valid_ranges(kept, duration)
+        assert len(kept) == 3
+        assert 63.0 <= range_duration(kept) <= 70.05
+        assert kept[0]["start"] < duration / 3
+        assert kept[-1]["start"] > duration * 2 / 3
+        assert all(row["start"] + 3 in starts and row["end"] == row["start"] + 21.5 for row in kept)
+
+
+@pytest.mark.parametrize("drop_db,expected_start", [(2.0, 210.0), (3.0, 50.0)])
+def test_spacing_only_promotes_close_scores(drop_db: float, expected_start: float) -> None:
+    # Relative to the measured loudness distribution the late event is
+    # either 4.4% or 6.6% weaker than the two strongest ones.
+    profile = _profile(240.0, [
+        (10.0, 20.0, -8.0, -2.0), (50.0, 60.0, -8.0, -2.0),
+        (210.0, 220.0, -8.0 - drop_db, -2.0 - drop_db),
+    ], step=1.0)
+    kept = _select_audio_highlight_ranges(profile, 240.0, 20.0, selection_policy={"max_moments": 2})
+    assert _signature(kept) == ((10.0, 20.0), (expected_start, expected_start + 10.0))
+
+
+def test_rejected_over_budget_event_does_not_count_as_late_coverage() -> None:
+    # The farthest event won't fit in the remaining 10 seconds. The next
+    # farthest usable one is at 510, even though it's near the rejected event.
+    profile = _profile(600.0, [
+        (10.0, 20.0, -8.0, -2.0), (240.0, 250.0, -8.0, -2.0),
+        (510.0, 520.0, -8.0, -2.0), (570.0, 586.0, -8.0, -2.0),
+    ], step=1.0)
+    kept = _select_audio_highlight_ranges(profile, 600.0, 20.0, selection_policy={"duration_mode": "target"})
+    assert _signature(kept) == ((10.0, 20.0), (510.0, 520.0))
 
 
 def test_same_selection_seed_is_exactly_deterministic() -> None:

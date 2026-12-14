@@ -1,6 +1,6 @@
 const test = require('node:test'), assert = require('node:assert/strict'), fs = require('node:fs'), path = require('node:path'), vm = require('node:vm');
 const timelineSource = fs.readFileSync(path.join(__dirname, '../web/timeline.js'), 'utf8').replace(/^export /gm, '');
-const source = fs.readFileSync(path.join(__dirname, '../web/timeline-media-drop.js'), 'utf8').replace(/^import .*\n/gm, '').replace(/^export /gm, '');
+const source = fs.readFileSync(path.join(__dirname, '../web/timeline-media-drop.js'), 'utf8').replace(/^import .*\r?\n/gm, '').replace(/^export /gm, '');
 const scope = vm.createContext({});
 vm.runInContext(timelineSource + '\n' + source + '\nglobalThis.api={libraryDragIdentity,libraryDropPlacement,readLibraryDrag,initTimelineMediaDrop,LIBRARY_DRAG_TYPE,TimelineView};', scope);
 const { libraryDragIdentity: identity, libraryDropPlacement: plan, readLibraryDrag: read, initTimelineMediaDrop: init, LIBRARY_DRAG_TYPE: MIME, TimelineView } = scope.api;

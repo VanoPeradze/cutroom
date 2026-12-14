@@ -35,9 +35,9 @@
 
 **December 2026 Pro editor beta.** Switch between lightweight editing proxies and original footage, link media in place, and tailor the workspace with saved panel layouts. Roll and Slide are available on the Pro timeline. Preview LUTs live and check color with scopes. [12 December beta and checks](https://github.com/VanoPeradze/cutroom/releases/tag/v1.3-beta-20261212-editor2).
 
-[![Real CUTROOM Pro Edit workspace with RGB Parade, two tracks and picture-in-picture](website/public/assets/cutroom-pro-rgb-20261212.png)](website/public/assets/cutroom-pro-rgb-20261212.png?raw=1)
+[![Real CUTROOM Pro Edit workspace with RGB Parade, two tracks and picture-in-picture](https://github.com/VanoPeradze/cutroom/blob/master/website/public/assets/cutroom-pro-rgb-20261212.png?raw=true)](https://github.com/VanoPeradze/cutroom/blob/master/website/public/assets/cutroom-pro-rgb-20261212.png?raw=true)
 
-Real December beta capture, using original synthetic demonstration footage. [See the same edit in Clips, with two manually saved ranges](website/public/assets/cutroom-composed-clips-20261212.png?raw=1). The gallery below keeps its original capture dates.
+Real December beta capture, using original synthetic demonstration footage. [See the same edit in Clips, with two manually saved ranges](https://github.com/VanoPeradze/cutroom/blob/master/website/public/assets/cutroom-composed-clips-20261212.png?raw=true). The gallery below keeps its original capture dates.
 
 **Clips follow your edit.** Set up your camera and screen in **Layout**, then open **Clips → My edit**. Suggested clips use the edited timeline, not just the raw recording. If you've arranged a stacked 9:16 layout, the clip preview and MP4 show both sources where both are present.
 

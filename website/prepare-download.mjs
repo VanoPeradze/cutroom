@@ -4,7 +4,8 @@ import {dirname, resolve, basename} from 'node:path';
 import {fileURLToPath, pathToFileURL} from 'node:url';
 
 const root = dirname(fileURLToPath(import.meta.url));
-const maximumReleaseBytes = 16 * 1024 * 1024;
+// Keep the per-archive download limit in sync with scripts/verify_published_package.py.
+const maximumReleaseBytes = 24 * 1024 * 1024;
 
 export function assertArchiveSize(size) {
   if (!Number.isSafeInteger(size) || size <= 0 || size > maximumReleaseBytes) throw new Error('Invalid release size');

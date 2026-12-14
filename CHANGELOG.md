@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-12-14 · Review an edit one cut at a time
+
+- Press **Shift+P** to play across the nearest cut and return to it. **Review cuts** follows the active video track, leaving selections and undo history intact.
+- Saved AI proposals show short source A transcript excerpts when the timing matches. Audio and gameplay highlights now favor moments farther apart when scores are close.
+- Corrected captions survive the first timeline edit when the two recordings end a fraction of a frame apart.
+- Fixed Windows test imports and line endings, and repaired two screenshot links in the packaged README.
+
 ## Unreleased - 2026-12-04 - What you see is what you export: live LUT and scopes
 
 - A loaded **.cube LUT now shows live in the viewer**, applied first like the export does, with the look and sliders on top. Before, the LUT appeared only in the exported file.

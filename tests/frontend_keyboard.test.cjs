@@ -14,8 +14,12 @@ test("every profile exposes every supported action with readable nonempty help",
   assert.deepEqual(Array.from(KEYBOARD_PROFILES, (profile) => profile.id), ["cutroom", "resolve", "premiere", "protools", "finalcut"]);
   for (const { id } of KEYBOARD_PROFILES) {
     const rows = shortcutRows(id);
-    assert.equal(rows.length, 31);
-    assert.equal(new Set(rows.map((row) => row.action)).size, 31);
+    assert.equal(rows.length, 32);
+    assert.equal(new Set(rows.map((row) => row.action)).size, 32);
+    assert.equal(rows.find(row => row.action === "review_cut").custom, id !== "cutroom");
+    assert.equal(resolve(event("P", {shiftKey:true}), id), "review_cut");
+    assert.equal(resolve(event("P", {shiftKey:true, repeat:true}), id), null);
+    assert.equal(resolve(event("P", {shiftKey:true, target:{tagName:"INPUT", closest:()=>true}}), id), null);
     const selectedMarks=rows.find(row=>row.action==="mark_selected_layers");
     assert.equal(selectedMarks.bound,id==="cutroom");
     assert.equal(resolve(event("X",{shiftKey:true}),id),id==="cutroom"?"mark_selected_layers":null);
