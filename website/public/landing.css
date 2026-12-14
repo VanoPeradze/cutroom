@@ -32,7 +32,10 @@ html[dir=rtl] .cutting-room .hero h1 {letter-spacing:-.035em;line-height:1.12}
 .cutting-room .download-utility .hero-motion {min-height:44px}
 .cutting-room .download-utility details .platform-links {display:flex}
 .cutting-room .download-setup summary {min-height:44px}
-.cutting-room .update-strip {margin-block-start:0;gap:32px}
+.cutting-room .update-strip {margin-block-start:0;gap:32px;grid-template-columns:1.3fr 1fr;align-items:center}
+.cutting-room .update-heading h2 {margin-block-end:16px;line-height:1.06}
+.cutting-room .update-copy p + p {margin-block-start:10px}
+.cutting-room .mix-shot {justify-self:center;width:min(100%,306px);height:auto;border-radius:10px;box-shadow:0 10px 24px #0003}
 .cutting-room .promise {padding-block:16px 34px}
 .cutting-room .creator-flow-grid {gap:20px}
 .cutting-room .creator-flow-grid .flow-card {gap:12px;padding:16px;background:var(--panel);border:1px solid var(--line);border-radius:13px;min-width:0}
@@ -51,6 +54,7 @@ html[dir=rtl] .cutting-room .hero h1 {letter-spacing:-.035em;line-height:1.12}
   .cutting-room .hero-action .button {flex:1 1 139px}
 }
 @media(max-width:767px) {
+  .cutting-room .update-strip {grid-template-columns:minmax(0,1fr);gap:12px}
   .cutting-room .site-header {min-height:64px}
   .cutting-room .hero-lead {grid-template-columns:minmax(0,1fr);padding-block:34px 10px;gap:22px}
   .cutting-room .hero h1,html[dir=rtl] .cutting-room .hero h1 {font-size:clamp(38px,9.2vw,60px)}

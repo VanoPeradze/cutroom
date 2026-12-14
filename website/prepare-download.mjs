@@ -83,6 +83,33 @@ export function assertPublishable(release) {
   }
 }
 
+// Historical Expo previews expire. Only fall back on a missing URL, never
+// when delivered bytes differ from the size or hash pinned for that release.
+export async function fetchArchive(release, request = fetch) {
+  assertArchiveSize(release.bytes);
+  assertArchiveFilename(release.filename);
+  if (new URL(release.url).protocol !== 'https:') throw new Error('Release URL must use HTTPS');
+  const mirror = 'https://cutroom-studio.expo.app/downloads/' + release.filename;
+  const urls = new Set([release.url, mirror]);
+  for (const url of urls) {
+    const response = await request(url, {signal: AbortSignal.timeout(30000)});
+    if (response.status === 404 || response.status === 410) {
+      await response.body?.cancel();
+      continue;
+    }
+    if (!response.ok || !response.body) throw new Error('Approved download unavailable; provide the matching local ZIP path instead.');
+    const chunks = [];
+    let length = 0;
+    for await (const chunk of response.body) {
+      length += chunk.length;
+      if (length > release.bytes) throw new Error('Download exceeds the approved size');
+      chunks.push(chunk);
+    }
+    return verifyArchive(Buffer.concat(chunks), release);
+  }
+  throw new Error('Approved download missing from both locations: ' + release.filename);
+}
+
 async function prepareOne(release, localPath) {
   assertArchiveSize(release.bytes);
   // Validate the filename before using it as a filesystem path.
@@ -95,22 +122,7 @@ async function prepareOne(release, localPath) {
   } catch (error) {
     if (error.code !== 'ENOENT') throw error;
   }
-  let bytes;
-  if (localPath) {
-    bytes = await readLocal(resolve(localPath), release);
-  } else {
-    if (new URL(release.url).protocol !== 'https:') throw new Error('Release URL must use HTTPS');
-    const response = await fetch(release.url, {signal: AbortSignal.timeout(30000)});
-    if (!response.ok || !response.body) throw new Error('Approved download unavailable; provide the matching local ZIP path instead.');
-    const chunks = [];
-    let length = 0;
-    for await (const chunk of response.body) {
-      length += chunk.length;
-      if (length > release.bytes) throw new Error('Download exceeds the approved size');
-      chunks.push(chunk);
-    }
-    bytes = verifyArchive(Buffer.concat(chunks), release);
-  }
+  const bytes = localPath ? await readLocal(resolve(localPath), release) : await fetchArchive(release);
   // Exclusive creation: never replace another release or an existing corrupt file.
   const file = await open(destination, 'wx');
   try { await file.writeFile(bytes); } finally { await file.close(); }

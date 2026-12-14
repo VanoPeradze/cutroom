@@ -1,11 +1,32 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
-import {verifyArchive, downloadEntries, assertPublishable, assertArchiveSize} from './prepare-download.mjs';
+import {verifyArchive, downloadEntries, assertPublishable, assertArchiveSize, fetchArchive} from './prepare-download.mjs';
 
 const bytes = Buffer.from('synthetic archive fixture');
 const release = {filename: 'CUTROOM-test.zip', bytes: bytes.length, sha256: createHash('sha256').update(bytes).digest('hex')};
 test('accepts the exact approved bytes', () => assert.equal(verifyArchive(bytes, release), bytes));
+test('an expired historical preview can be recovered from the byte-identical public mirror', async () => {
+  const entry = {...release, url: 'https://example.invalid/CUTROOM-test.zip'};
+  const visited = [];
+  const result = await fetchArchive(entry, async url => {
+    visited.push(url);
+    return url === entry.url ? new Response('expired', {status:410}) : new Response(bytes);
+  });
+  assert.deepEqual(result, bytes);
+  assert.deepEqual(visited, [entry.url,'https://cutroom-studio.expo.app/downloads/CUTROOM-test.zip']);
+});
+test('the mirror cannot replace corrupted or unauthorized bytes', async () => {
+  const entry = {...release, url: 'https://example.invalid/download.zip'};
+  for (const response of [new Response(Buffer.alloc(bytes.length)), new Response('denied', {status:403}), new Response(Buffer.alloc(bytes.length+1))]) {
+    let calls = 0;
+    await assert.rejects(fetchArchive(entry, async () => { calls++; return response; }), /checksum|unavailable|exceeds/);
+    assert.equal(calls, 1);
+  }
+  await assert.rejects(fetchArchive(entry, async url => url === entry.url
+    ? new Response(null, {status:404}) : new Response(Buffer.alloc(bytes.length))), /checksum/);
+  await assert.rejects(fetchArchive({...entry, filename:'../other.zip'}), /filename/);
+});
 test('rejects wrong size', () => assert.throws(() => verifyArchive(Buffer.alloc(1), release), /size mismatch/));
 test('rejects same-size corruption', () => assert.throws(() => verifyArchive(Buffer.alloc(bytes.length), release), /checksum mismatch/));
 test('source archives over 16 MiB retain exact size and checksum verification', () => {
