@@ -67,8 +67,11 @@ export function aiReviewProposalIssue(proposal, expected) {
   if (!next || next.source_slot !== "A" || !finite(next.source_duration) || next.source_duration <= 0
     || !finite(next.output_duration) || next.output_duration <= 0 || ![next.title, next.summary, next.engine].every(value => typeof value === "string")
     || !Array.isArray(next.ranges) || !next.ranges.length) return "The saved source proposal is invalid. Your current edit has not changed.";
+  let previousEnd = 0;
   for (const range of next.ranges) {
     if (!range || !finite(range.start) || !finite(range.end) || range.start < 0 || range.end <= range.start || range.end > next.source_duration + 1e-8) return "A proposed passage falls outside the original source. Close and review again.";
+    if (range.start < previousEnd) return "The draft contains overlapping or out-of-order passages. Open a fresh review.";
+    previousEnd = range.end;
   }
   if (impact !== null && (!impact || !finite(impact.duration) || impact.duration < 0 || !counts(impact.source_clip_counts)
     || typeof impact.media_preserved !== "boolean" || typeof impact.text_preserved !== "boolean")) return "The prospective timeline summary is invalid. Your edit has not changed.";
@@ -82,6 +85,47 @@ export function aiReviewProposalIssue(proposal, expected) {
   return "";
 }
 
+// Compare unique source coverage. A clip may have been split, moved or repeated.
+// Never treat a retimed picture or an incomplete snapshot as the original clock.
+export function compareDraftCoverage(clips, next, expectedCount) {
+  const duration = next.source_duration;
+  if (!Array.isArray(clips) || clips.length !== expectedCount) return null;
+  const sorted = [];
+  for (const clip of clips) {
+    if (!clip || ![clip.start, clip.end, clip.source_start].every(finite)
+      || clip.start < 0 || clip.end <= clip.start || clip.source_start < 0
+      || (clip.video_speed ?? 1) !== 1 || (clip.video_source_start ?? clip.source_start) !== clip.source_start) return null;
+    const end = clip.source_start + (clip.end - clip.start);
+    if (end > duration + .001 || end <= clip.source_start) return null;
+    sorted.push({start:clip.source_start, end:Math.min(end, duration)});
+  }
+  const current = [];
+  for (const range of sorted.sort((a,b) => a.start - b.start)) {
+    const last = current.at(-1);
+    if (last && range.start <= last.end + 1e-8) last.end = Math.max(last.end, range.end);
+    else current.push(range);
+  }
+  function difference(left, right) {
+    const result = [];
+    let j = 0;
+    const add = (start,end) => { if (end - start > 1e-8) result.push({start,end}); };
+    for (const range of left) {
+      let position = range.start;
+      while (right[j]?.end <= position) j++;
+      while (right[j]?.start < range.end) {
+        const other = right[j];
+        add(position, other.start);
+        position = Math.max(position, other.end);
+        if (position >= range.end) break;
+        j++;
+      }
+      add(position, range.end);
+    }
+    return result;
+  }
+  return {removed:difference(current, next.ranges), added:difference(next.ranges, current)};
+}
+
 export class AiDraftReview {
   constructor(options) {
     this.options = options;
@@ -89,6 +133,8 @@ export class AiDraftReview {
     this.applying = false;
     this.previewed = false;
     this.rangeIndex = 0;
+    this.mode = "draft";
+    this.playThrough = false;
     this.playRequest = 0;
     this.abort = new AbortController();
   }
@@ -163,7 +209,7 @@ export class AiDraftReview {
       this.proposal = response.proposal;
       this.renderProposal();
       this.content.hidden = false;
-      this.message.textContent = "Your current timeline remains active. This is a saved proposal, not an applied edit.";
+      this.message.textContent = "Your timeline stays as it is until you apply the draft.";
       this.video.src = this.options.sourceUrl; this.video.load();
       this.updateControls();
       return true;
@@ -189,59 +235,79 @@ export class AiDraftReview {
     if (!p.apply_allowed) {
       const blocked = this.node("p", "ai-review-blocked", p.apply_issue); blocked.setAttribute("data-ai-review-blocked", ""); blocked.setAttribute("role", "alert"); this.content.append(blocked);
     }
-    const impactNote = this.node("p", "ai-review-impact", impact
-      ? `Applying restores the draft's source edit. ${impact.media_preserved && impact.text_preserved ? `${p.current.media_count} imported media and ${p.current.text_count} custom text layers remain at their existing times.` : "The existing imported media or custom text also changes; inspect the application warning carefully."} Original files stay in place. Undo can restore the current timeline.`
-      : "This saved proposal cannot currently replace the source edit. Inspecting it does not retime or remove your existing layers.");
+    const layerNote = p.current.media_count || p.current.text_count
+      ? ` ${p.current.media_count} imported media and ${p.current.text_count} custom text layers remain at their existing times.` : "";
+    const impactNote = this.node("p", "ai-review-impact", p.apply_allowed
+      ? `Apply replaces source timing and layout.${layerNote} Undo restores your current edit.`
+      : "You can still listen to the proposed passages.");
     this.content.append(impactNote);
+    const details = this.node("details", "ai-review-request");
+    details.append(this.node("summary", "", p.warnings.length ? "Review notes, warnings and saved request" : "Draft notes and saved request"));
     const proposalInfo = this.node("section", "ai-review-proposal");
     const heading = this.node("h3", "", next.title || "Saved AI draft"); heading.dir = "auto";
     const summary = this.node("p", "", next.summary); summary.dir = "auto";
     proposalInfo.append(heading, summary, this.node("p", "ai-review-meta", `Engine: ${next.engine || "Not recorded"} · Selected source: ${formatAiReviewTime(next.output_duration)} · ${next.ranges.length} passages`));
-    this.content.append(proposalInfo);
+    details.append(proposalInfo);
     if (p.warnings.length) {
       const warnings = this.node("section", "ai-review-warnings"), list = this.node("ul");
       warnings.append(this.node("h3", "", "Needs review"));
-      p.warnings.forEach(text => { const row = this.node("li", "", text); row.dir = "auto"; list.append(row); }); warnings.append(list); this.content.append(warnings);
+      p.warnings.forEach(text => { const row = this.node("li", "", text); row.dir = "auto"; list.append(row); }); warnings.append(list); details.append(warnings);
     }
-    const request = this.node("details", "ai-review-request");
-    request.append(this.node("summary", "", "Saved request"));
+    const request = this.node("section", "ai-review-request");
+    request.append(this.node("h3", "", "Saved request"));
     const instruction = this.node("p", "", p.request.instruction || "No written instruction was saved."); instruction.dir = "auto";
-    request.append(instruction, this.node("p", "", `Style: ${p.request.style || "Not recorded"} · Duration: ${p.request.target_duration === null ? "Not specified" : `${p.request.target_duration} s`} (${p.request.duration_mode || "Not recorded"})`)); this.content.append(request);
+    request.append(instruction, this.node("p", "", `Style: ${p.request.style || "Not recorded"} · Duration: ${p.request.target_duration === null ? "Not specified" : `${p.request.target_duration} s`} (${p.request.duration_mode || "Not recorded"})`)); details.append(request);
     const audition = this.node("section", "ai-review-audition");
-    audition.append(this.node("h3", "", "Inspect original source passages"), this.node("p", "ai-review-audition-note", "Original source A at normal speed only. This is not the final composite: source B, layers, effects and the edited audio mix are not auditioned here."));
-    const excerpts = sourceExcerpts(this.options.sourceAnalysis, next);
-    if (excerpts.length) audition.append(this.node("p", "ai-review-audition-note", "Excerpts come from the current project’s source A transcript."));
+    audition.append(this.node("h3", "", "Compare source A"), this.node("p", "ai-review-audition-note", "Original recording in source order, not the final composite. Camera B, effects, captions and the edited mix are excluded."));
+    const changes = compareDraftCoverage(this.options.currentClips, next, p.current.source_clip_counts.A);
+    this.groups = {draft:next.ranges, ...changes};
+    this.modeButtons = {};
+    if (changes) {
+      const modes = this.node("div", "ai-review-modes");
+      modes.setAttribute("role", "group"); modes.setAttribute("aria-label", "Compare source A passages");
+      for (const [key, label] of [["draft","Draft"],["removed","Left out"],["added","New"]]) {
+        const seconds = this.groups[key].reduce((sum, r) => sum + r.end - r.start, 0);
+        const button = this.button(label, "data-ai-review-mode", "ai-review-mode");
+        button.setAttribute("data-ai-review-mode", key);
+        button.append(this.node("span", "", seconds ? formatAiReviewTime(seconds) : "None"));
+        button.addEventListener("click", () => this.chooseGroup(key));
+        this.modeButtons[key] = button; modes.append(button);
+      }
+      audition.append(modes);
+    }
+    this.groupNote = this.node("p", "ai-review-audition-note");
+    audition.append(this.groupNote);
     const layout = this.node("div", "ai-review-audition-layout"), monitor = this.node("div", "ai-review-monitor");
     this.video = this.node("video"); this.video.playsInline = true; this.video.preload = "metadata"; this.video.controls = false; this.video.playbackRate = this.video.defaultPlaybackRate = 1;
     this.video.setAttribute("aria-label", "Original source A passage preview"); this.video.setAttribute("data-ai-review-video", "");
     this.playButton = this.button("Play this passage", "data-ai-review-play"); this.playButton.disabled = true;
     this.sourceStatus = this.node("p", "ai-review-source-status", "Loading original source…"); this.sourceStatus.setAttribute("role", "status");
-    monitor.append(this.video, this.playButton, this.sourceStatus);
-    const list = this.node("ol", "ai-review-passages"); list.setAttribute("aria-label", "Proposed source passages");
-    this.rangeButtons = next.ranges.map((range, index) => {
-      const row = this.node("li"), button = this.button(`Passage ${index + 1}: ${formatAiReviewTime(range.start)} – ${formatAiReviewTime(range.end)}`, "data-ai-review-passage", "ai-review-passage");
-      if (excerpts[index]) {
-        const excerpt = this.node("span", "ai-review-excerpt", excerpts[index]);
-        excerpt.dir = "auto";
-        button.append(excerpt);
-      }
-      button.setAttribute("aria-pressed", String(index === 0)); button.addEventListener("click", () => this.selectRange(index)); row.append(button); list.append(row); return button;
+    this.allButton = this.button("Play all", "data-ai-review-all", "button compact");
+    this.allButton.addEventListener("click", () => {
+      if (this.playThrough) { this.playRequest++; this.video.pause(); this.stopSequence(); }
+      else void this.playRange(true);
     });
-    layout.append(monitor, list); audition.append(layout); this.content.append(audition);
+    const transport = this.node("div", "ai-review-transport");
+    transport.append(this.playButton, this.allButton);
+    monitor.append(this.video, transport, this.sourceStatus);
+    this.list = this.node("ol", "ai-review-passages");
+    this.renderRanges();
+    layout.append(monitor, this.list); audition.append(layout); this.content.append(audition, details);
     this.pendingSeek = true;
     this.playButton.addEventListener("click", () => { void this.playRange(); });
     this.video.addEventListener("loadedmetadata", () => this.metadata());
     this.video.addEventListener("durationchange", () => { if (this.video.readyState >= 1) this.metadata(); });
     this.video.addEventListener("play", () => {
       if (this.applying || !this.guard() || !this.metadataReady || this.failed) { this.video.pause(); return; }
-      const range = this.proposal.proposed.ranges[this.rangeIndex];
+      const range = this.ranges[this.rangeIndex];
       if (this.video.currentTime < range.start || this.video.currentTime >= range.end) this.seekRange(false);
     });
     this.video.addEventListener("playing", () => {
       if (this.applying || this.video.paused || !this.guard() || this.failed || !this.metadataReady || this.video.readyState < 2 || this.video.seeking) return;
-      const range = this.proposal.proposed.ranges[this.rangeIndex];
+      const range = this.ranges[this.rangeIndex];
       if (this.video.currentTime < range.start - .001 || this.video.currentTime >= range.end) return;
-      this.previewed = true; this.updateControls(); this.watchFrame();
+      if (this.mode === "draft") this.previewed = true;
+      this.updateControls(); this.watchFrame();
     });
     this.video.addEventListener("ratechange", () => {
       if (this.closed || this.video.playbackRate === 1) return;
@@ -249,9 +315,49 @@ export class AiDraftReview {
       catch { this.sourceFailure("Normal-speed source playback is unavailable. Close and review again."); }
     });
     this.video.addEventListener("timeupdate", () => this.checkRange());
-    this.video.addEventListener("pause", () => this.stopFrameWatch());
-    this.video.addEventListener("ended", () => this.stopFrameWatch());
+    this.video.addEventListener("pause", () => {
+      if (this.video.paused) { this.stopFrameWatch(); this.stopSequence(); }
+    });
+    this.video.addEventListener("ended", () => { this.stopFrameWatch(); this.stopSequence(); });
     this.video.addEventListener("error", () => this.sourceFailure("Original source playback failed. Close and review again; your current edit has not changed."));
+  }
+
+  renderRanges() {
+    this.ranges = this.groups[this.mode];
+    const excerpts = sourceExcerpts(this.options.sourceAnalysis, {...this.proposal.proposed, ranges:this.ranges});
+    const notes = {
+      draft:"Passages the draft keeps.",
+      removed:"In your current A track, left out of the draft. Repeated footage counts once.",
+      added:"In the draft, missing from your current A track. Repeated footage counts once.",
+    };
+    this.groupNote.textContent = notes[this.mode] + (excerpts.length ? " Excerpts come from the current project’s source A transcript." : "");
+    if (!this.groups.removed) this.groupNote.textContent += " A matching source clock is required to compare changes.";
+    this.list.setAttribute("aria-label", notes[this.mode]);
+    for (const [key,button] of Object.entries(this.modeButtons)) button.setAttribute("aria-pressed", String(key === this.mode));
+    this.list.replaceChildren();
+    this.list.scrollTop = 0;
+    this.rangeButtons = this.ranges.map((range, index) => {
+      const row = this.node("li"), button = this.button(`Passage ${index + 1}: ${formatAiReviewTime(range.start)} – ${formatAiReviewTime(range.end)}`, "data-ai-review-passage", "ai-review-passage");
+      if (excerpts[index]) {
+        const excerpt = this.node("span", "ai-review-excerpt", excerpts[index]);
+        excerpt.dir = "auto"; button.append(excerpt);
+      }
+      button.setAttribute("aria-pressed", String(index === 0)); button.addEventListener("click", () => this.selectRange(index)); row.append(button); this.list.append(row); return button;
+    });
+  }
+
+  chooseGroup(key) {
+    if (this.closed || this.applying || this.failed || !this.guard() || !this.modeButtons[key] || !this.groups[key]?.length || key === this.mode) return;
+    this.playRequest++; this.video.pause(); this.stopSequence();
+    this.mode = key; this.rangeIndex = 0; this.pendingSeek = true;
+    this.renderRanges();
+    if (this.metadataReady) this.seekRange();
+    this.updateControls();
+  }
+
+  stopSequence() {
+    this.playThrough = false;
+    this.allButton.textContent = "Play all";
   }
 
   sourceFailure(message) {
@@ -274,8 +380,8 @@ export class AiDraftReview {
   }
 
   selectRange(index) {
-    if (this.closed || this.applying || this.failed || !this.guard() || !Number.isInteger(index) || !this.proposal?.proposed.ranges[index]) return false;
-    this.playRequest++; this.video.pause(); this.rangeIndex = index; this.pendingSeek = true;
+    if (this.closed || this.applying || this.failed || !this.guard() || !Number.isInteger(index) || !this.ranges?.[index]) return false;
+    this.playRequest++; this.video.pause(); this.stopSequence(); this.rangeIndex = index; this.pendingSeek = true;
     this.rangeButtons.forEach((button, i) => button.setAttribute("aria-pressed", String(i === index)));
     if (this.metadataReady) this.seekRange();
     return true;
@@ -283,22 +389,31 @@ export class AiDraftReview {
 
   seekRange(pause = true) {
     if (this.closed || this.failed || !this.metadataReady || !this.guard()) return false;
-    const range = this.proposal.proposed.ranges[this.rangeIndex];
+    const range = this.ranges[this.rangeIndex];
     if (pause) this.video.pause();
     try { this.video.currentTime = range.start; }
     catch { this.sourceFailure("The browser could not seek to this passage. Your current edit has not changed."); return false; }
     this.pendingSeek = false;
-    this.sourceStatus.textContent = `Passage ${this.rangeIndex + 1} of ${this.proposal.proposed.ranges.length}: ${formatAiReviewTime(range.start)} – ${formatAiReviewTime(range.end)}. Source preview only; browser seeking is not frame-accurate editing.`;
+    this.sourceStatus.textContent = `Passage ${this.rangeIndex + 1} of ${this.ranges.length} · ${formatAiReviewTime(range.start)} – ${formatAiReviewTime(range.end)}`;
     return true;
   }
 
-  async playRange() {
+  async playRange(through = false) {
     if (this.closed || this.applying || this.failed || !this.metadataReady || !this.guard()) return false;
     const token = ++this.playRequest;
+    if (through) {
+      this.rangeButtons[this.rangeIndex].setAttribute("aria-pressed", "false");
+      this.rangeIndex = 0; this.rangeButtons[0].setAttribute("aria-pressed", "true"); this.list.scrollTop = 0;
+    }
     if (!this.seekRange()) return false;
+    this.playThrough = through;
+    this.allButton.textContent = through ? "Stop" : "Play all";
     try { await this.video.play(); return !this.closed && token === this.playRequest; }
     catch (error) {
-      if (!this.closed && token === this.playRequest) this.sourceStatus.textContent = error?.message || "Playback did not start. Use the video controls to try again.";
+      if (!this.closed && token === this.playRequest) {
+        this.stopSequence();
+        this.sourceStatus.textContent = error?.message || "Playback did not start. Use the video controls to try again.";
+      }
       return false;
     }
   }
@@ -306,8 +421,20 @@ export class AiDraftReview {
   checkRange() {
     if (this.closed || this.failed || !this.proposal || !this.metadataReady || this.video.paused) return;
     if (!this.guard()) return;
-    const range = this.proposal.proposed.ranges[this.rangeIndex];
-    if (this.video.currentTime >= range.end) this.video.pause();
+    const range = this.ranges[this.rangeIndex];
+    if (this.video.currentTime >= range.end) {
+      if (!this.playThrough || !this.ranges[this.rangeIndex + 1]) {
+        this.stopSequence(); this.video.pause(); return;
+      }
+      this.rangeButtons[this.rangeIndex].setAttribute("aria-pressed", "false");
+      const active = this.rangeButtons[++this.rangeIndex];
+      active.setAttribute("aria-pressed", "true");
+      const row = active.parentElement;
+      if (row.offsetTop < this.list.scrollTop || row.offsetTop + row.offsetHeight > this.list.scrollTop + this.list.clientHeight) {
+        this.list.scrollTop = row.offsetTop;
+      }
+      this.seekRange(false);
+    }
     else if (this.video.currentTime < range.start - .001) this.seekRange(false);
   }
 
@@ -323,26 +450,35 @@ export class AiDraftReview {
 
   updateControls() {
     if (this.closed) return;
-    const allowed = Boolean(this.proposal?.apply_allowed && this.previewed && this.metadataReady && !this.failed && this.current());
+    const allowed = Boolean(this.proposal?.apply_allowed && this.mode === "draft" && this.previewed && this.metadataReady && !this.failed && this.current());
     this.applyButton.disabled = this.applying || !allowed;
     if (this.video) this.video.controls = Boolean(this.metadataReady && !this.failed && !this.applying && this.current());
     this.keepButton.disabled = this.closeButton.disabled = this.applying;
     if (this.playButton) this.playButton.disabled = this.applying || this.failed || !this.metadataReady || !this.current();
+    if (this.allButton) {
+      this.allButton.hidden = this.ranges.length < 2;
+      this.allButton.disabled = this.playButton.disabled;
+      for (const [key,button] of Object.entries(this.modeButtons)) {
+        button.disabled = this.applying || this.failed || !this.current() || !this.groups[key].length;
+      }
+    }
     this.rangeButtons?.forEach(button => { button.disabled = this.applying || this.failed || !this.current(); });
     this.applyButton.title = this.applying ? "Waiting for the saved result."
       : this.failed || !this.current() ? "Close and open a fresh review."
       : this.proposal && !this.proposal.apply_allowed ? this.proposal.apply_issue
+      : this.mode !== "draft" ? "Return to Draft before applying."
       : !this.previewed ? "Play an original source passage before applying. Playback is not semantic approval."
       : "Apply exactly this reviewed proposal. Undo remains available.";
     this.applyHint.textContent = this.applying ? "Applying the reviewed source edit. Do not close until the result is known."
       : !this.proposal ? "Inspect the source before deciding. Nothing is applied by opening this review."
       : !this.proposal.apply_allowed ? "Application is blocked. You can inspect the saved source passages or keep editing."
-      : !this.previewed ? "Play a source passage before Apply. Playback does not verify its content, transcript or final composition."
-      : "Source playback is not editorial approval. Apply only if you want this source edit; Undo remains available.";
+      : this.mode !== "draft" ? "Return to Draft to apply the whole proposal. This list is for comparison only."
+      : !this.previewed ? "Play a passage in Draft before applying. Check the final edit after you apply."
+      : "Review the cuts, then apply the whole draft or keep your edit.";
   }
 
   async apply() {
-    if (this.closed || this.applying || this.failed || !this.proposal?.apply_allowed || !this.previewed || !this.metadataReady || !this.guard()) return false;
+    if (this.closed || this.applying || this.failed || this.mode !== "draft" || !this.proposal?.apply_allowed || !this.previewed || !this.metadataReady || !this.guard()) return false;
     this.applying = true; this.playRequest++; this.video.pause(); this.updateControls();
     this.message.textContent = "Applying the reviewed draft…";
     try {

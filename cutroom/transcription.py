@@ -11,6 +11,8 @@ import sys
 import tempfile
 import threading
 import time
+import wave
+from array import array
 from collections import defaultdict
 from dataclasses import replace
 from pathlib import Path
@@ -1285,6 +1287,77 @@ def _chunk_policy(settings: Settings, device: str, source_duration: float) -> tu
     return bool(source_duration > threshold), chunk_seconds
 
 
+def _end_at_pause(target: Path, seconds: float) -> float:
+    """End a disposable 16 kHz PCM unit inside a nearby pause, when available.
+
+    Cutting a word in half can make the decoder complete it in the first
+    chunk and transcribe its suffix again in the next. Find a seam in the
+    existing PCM rather than deleting repeated text or decoding twice.
+    """
+    rate, block = 16000, 320  # 20 ms
+    frames = round(seconds * rate)
+    count = min(200, frames // (5 * block))  # at most four seconds or 20%
+    if count < 12:
+        return seconds
+    try:
+        with wave.open(str(target), "rb") as wav:
+            if (wav.getframerate(), wav.getnchannels(), wav.getsampwidth()) != (rate, 1, 2):
+                return seconds
+            if abs(wav.getnframes() - frames) > rate // 1000:
+                return seconds  # Never hide an incomplete extraction.
+            offset = wav.getnframes() - count * block
+            wav.setpos(offset)
+            samples = array("h", wav.readframes(count * block))
+            if len(samples) != count * block:
+                return seconds
+            if sys.byteorder != "little":
+                samples.byteswap()
+            power = [sum(v * v for v in samples[i:i + block]) / block
+                     for i in range(0, len(samples), block)]
+            # Require a sustained low-energy interval, at least 26 dB below
+            # the loudest nearby frame and no louder than -46 dBFS.
+            threshold = min(164 ** 2, max(power) / 400)
+            if power[-1] <= threshold and power[-2] <= threshold:
+                return seconds
+            end = len(power)
+            while end:
+                if power[end - 1] > threshold:
+                    end -= 1
+                    continue
+                start = end - 1
+                while start and power[start - 1] <= threshold:
+                    start -= 1
+                if end - start >= 12:
+                    break
+                end = start
+            else:
+                return seconds
+            # FFmpeg seeks at millisecond precision. Keep both sides aligned.
+            samples_per_ms = rate // 1000
+            cut = round((offset + ((start + end) // 2) * block) / samples_per_ms) * samples_per_ms
+            wav.rewind()
+            pcm = wav.readframes(cut)
+            if len(pcm) != 2 * cut:
+                return seconds
+    except (OSError, EOFError, wave.Error, ValueError):
+        return seconds  # Leave unsupported input to the existing decoder.
+    with wave.open(str(target), "wb") as wav:
+        wav.setparams((1, 2, rate, cut, "NONE", "not compressed"))
+        wav.writeframes(pcm)
+    return round(cut / rate, 3)
+
+
+def _chunk_rows(rows: list[dict[str, Any]], start: float, end: float) -> list[dict[str, Any]]:
+    """Map local rows to source time without leaking into a neighboring unit."""
+    result = []
+    for item in rows:
+        left = round(max(start, start + _finite_number(item.get("start"))), 3)
+        right = round(min(end, start + _finite_number(item.get("end"))), 3)
+        if right > left:
+            result.append({**item, "start": left, "end": right})
+    return result
+
+
 def _transcribe_chunked(
     model: Any,
     media_path: Path,
@@ -1313,7 +1386,7 @@ def _transcribe_chunked(
     words: list[dict[str, Any]] = []
     decoded_units: list[dict[str, Any]] = []
     processed_chunks: list[dict[str, Any]] = []
-    total_chunks = max(1, int(math.ceil(source_duration / chunk_seconds)))
+    total_chunks = max(1, math.ceil((source_duration - 0.001) / chunk_seconds))
     temp_parent = settings.cache_dir if settings.cache_dir.is_dir() else None
     with tempfile.TemporaryDirectory(prefix="cutroom-whisper-", dir=str(temp_parent) if temp_parent else None) as temp_name:
         temp_dir = Path(temp_name)
@@ -1322,7 +1395,12 @@ def _transcribe_chunked(
         while chunk_start < source_duration - 0.001:
             if cancel_check:
                 cancel_check()
-            unit_duration = min(chunk_seconds, source_duration - chunk_start)
+            remaining = source_duration - chunk_start
+            unit_duration = min(chunk_seconds, remaining)
+            # An earlier pause may have left a fraction of a second past
+            # another full unit. Give that last decode enough context.
+            if chunk_seconds >= 10 and 0.001 < remaining - unit_duration < 2.0:
+                unit_duration = remaining - 2.0
             target = temp_dir / f"chunk-{chunk_index:05d}.wav"
             if progress:
                 start_progress = 0.08 + 0.88 * (chunk_start / source_duration)
@@ -1337,6 +1415,10 @@ def _transcribe_chunked(
 
             try:
                 _extract_audio_chunk(media_path, target, settings, chunk_start, unit_duration, cancel_check)
+                if chunk_start + unit_duration < source_duration - 0.001:
+                    unit_duration = _end_at_pause(target, unit_duration)
+                    remaining = source_duration - chunk_start - unit_duration
+                    total_chunks = chunk_index + 1 + math.ceil((remaining - 0.001) / chunk_seconds)
                 decoded = _decode_with_quality_retry(
                     model,
                     target,
@@ -1389,28 +1471,10 @@ def _transcribe_chunked(
                 row["end"] - row["start"] for row in _merged_time_ranges(decoded.get("segments"), unit_duration)
             ), 3)
             processed_chunks.append(chunk_evidence)
-            for item in decoded.get("segments", []):
-                segment = dict(item)
-                segment["start"] = round(min(source_duration, chunk_start + float(item.get("start", 0.0))), 3)
-                segment["end"] = round(min(source_duration, chunk_start + float(item.get("end", 0.0))), 3)
-                segment["words"] = [
-                    {
-                        **word,
-                        "start": round(min(source_duration, chunk_start + float(word.get("start", 0.0))), 3),
-                        "end": round(min(source_duration, chunk_start + float(word.get("end", 0.0))), 3),
-                    }
-                    for word in item.get("words", [])
-                ]
-                if segment["end"] > segment["start"]:
-                    segments.append(segment)
-            for item in decoded.get("words", []):
-                word = {
-                    **item,
-                    "start": round(min(source_duration, chunk_start + float(item.get("start", 0.0))), 3),
-                    "end": round(min(source_duration, chunk_start + float(item.get("end", 0.0))), 3),
-                }
-                if word["end"] > word["start"]:
-                    words.append(word)
+            for segment in _chunk_rows(decoded.get("segments", []), chunk_start, analyzed_end):
+                segment["words"] = _chunk_rows(segment.get("words", []), chunk_start, analyzed_end)
+                segments.append(segment)
+            words.extend(_chunk_rows(decoded.get("words", []), chunk_start, analyzed_end))
 
             decoded_units.append(decoded)
 

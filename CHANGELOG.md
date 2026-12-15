@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-12-15 | 1.5 Beta
+
+- In a saved draft review, listen to the proposed passages, what the edit would leave out and what it would add. **Play all** skips between passages. Comparisons use original A coverage and are hidden when picture timing would be misleading.
+- Local transcription looks for pauses near chunk boundaries. A decoder timestamp can no longer extend into the next chunk. Existing transcripts stay intact.
+- YouTube cleanup respects **Keep**, **Shorten** and **Remove**. At the very start and end, retained silence stays next to the recording instead of creating a separate sliver.
+- [Compare a draft](docs/USER_GUIDE_EN.md) or [review two exports privately](docs/BETA_FEEDBACK.md#compare-two-drafts). Check the original wording and the final mix before delivery.
+
 ## 2026-12-15 | 1.4 Beta
 
 - Set the level and fades on individual A/B clips, music and extra videos in **Audio**. A change on one cut leaves its neighbors alone. **Detach audio** on an imported video creates a separate sound clip using the same file.

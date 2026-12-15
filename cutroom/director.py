@@ -3590,11 +3590,11 @@ def analyze_project(
     spoken_language = str(brief.get("spoken_language") or project.get("language") or "auto")
     policy = audio_policy(brief.get("audio_cleanup"))
     if goal == "youtube" and brief.get("edit_style") != "clean_vod":
-        # YouTube should preserve content but be decisive about measured dead air.
+        # YouTube adjusts pause timing, but audio_policy already defaults to
+        # Shorten and must keep an explicit Keep or Remove selection.
         # Per-range gain automation is disabled without speech evidence; final
         # normalization remains safe and lightweight.
         policy.update({
-            "silence_action": "shorten",
             "silence_min_seconds": min(float(policy.get("silence_min_seconds", 0.75)), 0.65),
             "silence_keep_seconds": min(float(policy.get("silence_keep_seconds", 0.30)), 0.24),
             "max_remove_ratio": max(float(policy.get("max_remove_ratio", 0.28)), 0.92),

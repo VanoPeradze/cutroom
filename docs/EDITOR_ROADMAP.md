@@ -2,7 +2,7 @@
 
 ## Working toward 2.0
 
-The 1.4 beta adds per-clip levels and fades, independent sound from imported video, local version history, delivery gap checks and speech-aware cut boundaries. These are the next release decisions, in priority order. They describe work still to qualify.
+The 1.5 beta adds source A comparison and continuous passage playback. Human evaluation across languages is still open. The 1.4 beta introduced per-clip levels and fades, independent sound from imported video, local version history, delivery gap checks and speech-aware cut boundaries. These are the next release decisions, in priority order. They describe work still to qualify.
 
 | Milestone | What an editor should be able to do | How to check it |
 | --- | --- | --- |

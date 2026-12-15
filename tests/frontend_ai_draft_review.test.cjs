@@ -7,6 +7,7 @@ class Element {
   constructor(doc,tag){this.ownerDocument=doc;this.tagName=tag.toUpperCase();this.children=[];this.listeners=new Map();this.attrs={};this.style={};this.paused=true;this.readyState=0;this.duration=8;this.videoWidth=960;this.videoHeight=540;this.seeking=false;this._time=0;this.frames=new Map();this.frameId=0;this.textContent='';this.disabled=false;this.hidden=false;this.isConnected=false;}
   connect(value){this.isConnected=value;this.children.forEach(n=>n.connect(value))}
   append(...nodes){nodes.forEach(n=>{n.parentElement=this;this.children.push(n);n.connect(this.isConnected)})}
+  replaceChildren(...nodes){this.children.forEach(n=>n.connect(false));this.children=[];this.append(...nodes)}
   remove(){if(this.parentElement)this.parentElement.children=this.parentElement.children.filter(n=>n!==this);this.connect(false)}
   setAttribute(key,value){this.attrs[key]=String(value)}
   getAttribute(key){return this.attrs[key]??null}
@@ -69,6 +70,71 @@ test('proposal descriptions remain text rather than executable markup',async()=>
 });
 const sourceAnalysis = segments => ({audio_source:'A',audio_timeline_offset:0,transcript:{segments}});
 const excerpts = f => f.review.rangeButtons.map(button=>button.children.find(node=>node.className==='ai-review-excerpt'));
+const trackClip = (source_start,start,end) => ({source_start,start,end});
+test('coverage compares original A once across moves, duplicates and adjacent cuts',async()=>{
+  const clips=[trackClip(3,0,1),trackClip(0,1,2),trackClip(0,2,3),trackClip(1,3,4.5)];
+  const f=fixture({currentClips:clips}), before=plain(clips);
+  f.proposal.current.source_clip_counts.A=clips.length;
+  await f.review.open();
+  assert.deepEqual(plain(f.review.groups.removed),[{start:0,end:.5},{start:2,end:2.5}]);
+  assert.deepEqual(plain(f.review.groups.added),[{start:4,end:4.5}]);
+  assert.deepEqual(clips,before);
+  assert.deepEqual(plain(f.review.groups.draft),f.proposal.proposed.ranges);
+  f.review.close();
+});
+test('retiming, incomplete snapshots and invalid source offsets never produce guessed changes',async()=>{
+  for(const row of [{video_speed:1.5},{video_source_start:1},{source_start:-1},{source_start:NaN},{source_start:8}]){
+    const f=fixture({currentClips:[{...trackClip(0,0,1),...row},trackClip(1,1,3)]});
+    await f.review.open();assert.equal(f.review.groups.removed,undefined);await f.play();
+    assert.equal(f.review.previewed,true);f.review.close();
+  }
+  const f=fixture({currentClips:[]});await f.review.open();assert.equal(f.review.groups.added,undefined);f.review.close();
+});
+test('removed passages play without authorizing Apply, and switching stops all playback',async()=>{
+  const f=fixture({currentClips:[trackClip(0,0,2),trackClip(2,2,8)],sourceAnalysis:sourceAnalysis([
+    {start:2,end:3,text:'דורש בדיקה'},{start:6,end:7,text:'One last line'}
+  ])});
+  await f.review.open();f.metadata();
+  assert.equal(f.review.modeButtons.added.disabled,true);
+  f.review.chooseGroup('removed');
+  assert.equal(f.review.list.children.length,3);
+  assert.equal(excerpts(f)[1].dir,'auto');assert.equal(excerpts(f)[1].textContent,'דורש בדיקה');
+  await f.review.playRange(true);
+  assert.equal(f.review.previewed,false);
+  f.review.video.currentTime=.51;f.review.video.frame();
+  assert.equal(f.review.video.currentTime,2); assert.equal(f.review.applyButton.disabled,true);
+  f.review.chooseGroup('draft');
+  assert.equal(f.review.video.paused,true);assert.equal(f.review.playThrough,false);
+  assert.equal(f.review.video.currentTime,.5);assert.equal(f.review.list.children.length,2);
+  await f.review.apply();assert.equal(f.applies.length,0);
+  await f.review.playRange();assert.equal(f.review.applyButton.disabled,false);
+  f.review.chooseGroup('removed');assert.equal(f.review.applyButton.disabled,true);
+  await f.review.apply();assert.equal(f.applies.length,0);
+  f.review.chooseGroup('draft');await f.review.apply();assert.equal(f.applies.length,1);
+  assert.equal(f.applies[0],f.proposal);assert.equal(f.calls.length,1);
+});
+test('new coverage cannot authorize a draft and a changed project stops Play all',async()=>{
+  const f=fixture({currentClips:[trackClip(0,0,.25),trackClip(6,.25,1)]});
+  await f.review.open();f.review.chooseGroup('added');f.metadata();
+  await f.review.playRange(true);assert.equal(f.review.previewed,false);
+  f.setCurrent(false);f.review.video.currentTime=2;f.review.video.frame();
+  assert.equal(f.review.video.paused,true);assert.equal(f.review.modeButtons.draft.disabled,true);
+  await f.review.apply();assert.equal(f.applies.length,0);f.review.close();
+});
+test('continuous review skips gaps once, finishes at the last range, and Stop cancels it',async()=>{
+  const f=fixture();await f.review.open();f.metadata();
+  f.review.selectRange(1);await f.review.playRange(true);const video=f.review.video;
+  assert.equal(video.currentTime,.5);
+  video.currentTime=2;video.frame();assert.equal(video.currentTime,3);assert.equal(video.paused,false);
+  assert.equal(f.review.rangeButtons[1].getAttribute('aria-pressed'),'true');
+  video.currentTime=4.6;video.emit('timeupdate');assert.equal(video.paused,true);assert.equal(f.review.playThrough,false);
+  await f.review.playRange(true);f.review.allButton.emit('click');assert.equal(video.paused,true);
+  assert.equal(f.review.playThrough,false);assert.equal(video.frames.size,0);f.review.close();
+});
+test('review refuses overlapping or unordered passages before any preview',async()=>{
+  const f=fixture();f.proposal.proposed.ranges[1].start=1;
+  assert.equal(await f.review.open(),false);assert.equal(f.review.video,undefined);f.review.close();
+});
 test('passage excerpts are bounded, plain, directional source transcript text and never count as playback',async()=>{
   const analysis=sourceAnalysis([{start:.5,end:2,text:'שלום   <img src=x>'},{start:3,end:4.5,text:'🎬'.repeat(180)}]);
   const before=plain(analysis), f=fixture({sourceAnalysis:analysis});

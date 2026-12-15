@@ -1146,6 +1146,31 @@ def test_preset_without_manual_sequence_is_applied_to_editor_timeline(semantic_p
     assert result["message"] == "Your first edit is ready"
 
 
+@pytest.mark.parametrize(("choice", "expected_end"), [
+    (None, 298.24),
+    ("shorten", 298.24),
+    ("keep", 300.0),
+    ("remove", 298.12),
+])
+def test_youtube_respects_silence_action_without_a_detached_tail(semantic_project, monkeypatch, choice, expected_end):
+    store, settings, project_id, _calls, context = semantic_project
+    # The fixture's initial draft already cached an empty audio profile.
+    store.update(project_id, lambda current: current.update(analysis={}))
+    monkeypatch.setattr(director, "analyze_audio", lambda *_args, **_kwargs: {
+        "available": True, "duration": 300.0,
+        "ranges": {"silence": [{"start": 298.0, "end": 300.0}]},
+        "summary": {"silence_threshold_dbfs": -42.0}, "waveform": [],
+    })
+    request = {
+        "goal": "youtube", "edit_style": "smart", "captions": False, "burn_captions": False,
+        "audio_cleanup": {"silence_action": choice} if choice else {},
+    }
+    result = director.analyze_project(context(), project_id, store, settings, request)
+    draft = result["draft"]
+    assert draft["audio_policy"]["silence_action"] == (choice or "shorten")
+    assert draft["keep_ranges"] == [{"start": 0.0, "end": expected_end}]
+
+
 def test_clean_vod_keeps_natural_cleanup_controls_and_full_recording(semantic_project, monkeypatch):
     from cutroom.edit_styles import get_edit_style
 
