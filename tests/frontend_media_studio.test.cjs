@@ -831,3 +831,42 @@ test('detached sound uses its own clock without displaying the original video', 
   assert.equal(timelineIndexEntries(p,()=>[]).find(item=>item.id===clip.id).kind,'audio');
   assert.equal(p.assets.take.kind,'video');
 });
+
+test('sound clocks preserve contiguous cuts but jump immediately at a short removal and scrub', () => {
+  const {studio} = studioHarness(async()=>{});
+  const seeks=[];
+  let current=0;
+  const item={token:0,element:{
+    paused:false,readyState:4,volume:1,
+    set currentTime(t){current=t;seeks.push(t);},get currentTime(){return current;},
+  }};
+  studio.player=()=>item;
+  studio.players.set('source',item);
+  studio.updateMeters=()=>{};
+  function roll(time,clip,forceSeek=false){
+    const point={sourceTime:clip.source_start + (time-clip.start),clip};
+    studio.sync(time,true,{forceSeek,originals:[{slot:'A',point,url:'/source',hasAudio:true}]});
+  }
+  const clip={id:'first',start:0,source_start:2};
+  roll(0,clip);
+  current=2.99;
+  roll(1,{id:'next',start:1,source_start:3});
+  assert.deepEqual(seeks,[2]);
+  current=4;
+  const jump={id:'jump',start:2,source_start:4.08,video_speed:2};
+  roll(2,jump);
+  assert.equal(seeks[1],4.08);
+  assert.equal(item.element.playbackRate,1);
+  roll(2.025,jump,true);
+  assert.ok(Math.abs(seeks[2]-4.105)<1e-7);
+  assert.equal(studio.originalClock(),null);
+  current+=.016;
+  assert.equal(studio.originalClock().slot,'A');
+  assert.equal(studio.originalClock(),null,'a stalled original cannot drive the transport');
+  item.element.seeking=true; current+=.01;
+  assert.equal(studio.originalClock(),null);
+  roll(2.8,jump);
+  assert.equal(seeks.length,3,'ordinary playback must let a slow seek finish');
+  roll(2.9,jump,true);
+  assert.equal(seeks.length,4,'an explicit seek can supersede one in progress');
+});

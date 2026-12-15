@@ -1,6 +1,14 @@
 # Your first edit in CUTROOM
 
-## Compare a saved draft in 1.5 Beta
+## Check two-camera playback in 1.6 Beta
+
+Split a clip and play across the cut. If the second piece continues the same recording, the player can keep going without jumping to a new frame. The two pieces remain independent. Move or trim one and review the new cut.
+
+If playback stutters, choose **Proxy** above the viewer. Use **Make proxy** when offered and let the lighter copies finish building. They use extra disk space. Return to **Original** to check detail. Export still uses the original recordings.
+
+For cameras that started at different times, line up a shared event such as a clap. Check a second event near the end, then compare with a short export. A browser can fall behind under load.
+
+## Compare a saved draft
 
 When a second draft is ready, open its review before you apply it. **Draft** plays the proposed passages. **Left out** plays sections of your current A track the draft skips. **New** plays material it brings back. Select a passage to listen to it or use **Play all** to hear the list from the beginning. Choose **Stop** to pause. Switching lists stops playback.
 

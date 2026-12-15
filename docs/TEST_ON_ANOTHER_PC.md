@@ -1,6 +1,6 @@
 # Private testing on another Windows PC
 
-This is CUTROOM 1.5 Beta. It runs on the receiving PC and opens in a browser. The tester does not need Codex, a ChatGPT account or a development environment. Local AI and manual editing do not need an API key; optional cloud AI does. This ZIP requires first-run setup; it is not an offline, self-contained executable. A successful installation on a clean PC has not been verified by these instructions.
+This is CUTROOM 1.6 Beta. It runs on the receiving PC and opens in a browser. The tester does not need Codex, a ChatGPT account or a development environment. Local AI and manual editing do not need an API key; optional cloud AI does. This ZIP requires first-run setup; it is not an offline, self-contained executable. A successful installation on a clean PC has not been verified by these instructions.
 
 ## First run
 
@@ -38,6 +38,12 @@ Mark each item **Pass**, **Fail**, or **Not tested**, and record the source leng
 - [ ] **Export and restart:** play the downloaded MP4 outside CUTROOM. Check start/end, aspect ratio, composition, audio sync, captions and duration against the preview. Confirm saved projects and corrections reopen after a normal server restart. Repeat at the tester's normal browser zoom and window size; record overlapping or unreachable controls.
 
 If a setting is marked **Draft rebuild**, rebuild before exporting. Save pending transcript corrections first. Treat failures as test findings; this checklist describes expected behavior, not completed verification.
+
+## Preview and sync check
+
+1. Use two test recordings with a clear shared event, such as a clap. Align them and split one track several times without moving the new pieces.
+2. Play across the splits. Watch for jumps and listen for repeated or missing sound. Pause, jump near the end and play again. Move one clip and check that the picture follows its new source time. Undo the change.
+3. Repeat in **Proxy** mode if available. Export a short section around a cut and compare the sound and picture. Report the timestamp, playback mode, source frame rate and whether the issue appears in the preview, export or both.
 
 ## If setup or launch fails
 
