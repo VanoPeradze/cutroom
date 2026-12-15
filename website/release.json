@@ -1,37 +1,37 @@
 {
-  "filename": "CUTROOM-1.5-Beta-combined-952e9de.zip",
-  "bytes": 16775186,
-  "sha256": "c01cab323dd5ca46aa6267d549f81458e7ebd7e1ef41166b6cc9e4d8ea5f75cf",
-  "build_id": "CUTROOM-1.5-beta-mac-20261215-100118",
-  "url": "https://github.com/VanoPeradze/cutroom/releases/download/v1.5-beta-20261215-drafts1/CUTROOM-1.5-Beta-combined-952e9de.zip",
+  "filename": "CUTROOM-1.6-Beta-combined-f282eaf.zip",
+  "bytes": 16790476,
+  "sha256": "2a8f93c631ecb2840441a6cac1095bc6589c7c3f6682fcc89e5932ddbaa2dec6",
+  "build_id": "CUTROOM-1.6-beta-mac-20261215-121903",
+  "url": "https://github.com/VanoPeradze/cutroom/releases/download/v1.6-beta-20261215-sync1/CUTROOM-1.6-Beta-combined-f282eaf.zip",
   "mirrors": [
-    "https://cutroom-studio.expo.app/downloads/CUTROOM-1.5-Beta-combined-952e9de.zip"
+    "https://cutroom-studio.expo.app/downloads/CUTROOM-1.6-Beta-combined-f282eaf.zip"
   ],
-  "version": "1.5-beta",
-  "label": "1.5 Beta",
+  "version": "1.6-beta",
+  "label": "1.6 Beta",
   "layout": "windows-mac-folders-v1",
   "release_state": "beta",
   "public_beta_authorized": true,
   "full_release_qualified": false,
-  "source_commit": "952e9de60ace0db95846c5d4c0c6e67ab8203cde",
-  "source_tree": "f92e3970309049c78b5bf0542fd2a34b82112bec",
+  "source_commit": "f282eafc24460dd2f2da62f7e2a1e26a2596ab6d",
+  "source_tree": "ef6d68304422fbfaae66471e459606a36982af7e",
   "uncommitted_changes": false,
-  "mac_validation_url": "https://github.com/VanoPeradze/cutroom/actions/runs/49514133583",
-  "validated_pr_head": "2a529e9d390c9ac462e5245f1b424041a452cf65",
+  "mac_validation_url": "https://github.com/VanoPeradze/cutroom/actions/runs/49538481939",
+  "validated_pr_head": "5bfc89317f8aab1e626b23049329b4f1d220e982",
   "native_mac_validation": "automated-passed",
-  "native_validation_app_source_commit": "952e9de60ace0db95846c5d4c0c6e67ab8203cde",
+  "native_validation_app_source_commit": "f282eafc24460dd2f2da62f7e2a1e26a2596ab6d",
   "native_mac_validation_scope": "Exact combined package: hosted Apple Silicon and Intel macOS 15 passed fresh install, missing-pip recovery, restart, synthetic media export, audio and captions. No transcription inference or manual physical Mac test.",
   "native_validation": {
-    "run_id": 49514133583,
-    "head_commit": "2a529e9d390c9ac462e5245f1b424041a452cf65",
-    "application_source_commit": "952e9de60ace0db95846c5d4c0c6e67ab8203cde",
+    "run_id": 49538481939,
+    "head_commit": "5bfc89317f8aab1e626b23049329b4f1d220e982",
+    "application_source_commit": "f282eafc24460dd2f2da62f7e2a1e26a2596ab6d",
     "transcription_run": false,
     "architectures": {
       "arm64": {
         "status": "passed",
-        "ci_checkout_commit": "84af5e6a3e16e53e1f906a3638b3691f96363185",
-        "job_id": 152436225675,
-        "job_url": "https://github.com/VanoPeradze/cutroom/actions/runs/49514133583/job/152436225675",
+        "ci_checkout_commit": "842c8eeee6fe8ba0f542d083625f4c92e762960a",
+        "job_id": 152542357771,
+        "job_url": "https://github.com/VanoPeradze/cutroom/actions/runs/49538481939/job/152542357771",
         "feature_tests_passed": 361,
         "required_cases_passed": 50,
         "skipped": 0,
@@ -39,7 +39,7 @@
         "missing_pip_recovery": "passed",
         "restart_persistence": "passed",
         "source_audio_and_caption_checks": "passed",
-        "combined_archive_sha256": "c01cab323dd5ca46aa6267d549f81458e7ebd7e1ef41166b6cc9e4d8ea5f75cf",
+        "combined_archive_sha256": "2a8f93c631ecb2840441a6cac1095bc6589c7c3f6682fcc89e5932ddbaa2dec6",
         "installation_checks": {
           "status": "passed",
           "launcher_health_and_api": "passed",
@@ -64,18 +64,18 @@
           "has_audio": true
         },
         "regression_summary": [
-          "======= 8284 passed, 14 skipped, 71 subtests passed in 922.27s (0:15:22) =======",
-          "# tests 6417",
-          "# pass 6417",
+          "====== 8284 passed, 14 skipped, 71 subtests passed in 1118.78s (0:18:38) =======",
+          "# tests 6427",
+          "# pass 6427",
           "# fail 0",
           "# skipped 0"
         ]
       },
       "x64": {
         "status": "passed",
-        "ci_checkout_commit": "84af5e6a3e16e53e1f906a3638b3691f96363185",
-        "job_id": 152436225445,
-        "job_url": "https://github.com/VanoPeradze/cutroom/actions/runs/49514133583/job/152436225445",
+        "ci_checkout_commit": "842c8eeee6fe8ba0f542d083625f4c92e762960a",
+        "job_id": 152521040031,
+        "job_url": "https://github.com/VanoPeradze/cutroom/actions/runs/49538481939/job/152521040031",
         "feature_tests_passed": 361,
         "required_cases_passed": 50,
         "skipped": 0,
@@ -83,7 +83,7 @@
         "missing_pip_recovery": "passed",
         "restart_persistence": "passed",
         "source_audio_and_caption_checks": "passed",
-        "combined_archive_sha256": "c01cab323dd5ca46aa6267d549f81458e7ebd7e1ef41166b6cc9e4d8ea5f75cf",
+        "combined_archive_sha256": "2a8f93c631ecb2840441a6cac1095bc6589c7c3f6682fcc89e5932ddbaa2dec6",
         "installation_checks": {
           "status": "passed",
           "launcher_health_and_api": "passed",
@@ -108,10 +108,10 @@
           "has_audio": true
         },
         "regression_summary": [
-          "============================== 3 passed in 39.77s ==============================",
-          "====== 8284 passed, 14 skipped, 71 subtests passed in 2062.50s (0:34:22) =======",
-          "# tests 6417",
-          "# pass 6417",
+          "============================== 3 passed in 23.32s ==============================",
+          "====== 8284 passed, 14 skipped, 71 subtests passed in 1541.45s (0:25:41) =======",
+          "# tests 6427",
+          "# pass 6427",
           "# fail 0",
           "# skipped 0"
         ]
@@ -119,50 +119,50 @@
     }
   },
   "github_release": {
-    "tag": "v1.5-beta-20261215-drafts1",
-    "url": "https://github.com/VanoPeradze/cutroom/releases/tag/v1.5-beta-20261215-drafts1",
-    "tag_commit": "952e9de60ace0db95846c5d4c0c6e67ab8203cde",
+    "tag": "v1.6-beta-20261215-sync1",
+    "url": "https://github.com/VanoPeradze/cutroom/releases/tag/v1.6-beta-20261215-sync1",
+    "tag_commit": "f282eafc24460dd2f2da62f7e2a1e26a2596ab6d",
     "publication_date": "2026-12-15",
     "package_bytes_changed": true,
-    "package_bytes_basis": "Both Mac jobs verified the exact combined ZIP built from 952e9de. The PR head adds only the two package pins.",
-    "previous_public_tag": "v1.4-beta-20261215-studio1"
+    "package_bytes_basis": "Both Mac jobs verified the exact combined ZIP built from f282eaf. The PR head adds only the two package pins.",
+    "previous_public_tag": "v1.5-beta-20261215-drafts1"
   },
   "platforms": {
     "windows": {
-      "filename": "CUTROOM-1.5-Beta-Windows-952e9de.zip",
-      "bytes": 8348839,
-      "sha256": "d635e95fd0fc5026618f35eacdc602b1122adfdb95698c72e0d81f34a03bff3d",
-      "url": "https://github.com/VanoPeradze/cutroom/releases/download/v1.5-beta-20261215-drafts1/CUTROOM-1.5-Beta-Windows-952e9de.zip",
+      "filename": "CUTROOM-1.6-Beta-Windows-f282eaf.zip",
+      "bytes": 8356417,
+      "sha256": "4aedee776f291127d38c237f798dd9b0a2859da1a78eac6b699d8b6e9b5f0f04",
+      "url": "https://github.com/VanoPeradze/cutroom/releases/download/v1.6-beta-20261215-sync1/CUTROOM-1.6-Beta-Windows-f282eaf.zip",
       "mirrors": [
-        "https://cutroom-studio.expo.app/downloads/CUTROOM-1.5-Beta-Windows-952e9de.zip"
+        "https://cutroom-studio.expo.app/downloads/CUTROOM-1.6-Beta-Windows-f282eaf.zip"
       ],
-      "build_id": "CUTROOM-1.5-beta-20261215-100117"
+      "build_id": "CUTROOM-1.6-beta-20261215-121902"
     },
     "mac": {
-      "filename": "CUTROOM-1.5-Beta-combined-952e9de.zip",
-      "bytes": 16775186,
-      "sha256": "c01cab323dd5ca46aa6267d549f81458e7ebd7e1ef41166b6cc9e4d8ea5f75cf",
-      "url": "https://github.com/VanoPeradze/cutroom/releases/download/v1.5-beta-20261215-drafts1/CUTROOM-1.5-Beta-combined-952e9de.zip",
+      "filename": "CUTROOM-1.6-Beta-combined-f282eaf.zip",
+      "bytes": 16790476,
+      "sha256": "2a8f93c631ecb2840441a6cac1095bc6589c7c3f6682fcc89e5932ddbaa2dec6",
+      "url": "https://github.com/VanoPeradze/cutroom/releases/download/v1.6-beta-20261215-sync1/CUTROOM-1.6-Beta-combined-f282eaf.zip",
       "mirrors": [
-        "https://cutroom-studio.expo.app/downloads/CUTROOM-1.5-Beta-combined-952e9de.zip"
+        "https://cutroom-studio.expo.app/downloads/CUTROOM-1.6-Beta-combined-f282eaf.zip"
       ],
-      "build_id": "CUTROOM-1.5-beta-mac-20261215-100118",
+      "build_id": "CUTROOM-1.6-beta-mac-20261215-121903",
       "folder": "mac",
       "layout": "windows-mac-folders-v1",
       "native_validation_basis": "Open the mac folder in the verified combined ZIP."
     }
   },
   "source_archive": {
-    "filename": "SOURCE-952e9de.zip",
-    "bytes": 18563212,
-    "sha256": "17c39952128618e5da492f71feb32e75d9f9ab229a85d687c093b7bcb4d998b0",
-    "url": "https://github.com/VanoPeradze/cutroom/releases/download/v1.5-beta-20261215-drafts1/SOURCE-952e9de.zip",
+    "filename": "SOURCE-f282eaf.zip",
+    "bytes": 19788406,
+    "sha256": "5bf7e53d22d88b7ec4611ac89f7c3701a8d714426bce1a04164f4139ae581517",
+    "url": "https://github.com/VanoPeradze/cutroom/releases/download/v1.6-beta-20261215-sync1/SOURCE-f282eaf.zip",
     "mirrors": [
-      "https://cutroom-studio.expo.app/downloads/SOURCE-952e9de.zip"
+      "https://cutroom-studio.expo.app/downloads/SOURCE-f282eaf.zip"
     ]
   },
   "update_date": "2026-12-15",
-  "release_summary": "Compare a saved draft with your edit, audition the changes and keep local transcription boundaries near pauses.",
+  "release_summary": "Fewer jumps between adjacent A/B clips, more precise audio on short cuts and lighter timeline redraws.",
   "known_limitations": [
     "Use the documented FFmpeg 7 family on Intel macOS. The compatibility check does not qualify Intel FFmpeg 9.1 for loudness-normalized exports.",
     "This is a source-based beta, not a bundled standalone installer. Initial setup may require internet and prerequisites.",
@@ -171,10 +171,10 @@
     "Resolve import was not tested. FCPXML/EDL interchange remains limited to supported edits.",
     "The gallery archives earlier captures under their original dates. The featured editor preview uses synthetic footage from the December 12 build.",
     "Check captions, speech and the final cut. Real Hebrew and mixed-language recordings, ready Ollama Story AI and live Cloudflare were not qualified in this run.",
-    "The previous 1.4 beta showed a preview timing difference under 1080p load. Try proxies and review the exported file.",
     "Review follows source A in recording order. Retimed pictures and incomplete timing can make the comparison unavailable.",
-    "Tested on Windows with synthesized English and Whisper base on CPU. The earlier duplicate and separate tail did not recur on that clip.",
-    "In one synthetic 600-clip project, the two live preview clocks differed by up to 117 ms at 1080p and 32 ms with 720p proxies. The separate 30 fps export test matched all 1,800 paired frame markers."
+    "Playback performance depends on the computer, browser and media. Try Proxy for demanding projects and review the exported sound and picture.",
+    "In one synthetic 600-clip project, sampled picture to audio differences peaked at 128 ms with originals and 140 ms with proxies. Over a separate three-minute playback, the peak fell to 11 ms after the first 15 seconds. These measurements describe media clocks in a Windows test browser. They do not measure speaker output latency.",
+    "The separate 30 fps export test matched all 1,800 paired frame markers. Check sync with your footage and devices."
   ],
   "accepted_limitations": [
     "Use the documented FFmpeg 7 family on Intel macOS. The compatibility check does not qualify Intel FFmpeg 9.1 for loudness-normalized exports.",
@@ -184,10 +184,10 @@
     "Resolve import was not tested. FCPXML/EDL interchange remains limited to supported edits.",
     "The gallery archives earlier captures under their original dates. The featured editor preview uses synthetic footage from the December 12 build.",
     "Check captions, speech and the final cut. Real Hebrew and mixed-language recordings, ready Ollama Story AI and live Cloudflare were not qualified in this run.",
-    "The previous 1.4 beta showed a preview timing difference under 1080p load. Try proxies and review the exported file.",
     "Review follows source A in recording order. Retimed pictures and incomplete timing can make the comparison unavailable.",
-    "Tested on Windows with synthesized English and Whisper base on CPU. The earlier duplicate and separate tail did not recur on that clip.",
-    "In one synthetic 600-clip project, the two live preview clocks differed by up to 117 ms at 1080p and 32 ms with 720p proxies. The separate 30 fps export test matched all 1,800 paired frame markers."
+    "Playback performance depends on the computer, browser and media. Try Proxy for demanding projects and review the exported sound and picture.",
+    "In one synthetic 600-clip project, sampled picture to audio differences peaked at 128 ms with originals and 140 ms with proxies. Over a separate three-minute playback, the peak fell to 11 ms after the first 15 seconds. These measurements describe media clocks in a Windows test browser. They do not measure speaker output latency.",
+    "The separate 30 fps export test matched all 1,800 paired frame markers. Check sync with your footage and devices."
   ],
   "historical_windows_validation": [
     {
@@ -760,6 +760,19 @@
       "windows_fresh_install": {
         "application_source_commit": "92f0ac3de4735026fbe718e50c3b5124ecf33103",
         "archive_sha256": "067c673b458ea2d49fcb64570e351cd7427160bb2c94fb10cd8c2f2b24b4903a",
+        "result": "not_run",
+        "status": "not_verified",
+        "guest_report_received": false
+      }
+    },
+    {
+      "release_tag": "v1.5-beta-20261215-drafts1",
+      "application_source_commit": "952e9de60ace0db95846c5d4c0c6e67ab8203cde",
+      "archive_sha256": "d635e95fd0fc5026618f35eacdc602b1122adfdb95698c72e0d81f34a03bff3d",
+      "windows_fresh_install_acceptance": "not-tested",
+      "windows_fresh_install": {
+        "application_source_commit": "952e9de60ace0db95846c5d4c0c6e67ab8203cde",
+        "archive_sha256": "d635e95fd0fc5026618f35eacdc602b1122adfdb95698c72e0d81f34a03bff3d",
         "result": "not_run",
         "status": "not_verified",
         "guest_report_received": false
@@ -1852,12 +1865,113 @@
           }
         }
       }
+    },
+    {
+      "release_tag": "v1.5-beta-20261215-drafts1",
+      "source_commit": "952e9de60ace0db95846c5d4c0c6e67ab8203cde",
+      "native_validation": {
+        "run_id": 49514133583,
+        "head_commit": "2a529e9d390c9ac462e5245f1b424041a452cf65",
+        "application_source_commit": "952e9de60ace0db95846c5d4c0c6e67ab8203cde",
+        "transcription_run": false,
+        "architectures": {
+          "arm64": {
+            "status": "passed",
+            "ci_checkout_commit": "84af5e6a3e16e53e1f906a3638b3691f96363185",
+            "job_id": 152436225675,
+            "job_url": "https://github.com/VanoPeradze/cutroom/actions/runs/49514133583/job/152436225675",
+            "feature_tests_passed": 361,
+            "required_cases_passed": 50,
+            "skipped": 0,
+            "fresh_app_install": "passed",
+            "missing_pip_recovery": "passed",
+            "restart_persistence": "passed",
+            "source_audio_and_caption_checks": "passed",
+            "combined_archive_sha256": "c01cab323dd5ca46aa6267d549f81458e7ebd7e1ef41166b6cc9e4d8ea5f75cf",
+            "installation_checks": {
+              "status": "passed",
+              "launcher_health_and_api": "passed",
+              "restart_persistence": "passed",
+              "repeat_launch": "passed",
+              "different_data_port_collision": "passed",
+              "source_audio_and_caption_checks": "passed",
+              "offline_ready_setup": "passed",
+              "installed_packages_unchanged": "passed",
+              "unicode_and_spaces_path": true
+            },
+            "portrait": {
+              "width": 720,
+              "height": 1280,
+              "duration": 2.0,
+              "has_audio": true
+            },
+            "landscape": {
+              "width": 1280,
+              "height": 720,
+              "duration": 2.0,
+              "has_audio": true
+            },
+            "regression_summary": [
+              "======= 8284 passed, 14 skipped, 71 subtests passed in 922.27s (0:15:22) =======",
+              "# tests 6417",
+              "# pass 6417",
+              "# fail 0",
+              "# skipped 0"
+            ]
+          },
+          "x64": {
+            "status": "passed",
+            "ci_checkout_commit": "84af5e6a3e16e53e1f906a3638b3691f96363185",
+            "job_id": 152436225445,
+            "job_url": "https://github.com/VanoPeradze/cutroom/actions/runs/49514133583/job/152436225445",
+            "feature_tests_passed": 361,
+            "required_cases_passed": 50,
+            "skipped": 0,
+            "fresh_app_install": "passed",
+            "missing_pip_recovery": "passed",
+            "restart_persistence": "passed",
+            "source_audio_and_caption_checks": "passed",
+            "combined_archive_sha256": "c01cab323dd5ca46aa6267d549f81458e7ebd7e1ef41166b6cc9e4d8ea5f75cf",
+            "installation_checks": {
+              "status": "passed",
+              "launcher_health_and_api": "passed",
+              "restart_persistence": "passed",
+              "repeat_launch": "passed",
+              "different_data_port_collision": "passed",
+              "source_audio_and_caption_checks": "passed",
+              "offline_ready_setup": "passed",
+              "installed_packages_unchanged": "passed",
+              "unicode_and_spaces_path": true
+            },
+            "portrait": {
+              "width": 720,
+              "height": 1280,
+              "duration": 2.0,
+              "has_audio": true
+            },
+            "landscape": {
+              "width": 1280,
+              "height": 720,
+              "duration": 2.0,
+              "has_audio": true
+            },
+            "regression_summary": [
+              "============================== 3 passed in 39.77s ==============================",
+              "====== 8284 passed, 14 skipped, 71 subtests passed in 2062.50s (0:34:22) =======",
+              "# tests 6417",
+              "# pass 6417",
+              "# fail 0",
+              "# skipped 0"
+            ]
+          }
+        }
+      }
     }
   ],
   "windows_fresh_install_acceptance": "not-tested",
   "windows_fresh_install": {
-    "application_source_commit": "952e9de60ace0db95846c5d4c0c6e67ab8203cde",
-    "archive_sha256": "d635e95fd0fc5026618f35eacdc602b1122adfdb95698c72e0d81f34a03bff3d",
+    "application_source_commit": "f282eafc24460dd2f2da62f7e2a1e26a2596ab6d",
+    "archive_sha256": "4aedee776f291127d38c237f798dd9b0a2859da1a78eac6b699d8b6e9b5f0f04",
     "result": "not_run",
     "status": "not_verified",
     "guest_report_received": false
@@ -1964,10 +2078,46 @@
         "detach": "Detached sound from imported video in desktop and mobile layouts and verified that both references reused a single asset.",
         "physical_device_acceptance": "not_performed"
       }
+    },
+    {
+      "release_tag": "v1.5-beta-20261215-drafts1",
+      "browser_validation": {
+        "application_source_commit": "952e9de60ace0db95846c5d4c0c6e67ab8203cde",
+        "environment": "Local Windows, synthetic browser review",
+        "packaged_windows": "Setup and two launches in a new folder on an existing Windows installation. Checked 30/70 stacked output, source B audio and project/export persistence on server restart.",
+        "viewports": [
+          "320x680",
+          "390x844",
+          "1440x900"
+        ],
+        "status": "passed",
+        "real_user_media_used": false,
+        "scenarios": [
+          "studio --versions --desktop",
+          "studio --mobile",
+          "library --detach --desktop",
+          "sound --desktop",
+          "sound --mobile",
+          "selection --desktop",
+          "library --mixdown --wave --desktop",
+          "proposal --roundtrip --desktop",
+          "layout --desktop",
+          "layout --mobile",
+          "library --mobile",
+          "single --desktop",
+          "first --desktop",
+          "proposal --mobile",
+          "library --detach --mobile",
+          "first --live-mix --desktop"
+        ],
+        "mix_export": "Checked included and excluded tones at three playback positions in the synthetic 60 FPS export.",
+        "round_trip": "Applied a synthetic draft, used Undo, played a cut and checked the exported MP4.",
+        "physical_device_acceptance": "not_performed"
+      }
     }
   ],
   "browser_validation": {
-    "application_source_commit": "952e9de60ace0db95846c5d4c0c6e67ab8203cde",
+    "application_source_commit": "f282eafc24460dd2f2da62f7e2a1e26a2596ab6d",
     "environment": "Local Windows, synthetic browser review",
     "packaged_windows": "Setup and two launches in a new folder on an existing Windows installation. Checked 30/70 stacked output, source B audio and project/export persistence on server restart.",
     "viewports": [

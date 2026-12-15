@@ -13,6 +13,10 @@ The Edit and Clips links switch between two real December 12 screenshots. Each s
 
 The ZIP sizes describe the compressed downloads. First setup can install additional components. Local AI models are separate downloads.
 
+## 1.6 Beta
+
+The [cut example](https://cutroom-studio.expo.app/#sync) pairs the monitor and timeline at frames 134 and 135 of a 30 fps two-source test edit. The four `sync16-*.png` images are direct captures of the 1.6 editor with synthetic footage. They show the camera change. Use the downloadable editor to check playback and sound on your own material. The comparison uses native radio controls and works without JavaScript.
+
 ## 1.5 Beta
 
 The **Compare drafts** walkthrough uses three unedited captures from the packaged editor. In the same twelve seconds of synthetic footage the current A track is missing 2–4.5 seconds. The proposed draft uses 0–3 and 8–11. The comparison shows 4.5 seconds left out and 1 second added. Visitors switch lists without uploading a recording, granting audio access or requesting an AI run.
