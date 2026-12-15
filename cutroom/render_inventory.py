@@ -19,7 +19,7 @@ from .layer_tracks import validate_layer_tracks, layer_tracks_render_identity
 from .composition import chroma_background_asset, chroma_source, chroma_video_targets, source_chroma_key
 from .frame_rates import project_export_fps
 from .media import MediaProbeUnavailableError
-from .media_library import probe_asset, safe_asset_path, validate_clip_opacity
+from .media_library import occurrence_asset, probe_asset, safe_asset_path, validate_clip_opacity
 
 
 def _number(value: Any, default: float = 0.0) -> float:
@@ -49,6 +49,7 @@ def library_clips(project: dict[str, Any]) -> list[tuple[dict[str, Any], dict[st
             raise ValueError("A timeline asset is missing; remove its clip or import it again")
         if asset.get("status", "ready") != "ready":
             raise ValueError("Wait until timeline media finishes importing before exporting")
+        asset = occurrence_asset(clip, asset)
         validate_clip_opacity(clip, asset)
         result.append((clip, asset))
     return result

@@ -1,4 +1,4 @@
-import {layerTrackState, planLibraryTrackPlacement} from './layer-tracks.js?v=20261116-track-levels2';
+import {layerTrackState, planLibraryTrackPlacement} from './layer-tracks.js?v=20261116-track-levels2-detach1';
 
 const NS = 1e9;
 const finite = n => typeof n === 'number' && Number.isFinite(n);

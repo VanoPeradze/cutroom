@@ -1055,6 +1055,19 @@ def project_caption_items(project: dict[str, Any], *, include_hidden: bool = Tru
     return caption_items(project, include_hidden=include_hidden, **caption_context(project, aligned=aligned))
 
 
+def _source_level_filters(clip: dict[str, Any], samples: int) -> str:
+    """Apply a clip-local linear envelope on its exact 48 kHz output clock."""
+    filters = ""
+    if "audio_gain" in clip:
+        filters += f",volume={clip['audio_gain']:.9f}"
+    for direction in ("in", "out"):
+        fade = min(samples, round(clip.get(f"fade_{direction}", 0) * 48000))
+        if fade:
+            start = 0 if direction == "in" else samples - fade
+            filters += f",afade=t={direction}:ss={start}:ns={fade}"
+    return filters
+
+
 def _source_track_master(project: dict[str, Any], slot: str, *, audio: bool, output: str, video_input: str | None = None) -> list[str]:
     """Assemble one track on the full A clock; gaps are generated, not frozen.
 
@@ -1066,7 +1079,7 @@ def _source_track_master(project: dict[str, Any], slot: str, *, audio: bool, out
     total_frames = int(math.floor(duration * fps + 0.5))
     source = (project.get("sources") or {}).get(slot) or {}
     source_duration = _finite_float(source.get("duration")) if audio else _source_video_duration(source)
-    pieces: list[tuple[int, int, float | None, float]] = []
+    pieces: list[tuple[int, int, float | None, float, dict[str, Any]]] = []
     cursor = 0
     default_slot = _effective_audio_slot(project) if audio else None
     for clip in source_track_clips(project, slot):
@@ -1083,15 +1096,15 @@ def _source_track_master(project: dict[str, Any], slot: str, *, audio: bool, out
         if end <= start:
             continue
         if start > cursor:
-            pieces.append((cursor, start, None, 1.0))
+            pieces.append((cursor, start, None, 1.0, {}))
         source_start = max(0.0, float(clip["source_start"]) + start / fps - raw_start)
         if picture_clock:
             source_start = min(max(0.0, source_duration - 1 / fps), max(0.0, float(clip.get("video_source_start", clip["source_start"])) + (start / fps - raw_start) * speed))
-        pieces.append((start, end, source_start, speed))
+        pieces.append((start, end, source_start, speed, clip))
         cursor = end
     if cursor < total_frames:
-        pieces.append((cursor, total_frames, None, 1.0))
-    real_count = sum(source_start is not None for _, _, source_start, _ in pieces)
+        pieces.append((cursor, total_frames, None, 1.0, {}))
+    real_count = sum(source_start is not None for _, _, source_start, _, _ in pieces)
     prefix = f"track{slot}{'a' if audio else 'v'}"
     media = "a" if audio else "v"
     index = 0 if slot == "A" else 1
@@ -1104,7 +1117,7 @@ def _source_track_master(project: dict[str, Any], slot: str, *, audio: bool, out
     width = max(2, int(_finite_float(source.get("width"), 2)) // 2 * 2)
     height = max(2, int(_finite_float(source.get("height"), 2)) // 2 * 2)
     real_index = 0
-    for piece_index, (start, end, source_start, speed) in enumerate(pieces):
+    for piece_index, (start, end, source_start, speed, clip) in enumerate(pieces):
         frames = end - start
         length = frames / fps
         label = f"{prefix}piece{piece_index}"
@@ -1115,7 +1128,8 @@ def _source_track_master(project: dict[str, Any], slot: str, *, audio: bool, out
             else:
                 chain = (f"[{prefix}in{real_index}]atrim=start={source_start:.9f}:end={source_start + length:.9f},"
                          "asetpts=PTS-STARTPTS,aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo,apad")
-            filters.append(f"{chain},atrim=end_sample={samples},asetpts=N/48000/TB[{label}]")
+            levels = _source_level_filters(clip, samples)
+            filters.append(f"{chain},atrim=end_sample={samples},asetpts=N/48000/TB{levels}[{label}]")
         else:
             if source_start is None:
                 chain = f"color=c=black:s={width}x{height}:r={fps}"

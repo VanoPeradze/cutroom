@@ -1,4 +1,9 @@
 // Additional footage and sound are edit-clock layers, not replacement A/B sources.
+// Detached audio shares the video file and its waveform, never its picture.
+export function mediaForOccurrence(asset, clip) {
+  return clip?.audio_only && asset?.kind === 'video' ? {...asset,kind:'audio',name:asset.name+' · Audio',thumbnail_url:null} : asset;
+}
+
 // Apply alpha to the occurrence wrapper, not to the decoded media element:
 // its child may be an existing keyed canvas or a video with independent sound.
 export function occurrenceFrameOpacity(clip, audition=null) {
@@ -86,8 +91,8 @@ export function libraryVideoAt(project, time = null, trackOrder = null) {
   }
   const arrived=libraryArrivals(time,project?.settings?.fps??30);
   for (let index = clips.length - 1; index >= 0; index--) {
-    const clip = clips[index], asset = project?.assets?.[clip?.asset_id];
-    if (clip?.enabled === false || asset?.kind !== 'video' || asset.status !== 'ready'
+    const clip = clips[index], asset = mediaForOccurrence(project?.assets?.[clip?.asset_id],clip);
+    if (clip?.audio_only || clip?.enabled === false || asset?.kind !== 'video' || asset.status !== 'ready'
       || !Number.isFinite(clip.start) || !Number.isFinite(clip.end) || clip.start < 0 || clip.end <= clip.start) continue;
     if (time === null || (arrived(clip.start) && !arrived(clip.end))) return clip;
   }
@@ -196,7 +201,7 @@ export function librarySourceMatch(project, clipId, time) {
   const clip=project?.manual?.media_clips?.find(row=>row?.id===clipId);
   if(!project?.id || !project?.draft || typeof clipId!=="string" || !clip)return blocked("Select an imported video clip to open its source.");
   const asset=project.assets?.[clip.asset_id];
-  if(asset?.id!==clip.asset_id || asset?.kind!=="video" || asset.status!=="ready" || typeof asset.url!=="string" || !asset.url)
+  if(clip.audio_only || asset?.id!==clip.asset_id || asset?.kind!=="video" || asset.status!=="ready" || typeof asset.url!=="string" || !asset.url)
     return blocked("Source matching is available for ready imported video only.");
   if(![asset.duration,asset.width,asset.height].every(n=>typeof n==="number"&&Number.isFinite(n)&&n>0) || asset.duration<.08)
     return blocked("The source video metadata is unavailable. Prepare the video before reviewing it.");
@@ -370,6 +375,7 @@ export class MediaStudio {
         <div class="media-audio-choice" data-kind="sound">
           <label class="media-audio-toggle" data-kind="video"><input data-media="audio_enabled" type="checkbox"> Include source sound</label>
           <p class="media-audio-status" role="status"></p>
+          <button class="button compact ghost" type="button" data-action="detach_audio" title="Move sound to its own clip. Undo brings it back." hidden>Detach audio</button>
         </div>
         <div class="media-fields">
           <label>Start (seconds)<input data-media="start" type="number" min="0" step="any" data-scrub-step="0.01" title="Exact seconds; Arrow Up/Down or scrub changes 0.01 s"></label>
@@ -861,7 +867,7 @@ export class MediaStudio {
     else if(this.options.viewerVisible && !this.options.viewerVisible())issue='Open the edited viewer before framing this clip.';
     else if(this.options.sourceMode?.())issue='Switch to Edited video to frame this occurrence.';
     else if(this.options.playing?.())issue='Pause playback before framing this occurrence.';
-    else if(!asset || asset.status!=='ready' || !['video','image'].includes(asset.kind))issue='Viewer framing is available for ready imported video and images only.';
+    else if(clip.audio_only || !asset || asset.status!=='ready' || !['video','image'].includes(asset.kind))issue='Viewer framing is available for ready imported video and images only.';
     else if(clip.enabled===false)issue='Enable this occurrence before framing it in the viewer.';
     else if(!Number.isFinite(time) || time<clip.start || time>=clip.end)issue='Move the edit playhead inside this clip to frame it.';
     else if(typeof this.options.framePreview!=='function' || typeof this.options.frameEdit!=='function')issue='Viewer framing is unavailable in this editor.';
@@ -1009,8 +1015,13 @@ export class MediaStudio {
     return true;
   }
   updateProtectionAvailability() {
-    const clip=this.project()?.manual?.media_clips?.find(row=>row.id===this.selected),asset=this.project()?.assets?.[clip?.asset_id];
+    const clip=this.project()?.manual?.media_clips?.find(row=>row.id===this.selected),asset=mediaForOccurrence(this.project()?.assets?.[clip?.asset_id],clip);
     const issue=clip ? this.options.mutationIssue?.('media_remove',{clip_id:clip.id}) || '' : '';
+    const detach=this.root?.querySelector?.('[data-action="detach_audio"]');
+    if (detach) {
+      detach.hidden = !clip || asset?.kind !== 'video' || !asset.has_audio || !clip.audio_enabled;
+      detach.disabled = detach.hidden || clip.enabled === false || !!issue || this.options.busy() || !!this.options.trimBusy?.();
+    }
     const hasSound=asset?.kind==='audio'||Boolean(asset?.has_audio),included=asset?.kind==='audio'||Boolean(clip?.audio_enabled);
     for(const input of this.root?.querySelectorAll?.('[data-media], [data-action="remove"]') || []) {
       const key=input.dataset.media,soundBlocked=key==='audio_enabled'?!hasSound:['role','volume_db','fade_in','fade_out','muted'].includes(key)&&(!hasSound||!included);
@@ -2062,7 +2073,7 @@ export class MediaStudio {
     }
     if (!Object.keys(project?.assets||{}).length) { const note = document.createElement('p'); note.className = 'media-help media-empty'; note.textContent = 'Add music, voiceover, images or more video with Import. Files stay on this computer.'; library.append(note); }
     this.updateImportAvailability();
-    const clip = this.clips().find(item => item.id === this.selected), asset = project?.assets?.[clip?.asset_id];
+    const clip = this.clips().find(item => item.id === this.selected), asset = mediaForOccurrence(project?.assets?.[clip?.asset_id],clip);
     this.root.querySelector('.media-inspector').hidden = !clip;
     this.root.querySelector('.media-selection-empty').hidden = Boolean(clip);
     if (clip && asset) {
@@ -2099,7 +2110,7 @@ export class MediaStudio {
     }
   }
   renderClipAudio() {
-    const clip = this.clips().find(item => item.id === this.selected), asset = this.project()?.assets?.[clip?.asset_id];
+    const clip = this.clips().find(item => item.id === this.selected), asset = mediaForOccurrence(this.project()?.assets?.[clip?.asset_id],clip);
     if (!clip || !asset || !this.root) return;
     const hasSound = asset.kind === 'audio' || Boolean(asset.has_audio);
     const included = asset.kind === 'audio' || Boolean(clip.audio_enabled);
@@ -2268,6 +2279,17 @@ export class MediaStudio {
     catch(error){if(this.project()?.id===projectId)this.status.textContent=error.message;}finally{this.uploading=false;this.render();this.options.busyChanged?.();}
   }
   async action(action) {
+    if (action === 'detach_audio') {
+      const id = this.selected, project = this.project();
+      if (!id || !project || this.options.busy() || this.options.trimBusy?.()) return null;
+      const current = () => this.project()?.id === project.id && this.selected === id;
+      try {
+        return await this.options.edit('media_detach_audio',{clip_id:id},{strictRevision:true,isCurrent:current});
+      } catch (error) {
+        if (current()) this.status.textContent=error.message;
+        return null;
+      }
+    }
     if (action === 'duplicate' && typeof this.options.duplicate === 'function') {
       const id = this.selected, projectId = this.project()?.id, time = this.options.time?.();
       if (!id || !projectId || this.options.busy() || this.options.trimBusy?.()) return null;
@@ -2426,7 +2448,7 @@ export class MediaStudio {
     // the incoming clip on that frame, never to both or to the outgoing one.
     const arrived=libraryArrivals(time,project.settings?.fps??30);
     for (const [index,clip] of clips.entries()) {
-      const asset = project.assets?.[clip.asset_id]; if (clip.enabled === false || !asset?.url || asset.status !== 'ready' || !arrived(clip.start) || arrived(clip.end)) continue;
+      const asset = mediaForOccurrence(project.assets?.[clip.asset_id],clip); if (clip.enabled === false || !asset?.url || asset.status !== 'ready' || !arrived(clip.start) || arrived(clip.end)) continue;
       const clipTime = Math.max(time,clip.start), local = clipTime-clip.start, speed = Number(clip.speed)||1;
       if (asset.kind !== 'audio') {
         const key = `v:${clip.id}`, item = this.player(key,asset.kind === 'image' ? 'img' : 'video',asset.url); active.add(key);
@@ -2449,7 +2471,8 @@ export class MediaStudio {
         const key=`a:${clip.id}`, item=this.player(key,'audio',asset.url,clip.role || 'music'); active.add(key);
         const rate = asset.kind === 'video' ? 1 : speed, target=Number(clip.source_start||0)+local*rate;
         item.role=clip.role||'music';
-        this.syncPlayer(item,target,rate,playing && target < asset.duration,mediaGain(clip,mixer,clipTime,levels[clip.track_id])*soloGain(item.role)*(item.role==='music' ? this.duckGain:1));
+        const mixClip = this.options.clipMix?.(clip, null) ?? clip;
+        this.syncPlayer(item,target,rate,playing && target < asset.duration,mediaGain(mixClip,mixer,clipTime,levels[clip.track_id])*soloGain(item.role)*(item.role==='music' ? this.duckGain:1));
       }
     }
     // Each original has its own decoder. Keep its key stable when the other
@@ -2459,7 +2482,7 @@ export class MediaStudio {
       const key=input.slot === 'B' ? 'source:B' : 'source';
       const item=this.player(key,'audio',input.url,'source'); active.add(key);
       item.role='source';
-      this.syncPlayer(item,input.point.sourceTime,1,playing,(mixer.source_muted ? 0 : 10**(Number(mixer.source_db||0)/20))*soloGain('source'));
+      this.syncPlayer(item,input.point.sourceTime,1,playing,(mixer.source_muted ? 0 : 10**(Number(mixer.source_db||0)/20))*(input.level ?? 1)*soloGain('source'));
     }
     for (const [key,item] of this.players) if (!active.has(key)) this.releasePlayer(key,item);
     this.updateMeters(playing);

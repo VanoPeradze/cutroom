@@ -248,7 +248,8 @@ class ProjectStore:
             require_source_writable(self.settings, project_id)
             return self._save_unlocked(project, expected_revision)
 
-    def _save_unlocked(self, project: dict[str, Any], expected_revision: int | None = None) -> dict[str, Any]:
+    def _save_unlocked(self, project: dict[str, Any], expected_revision: int | None = None, *,
+                       safety_version: str | None = None) -> dict[str, Any]:
         if not isinstance(project, dict) or not isinstance(project.get("id"), str):
             raise ValueError("Project state requires a canonical project id")
         project_id = project["id"]
@@ -271,7 +272,13 @@ class ProjectStore:
         validate_layer_tracks(candidate)
         candidate["updated_at"] = now_iso()
         candidate["revision"] = current_revision + 1 if path.exists() else max(1, int(candidate.get("revision", 1)))
+        expired = None
+        if safety_version and current_revision:
+            from .project_versions import before_replacement, rotate
+            expired = before_replacement(path.parent, current, safety_version)
         atomic_write_json(path, candidate)
+        if expired:
+            rotate(path.parent, expired)
         return candidate
 
     def update(
@@ -279,6 +286,8 @@ class ProjectStore:
         project_id: str,
         mutator: Callable[[dict[str, Any]], dict[str, Any] | None],
         expected_revision: int | None = None,
+        *,
+        safety_version: str | None = None,
     ) -> dict[str, Any]:
         """Atomically load, mutate and save one project within this process.
 
@@ -300,7 +309,31 @@ class ProjectStore:
             updated = project if replacement is None else replacement
             if not isinstance(updated, dict) or updated.get("id") != project_id:
                 raise ValueError("Project mutator must preserve the canonical project id")
-            return self._save_unlocked(updated, current_revision)
+            return self._save_unlocked(updated, current_revision, safety_version=safety_version)
+
+    def versions(self, project_id, *, expected_revision=None, name=None, delete_id=None):
+        """Version-only writes do not produce artificial timeline revisions."""
+        from .project_versions import history, checkpoint, delete_version
+        from .project_copy import require_source_writable
+        with self._lock_for(project_id):
+            project = self._load_unlocked(project_id)
+            root = self.project_dir(project_id)
+            if name is not None or delete_id is not None:
+                require_source_writable(self.settings, project_id)
+                if expected_revision != project.get("revision"):
+                    raise RuntimeError("revision_conflict")
+                if delete_id is not None:
+                    delete_version(root, project, delete_id)
+                else:
+                    checkpoint(root, project, name, automatic=False)
+            return history(root, project)
+
+    def restore_version(self, project_id, version, expected_revision):
+        from .project_versions import RESTORE_CHECKPOINT, restore
+        if type(expected_revision) is not int or expected_revision < 1:
+            raise RuntimeError("revision_conflict")
+        return self.update(project_id, lambda current: restore(self.project_dir(project_id), current, version),
+                           expected_revision=expected_revision, safety_version=RESTORE_CHECKPOINT)
 
     def patch(
         self,

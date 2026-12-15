@@ -1,6 +1,16 @@
 # Beta status and limitations
 
-**An exploratory Windows/macOS beta, with a Linux source development path, for feedback from creators and editors. Not a production release, security certification or promise of professional-quality automatic edits.** Public access to a download does not change those quality boundaries.
+## 1.4 Beta | December 2026
+
+This beta is for editors who can keep a separate backup and review their export. Download the [current public build](https://cutroom-studio.expo.app/) for Windows or Mac. Check the [release notes](https://github.com/VanoPeradze/cutroom/releases) for the exact source and tests. Linux remains a development path.
+
+- Open **Projects** and save a version before trying a new direction. History uses the original recordings and lives inside the project. Keep an independent backup. Restore requires the original media to be available and unchanged.
+- **Audio** controls level and fades per cut. You can detach sound from imported video. A and B keep their source controls. Listen to the final mix on headphones and speakers.
+- The export check finds uncovered timeline ranges. A black video or silent audio file still covers its track.
+- Speech timing can improve cuts. Review spoken words, names, humor and context, especially when a speaker changes languages. [Compare drafts locally](EDIT_EVALUATION.md) or [try a manual edit](USER_GUIDE_EN.md).
+- [The road to 2.0](EDITOR_ROADMAP.md) includes long-session performance, clean installations and real project reviews. The sections below record older builds and their specific limitations.
+
+## Earlier release notes
 
 ## Source candidate: whole-utterance context and extractive rough cuts - 2026-10-17
 

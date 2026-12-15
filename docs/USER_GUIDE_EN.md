@@ -1,5 +1,13 @@
 # Your first edit in CUTROOM
 
+## Try the new tools in 1.4 Beta
+
+1. Open an edit. In **Projects**, choose **Version history**, give the current edit a name and choose **Save version**. You can now try a different cut.
+2. In **Edited video**, park the playhead on a clip. Open **Audio**, then **Sound at playhead**. Turn on the sound you want to hear.
+3. Open **Export**. If **Check before export** appears, select a warning to jump to the affected frame. Watch the finished video before sharing.
+
+Gameplay highlights and suggested clips now use speech timing, where available, to help avoid cutting through a phrase. Check both edges with **Shift+P**. Suggestions can still miss context.
+
 ### Roll a cut without moving the rest of the edit
 
 Pause **Edited video** and select an imported clip on a saved visual or audio track. In its Media inspector, open **Roll a shared cut**. Choose its Start (previous neighbor) or End (next neighbor). Check the two filenames, track name and cut timecode, then choose **1 frame earlier**, **1 frame later**, or **Roll to playhead**. One clip gets longer by exactly as much as the other gets shorter. The two outside edges, edit duration and all other tracks stay put. One Undo restores both sides. Attached sound follows the cut without changing playback speed; picture keeps its own speed and source position.
@@ -238,6 +246,10 @@ For example, keep your microphone on A and turn on B for one game highlight. If 
 
 **Auto** restores the project default on a source clip. Existing projects keep their mix until you make a change. Sound choices follow the clips through moves, splits, undo and export. Switching sound leaves the transcription source unchanged.
 
+**Level** adjusts just this clip. A/B clips use a percentage (100% is unchanged). Added media uses decibels (0 dB is unchanged). For a softer entrance, try **Fade in (s)** at 0.2. **Fade out (s)** softens the end. **Reset mix** returns this clip to its original level with both fades at zero.
+
+To let a voice continue after a picture change, select an added video clip in **Media**. Enable **Include source sound**, then choose **Detach audio**. Move or trim the new audio clip separately. It shares the original file and the picture clip's own sound is switched off. **Undo** reverses the separation. For primary A/B recordings, use the sound controls above.
+
 ### Listen to a cut on repeat
 
 In **Edited video**, mark a range of at least 0.25 seconds, then choose **Loop range** above the timeline. To hear a cut in context, put the start just before it and the end just after it. Playback includes the edited picture, titles and mixed sound, even in the Audio workspace. Click **Loop range** again or press Pause to stop where you are. Ordinary Play then continues normally. This is a preview, not an export range: it does not duplicate footage or change your project. A slow decoder can pause briefly at the loop boundary so picture and sound restart together. Browser seeks are not sample-accurate audio loops.
@@ -363,6 +375,10 @@ In **Edited video**, pause at the frame you want to remember. Choose **Markers**
 Use **Edit** beside a marker to change its details. To move one, place the playhead at its new frame, open the marker, and choose **Move to playhead**. Removing a note requires **Confirm removal**. Notes are saved with this project and copied independently by **Save a copy**. They do not change clips or their Undo history and never appear in video or subtitles. Markers stay at their absolute timeline time, not attached to footage: shortening the edit keeps outside markers for explicit retiming or deletion. Changing output FPS preserves the saved time and navigates to its nearest available frame on the new grid.
 
 ## 9. Export and understand rebuilds
+
+### Check for gaps
+
+**Check before export** looks at the selected output range or the full edit. It shows the first gap of at least one frame without video or an image, and the first gap with no active audio for at least half a second (or the entire range if shorter). Click a warning to return to the edit at that frame. Intentional gaps can stay. The check reads timeline coverage and cannot detect a black frame or silence within a recording.
 
 ### Export a marked range without cutting your project
 
@@ -548,6 +564,14 @@ Select clips of one kind: pictures/videos, audio, or custom text. Drag a selecte
 
 The timeline shows destination ghosts; Program keeps the saved scene until you drop or apply. A pure vertical move keeps exact timing, source content, fades and motion. Locked source/destination tracks, occupied destinations, missing tracks or out-of-bounds members block the entire move. Disabled clips still count as occupied. No tracks are added automatically, and one Undo restores the group. Mixed picture/audio/text groups and projects without editable tracks still move together in time, but not across tracks.
 
+
+## Restore an earlier edit
+
+Open the project and finish any pending saves or imports. Choose **Projects**, then **Version history**. Select **Restore** beside the version you want and confirm with **Restore version**. Unlock protected tracks first. The timeline, transcript, markers and settings return to that version. Your project name, media library and previous exports stay in place. Undo starts fresh.
+
+To reverse a restore, choose **Before restore** in the same list. Each project keeps up to 12 named versions and the latest 8 automatic safety versions, including checkpoints before restoring or replacing an existing edit with an AI draft. **Delete** removes just the selected version after confirmation.
+
+Versions share the original media. Missing or replaced files may prevent restoration. Deleting the project also deletes its version history. For an independent backup, use **Save a copy** and keep your originals separately.
 
 ## Save an independent project copy
 

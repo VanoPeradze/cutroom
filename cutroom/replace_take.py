@@ -20,6 +20,8 @@ def prepare_take_replacement(project, payload, duration):
     if len(matches) != 1 or matches[0].get("asset_id") != old_id:
         raise MediaLibraryError("The selected clip or its original take changed. Review the current edit")
     clip = matches[0]
+    if clip.get("audio_only"):
+        raise MediaLibraryError("Choose the video clip to replace its take. Detached sound uses the original recording.")
     if old_id == new_id:
         raise MediaLibraryError("Choose a different file; use Slip to change the same take")
     model = manual.get("layer_tracks")

@@ -7,6 +7,13 @@ export function timelineDuration(project) {
 
 const CAPTION_ROW_HEIGHT = 26;
 
+// The picture can be retimed. Its soundtrack always follows the edit clock.
+export function sourceClipLevel(clip, time) {
+  if (!clip) return 1;
+  const ramp = (elapsed, length) => length > 0 ? Math.min(1, Math.max(0, elapsed / length)) : 1;
+  return (clip.audio_gain ?? 1) * ramp(time - clip.start, clip.fade_in) * ramp(clip.end - time, clip.fade_out);
+}
+
 /** Pro track codes (V1 A1 T1 ST1) for headers. Display only: names, ids and
  * stacking stay as saved. Sources are V1/V2 and their sound A1; saved tracks
  * count upward in model order within their kind. */
@@ -110,9 +117,14 @@ export function timelineLayerTrackState(project) {
   return { enabled: true, valid: Boolean(valid), tracks: valid ? tracks : [] };
 }
 
+function timelineAsset(project, clip) {
+  const asset = project?.assets?.[clip?.asset_id];
+  return clip?.audio_only && asset?.kind === 'video' ? {...asset, kind:'audio', thumbnail_url:null} : asset;
+}
+
 function timelineLayerKind(project, clip) {
   if (clip?.id?.startsWith("text_")) return "text";
-  const kind = project?.assets?.[clip?.asset_id]?.kind;
+  const kind = timelineAsset(project,clip)?.kind;
   return kind === "audio" ? "audio" : ["video", "image"].includes(kind) ? "visual" : null;
 }
 
@@ -143,7 +155,7 @@ export function timelineIndexEntries(project, getTrackClips) {
     });
   }
   for (const clip of project?.manual?.media_clips || []) {
-    const asset = project?.assets?.[clip.asset_id];
+    const asset = timelineAsset(project,clip);
     if (!asset || !clip.id) continue;
     add(clip, { category: "media", asset_id: clip.asset_id, kind: asset.kind || "video", name: asset.name || "Media", enabled: clip.enabled !== false, locked: lockedTracks.has(clip.track_id),
       track: trackState.enabled ? trackNames.get(clip.track_id) || "Unassigned track"
@@ -1136,7 +1148,7 @@ export class TimelineView {
     const rows = [];
     for (const clip of [...(this.project?.manual?.media_clips || []), ...(this.project?.manual?.text_clips || [])]) {
       const text = clip.id?.startsWith('text_');
-      const asset = this.project.assets?.[clip.asset_id]; if (!asset && !text) continue;
+      const asset = timelineAsset(this.project,clip); if (!asset && !text) continue;
       if (!Number.isFinite(clip.start) || !Number.isFinite(clip.end) || clip.end <= clip.start) continue;
       const group = text ? clip.kind : asset.kind === 'audio' ? (clip.role || 'music') : 'visual';
       let row = rows.find(row => row.group === group && row.clips.every(item => item.end <= clip.start || item.start >= clip.end));
@@ -1229,7 +1241,7 @@ export class TimelineView {
     if (this.mediaSourceOpening) return "Wait for the source preview to open.";
     if (this.editPending || this.gesture || !this.canEdit()) return "Wait for the current edit to finish.";
     const clip = this.project?.manual?.media_clips?.find(item => item?.id === clipId);
-    if (this.sourceReview || !clip || this.project?.assets?.[clip.asset_id]?.kind !== "video")
+    if (this.sourceReview || !clip || timelineAsset(this.project,clip)?.kind !== "video")
       return "Choose an imported video in the edited timeline.";
     if (!Number.isFinite(time) || time < clip.start || time >= clip.end) return "Choose a point inside this video occurrence.";
     if (!this.nativeMediaSource()) return "Source preview is unavailable in this editor.";
@@ -1268,7 +1280,7 @@ export class TimelineView {
     if (["select", "move"].includes(this.tool) && !event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey
       && !this.sourceReview && this.nativeMediaSource()) {
       const media = this.mediaAtEvent(event);
-      if (media && this.project?.assets?.[media.clip.asset_id]?.kind === "video") {
+      if (media && timelineAsset(this.project,media.clip)?.kind === "video") {
         event.preventDefault(); event.stopPropagation?.();
         void this.openMediaSourceAt(media.clip.id, this.timeFromEvent(event));
         return; // A blocked source match is never silently replaced by Fit.
@@ -1305,7 +1317,7 @@ export class TimelineView {
         const groupPatch=this.gesture?.kind==="media_group" && !this.gesture.relocating ? this.gesture.patches?.find(patch=>patch.clip_id===saved.id) : null;
         const clip=groupPatch ? {...saved,...groupPatch} : this.gesture?.media?.id === saved.id && !this.gesture.nativeTrack ? {...saved,...this.gesture.patch} : saved;
         const selected=selectedIds.has(saved.id);
-        const asset=clip.id?.startsWith('text_') ? {kind:'text',name:clip.text} : this.project.assets[clip.asset_id] || {kind:row.type==='audio'?'audio':'video',name:'Unavailable media'}, x=clip.start*px, w=(clip.end-clip.start)*px;
+        const asset=clip.id?.startsWith('text_') ? {kind:'text',name:clip.text} : timelineAsset(this.project,clip) || {kind:row.type==='audio'?'audio':'video',name:'Unavailable media'}, x=clip.start*px, w=(clip.end-clip.start)*px;
         if (x+w<left || x>right) continue;
         const disabled = clip.enabled === false;
         ctx.fillStyle=disabled ? this.color("lane-alt", "#252b30") : asset.kind==='text' ? (clip.kind==='caption' ? this.color("caption", '#6b5722') : this.color("clip-b", '#4a3fa0')) : asset.kind==='audio' ? (clip.role==='voice' ? this.color("clip-b", '#563c93') : clip.role==='music' ? this.color("clip", '#25458c') : this.color("keep", '#245a4b')) : this.color("clip", '#245553'); ctx.fillRect(x,row.top+1,w,row.height-6);
@@ -1331,7 +1343,10 @@ export class TimelineView {
             // point sampling can hide short transients at Fit/low zoom.
             let value=0;
             for(let bin=first;bin<=last;bin++) value=Math.max(value,Math.abs(Number(waveform[bin])||0));
-            const amp=Math.min(maxAmp,value*maxAmp); ctx.moveTo(ix,mid-amp); ctx.lineTo(ix,mid+amp);
+            const sampleTime=(ix+1.5)/px;
+            const level=clip.muted ? 0 : 10**(Number(clip.volume_db||0)/20) *
+              Math.min(1,clip.fade_in>0?(sampleTime-clip.start)/clip.fade_in:1,clip.fade_out>0?(clip.end-sampleTime)/clip.fade_out:1);
+            const amp=Math.min(maxAmp,value*maxAmp*Math.max(0,level)); ctx.moveTo(ix,mid-amp); ctx.lineTo(ix,mid+amp);
           } ctx.stroke();
           ctx.globalAlpha=1;
         }
@@ -1801,7 +1816,8 @@ export class TimelineView {
           const clipNumber = clipIndex + 1;
           const labelX = Math.max(x + 8, viewportLeft + this.labelInset(64)), labelY = top + (h > 40 ? 29 : 19);
           const name = `${slot}${clipNumber}`;
-          const sound = clip.audio_enabled === true ? " · Sound" : clip.audio_enabled === false ? " · Muted" : "";
+          const sound = clip.audio_enabled === false || clip.audio_gain === 0 ? " · Muted" :
+            clip.audio_gain != null ? " · " + Math.round(clip.audio_gain * 100) + "%" : clip.audio_enabled === true ? " · Sound" : "";
           const prefix = sound && labelX + ctx.measureText(name + sound).width <= x + width - 6 ? name + sound : name;
           const clipLabel = `${prefix} · ${formatTime(clip.source_start, true)} · ${(clip.end - clip.start).toFixed(1)}s${clip.video_speed && clip.video_speed!==1 ? ` · ${clip.video_speed}× picture` : ''}`;
           // Thumbnails sit behind the label; a dark chip keeps it legible on any frame.
@@ -2059,13 +2075,20 @@ export class TimelineView {
     if (this.audioCacheProject !== project) { this.audioRangeCache = new Map(); this.audioCacheProject = project; }
     // Drag/trim previews can mutate the same project object. Include clip
     // geometry so a repaint cannot reuse data from before the gesture.
-    const signature = `${slot}:${offset}:${clips.map(clip => `${clip.start},${clip.end},${clip.source_start}`).join(";")}`;
+    const signature = `${slot}:${offset}:${Boolean(audibleClips)}:${clips.map(clip => `${clip.start},${clip.end},${clip.source_start},${clip.audio_gain},${clip.fade_in},${clip.fade_out}`).join(";")}`;
     const cached = this.audioRangeCache.get(ranges);
     if (cached?.signature === signature) return cached.mapped;
     const mapped = clips.flatMap((clip) => ranges.map((item) => {
       const start = Math.max(Number(item.start) - offset, clip.source_start);
       const end = Math.min(Number(item.end) - offset, clip.source_start + clip.end - clip.start);
-      return { ...item, start: clip.start + start - clip.source_start, end: clip.start + end - clip.source_start };
+      const mapped = { ...item, start: clip.start + start - clip.source_start, end: clip.start + end - clip.source_start };
+      if (audibleClips && (clip.audio_gain != null || clip.fade_in || clip.fade_out)) {
+        const level = sourceClipLevel(clip, (mapped.start + mapped.end) / 2);
+        for (const field of ["rms_dbfs", "peak_dbfs"]) if (Number.isFinite(mapped[field])) {
+          mapped[field] = level === 0 ? -72 : Math.max(-72, mapped[field] + 20 * Math.log10(level));
+        }
+      }
+      return mapped;
     }).filter((item) => item.end > item.start));
     this.audioRangeCache.set(ranges, { signature, mapped });
     return mapped;
@@ -2272,7 +2295,7 @@ export class TimelineView {
       if (clip.id === g?.media?.id || g?.ids?.includes(clip.id) || !this.project.assets?.[clip.asset_id]) continue;
       // Added media currently stays on its own edit clock even in Together
       // moves. Do not advertise a shifted edge that the backend will not move.
-      addEdges(clip, this.project.assets[clip.asset_id].kind === "audio" ? "Audio edge" : "Media edge");
+      addEdges(clip, timelineAsset(this.project,clip).kind === "audio" ? "Audio edge" : "Media edge");
     }
     if (!this.sourceReview) for (const clip of this.project?.manual?.text_clips || []) {
       if (clip.id !== g?.media?.id && !g?.ids?.includes(clip.id)) addEdges(clip, clip.kind === 'title' ? 'Text edge' : 'Caption edge');
@@ -2453,7 +2476,7 @@ export class TimelineView {
         if (issue) this.canvas.style.cursor = "not-allowed";
       } else this.canvas.title = disabledLayerNote(media.clip);
       if (!edge && ["select", "move"].includes(this.tool) && this.nativeMediaSource()
-        && this.project?.assets?.[media.clip.asset_id]?.kind === "video")
+        && timelineAsset(this.project,media.clip)?.kind === "video")
         this.canvas.title += " Double-click to open the original source at this point.";
       return;
     }
@@ -2589,7 +2612,7 @@ export class TimelineView {
     const protection = this.mediaProtectionIssue(clipId);
     if (protection) return {issue:protection,patch:null};
     if (this.editPending || !this.canEdit()) return { issue: "Wait for the current edit to finish.", patch: null };
-    const clip = this.project?.manual?.media_clips?.find(item => item.id === clipId), kind = this.project?.assets?.[clip?.asset_id]?.kind;
+    const clip = this.project?.manual?.media_clips?.find(item => item.id === clipId), kind = timelineAsset(this.project,clip)?.kind;
     if (this.sourceReview || !clip || !["video", "audio"].includes(kind))
       return { issue: "Slip changes source content in imported video or audio only. Images and text have no source timing to slip.", patch: null };
     let plan;

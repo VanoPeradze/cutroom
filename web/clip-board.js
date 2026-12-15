@@ -63,6 +63,7 @@ export function unavailableMessage(reason) {
     no_source: "Add a main recording to find clips.",
     no_audio: "This recording has no sound track, so there is nothing to measure yet.",
     audio_profile_missing: "The sound analysis for this recording is not ready. Wait for import to finish, then try again.",
+    no_safe_window: "No clip fits that length without cutting speech. Try a longer clip or choose a range manually.",
     too_short: "This recording is shorter than the chosen clip length. Choose a shorter length.",
     no_edit: "Make an edit first, then find clips in it. Or switch to Whole recording.",
   }[reason] || "Clips are not available for this project yet.";
@@ -830,6 +831,7 @@ export class ClipBoard {
     this.previewVideo.classList.toggle("composited", Boolean(this.layout || composition));
     if (composition) { this.playComposed(card); return; }
     this.previewVideo.muted = false;
+    this.previewVideo.volume = 1;
     if (this.layout) {
       const draw = () => {
         if (this.playing !== card) return;
@@ -867,8 +869,9 @@ export class ClipBoard {
         const video = videos[slot], target = frame[slot] ?? frame.audio?.[slot];
         // A cut can switch, combine or silence A/B without changing the picture.
         video.muted = frame.audio ? frame.audio[slot] == null : audioSlot !== slot;
+        video.volume = Math.min(1, frame.levels?.[slot] ?? 1);
         if (target == null) { if (!video.paused) video.pause(); continue; }
-        if (video.readyState >= 1 && Math.abs(video.currentTime - target) > .35) { try { video.currentTime = target; } catch { /* pending */ } }
+        if (video.readyState >= 1 && Math.abs(video.currentTime - target) > .12) { try { video.currentTime = target; } catch { /* pending */ } }
         if (clock.paused) { if (!video.paused) video.pause(); } else if (video.paused && video.getAttribute("src")) video.play().catch(() => {});
       }
       const context = card.canvas.getContext("2d");

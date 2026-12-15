@@ -1,4 +1,4 @@
-# CUTROOM 1.3 Beta — Windows, macOS and Linux source
+# CUTROOM 1.4 Beta — Windows, macOS and Linux source
 
 CUTROOM is a free, MIT-licensed video editor for YouTube, Shorts and Reels. It runs on your computer and opens its editing interface in your browser. Import footage, trim and move clips, add media and captions, mix audio, and export MP4 video. Manual editing needs no AI account or models.
 
@@ -18,7 +18,7 @@ The ZIP contains source and launchers, **not** bundled runtimes or model weights
 
 ## Make the first edit
 
-1. Start with **Manual edit** and a short copy of a recording you know well.
+1. Start with **Edit it yourself** and a short copy of a recording you know well.
 2. Import footage, review the preview, make a few cuts and add text or imported SRT/VTT captions.
 3. Export an MP4, watch it outside CUTROOM and reopen the saved project.
 
@@ -32,13 +32,15 @@ Local transcription and Story AI need separate models chosen and confirmed in th
 
 Cloud AI requires your own compatible provider account, endpoint and API key. Selected audio/transcript context is sent after consent; provider quotas and charges are separate from CUTROOM. Manual editing and export remain local. Review transcripts and AI-selected cuts before sharing. [AI connections and privacy](docs/AI_CONNECTIONS.md) · [Model requirements](docs/MODELS.md).
 
-## What this editor revision changes
+## Try the new tools in 1.4 Beta
 
-**1.3 Beta** makes automatic captions timeline items you can select, move, trim, hide and correct, either as a fix of what was said or for one caption only. The mixer takes typed values and resets to 0 dB, its preview follows export loudness normalization, and every export ends with a limiter that keeps true peaks at or below −1 dBTP. Gameplay drafts list their moments with an **Uncertain** flag and a **Not live gameplay** correction. Text has Lower third, Chapter card, Callout and Highlight templates, and each export gets a quick local check. See the [changelog](CHANGELOG.md) for details.
+- In an open edit, choose **Projects**, then **Version history**. Name the cut and choose **Save version**. Versions share your original media and are deleted with the project. Keep a separate backup.
+- Open **Audio**, then **Sound at playhead**, to set a clip's level and fades. To move sound separately from an added video, select the clip in **Media**, enable **Include source sound** and choose **Detach audio**.
+- In **Export**, select a **Check before export** warning to inspect a possible picture or sound gap. The check reads the timeline. Watch the exported file to catch silent recordings or black frames within clips.
 
-The ZIP filename is **CUTROOM-1.3-Beta.zip**; package manifests identify each build with a build ID and checksums. Extract it separately and back up projects before migrating saved work; do not overwrite an installed runtime.
+Package manifests identify each build with a build ID and checksums. See the [changelog](CHANGELOG.md) for details.
 
-Local Windows regression, browser and actual FFmpeg synthetic-media checks passed, including A/B boundary renders at 30/60 FPS. This editor revision requires current-source Apple Silicon/Intel macOS 15 checks before publication; [GitHub Actions](https://github.com/VanoPeradze/cutroom/actions/workflows/macos.yml) records results by commit. Earlier passing runs apply to their earlier payloads. Added media/text still fit within the edit and do not automatically ripple with source changes. AI accuracy, source sync and real-footage performance still need review.
+Check the [Mac test results](https://github.com/VanoPeradze/cutroom/actions/workflows/macos.yml) for your build's source commit. Review AI choices and source sync with your own recordings.
 
 Mac Finder/Gatekeeper, Safari, real Ollama/cloud integration, real-footage transcription and long-project performance still require manual Mac QA. Linux source operation has not received end-to-end Linux QA. [Detailed beta status](docs/BETA_STATUS.md) · [Quality limits](docs/QUALITY_AND_LIMITS.md) · [Platform installation guide](https://github.com/VanoPeradze/cutroom/blob/master/docs/PLATFORMS.md).
 

@@ -88,7 +88,8 @@ def _number(value: Any) -> float | None:
     return number if math.isfinite(number) else None
 
 
-def _window_rows(rows: Any, start: float, end: float, *, speed_key: str | None = None) -> list[dict[str, Any]]:
+def _window_rows(rows: Any, start: float, end: float, *, speed_key: str | None = None,
+                 source_fades: list[tuple[str, float, float]] | None = None) -> list[dict[str, Any]]:
     """Timed rows visible inside [start, end), expressed relative to ``start``.
 
     Only the visible part counts: trimming a clip outside the saved range does
@@ -107,6 +108,15 @@ def _window_rows(rows: Any, start: float, end: float, *, speed_key: str | None =
             continue
         piece = {key: value for key, value in row.items() if key not in {"id", "start", "end", "words", "origins"}}
         piece["start"], piece["end"] = left - start, right - start
+        if source_fades is not None:
+            # A saved range can begin halfway through a fade. Its phase depends
+            # on the actual edge, even if that edge is outside the range. Keep
+            # ramps separate so a neutral split still merges identical media.
+            fade_in, fade_out = piece.pop("fade_in", 0), piece.pop("fade_out", 0)
+            if fade_in and row_start + fade_in > left + 1e-9:
+                source_fades.append(("in", row_start - start, fade_in))
+            if fade_out and row_end - fade_out < right - 1e-9:
+                source_fades.append(("out", row_end - start, fade_out))
         source = _number(row.get("source_start"))
         if source is not None:
             speed = _number(row.get(speed_key)) if speed_key else None
@@ -178,15 +188,18 @@ class WindowReader:
         return self._caption_rows
 
     def fingerprint(self, start: float, end: float) -> str:
+        fades = {slot: [] for slot in self.tracks}
         content = {
             "length": end - start,
-            "tracks": {slot: _window_rows(self.tracks.get(slot), start, end, speed_key="video_speed")
+            "tracks": {slot: _window_rows(self.tracks.get(slot), start, end, speed_key="video_speed", source_fades=fades[slot])
                        for slot in sorted(self.tracks) if isinstance(self.tracks.get(slot), list)},
             "camera_plan": _window_rows(self.camera_plan, start, end),
             "media": _window_rows(self.media, start, end, speed_key="speed"),
             "text": _window_rows(self.text, start, end),
             "captions": _window_rows(self.caption_rows, start, end),
         }
+        if any(fades.values()):
+            content["source_fades"] = {slot: sorted(rows) for slot, rows in fades.items() if rows}
         return stable_fingerprint(FINGERPRINT_VERSION, _round(content))
 
 

@@ -46,6 +46,7 @@ MEDIA_ACTION_FIELDS = {
     "media_insert": {"asset_id", "source_start", "source_end", "start", "track_id"},
     "media_update": {"clip_id", *CLIP_FIELDS},
     "media_remove": {"clip_id"},
+    "media_detach_audio": {"clip_id"},
     "media_duplicate": {"clip_id", "start"},
     "media_split": {"clip_id", "time"},
     "media_trim": {"clip_id", "edge", "time"},
@@ -478,6 +479,17 @@ def _edit_duration(project: dict[str, Any]) -> float:
     return float(snapshot["duration"])
 
 
+def occurrence_asset(row, asset):
+    """Resolve stream selection without cloning or changing the library asset."""
+    if "audio_only" not in row:
+        return asset
+    if (row["audio_only"] is not True or asset.get("kind") != "video" or asset.get("has_audio") is not True
+            or row.get("audio_enabled") is not True or row.get("speed") != 1 or "video_source_start" in row
+            or "opacity_percent" in row or row.get("motion") != "none"):
+        raise MediaLibraryError("Detached sound needs the original video soundtrack at normal speed and no picture effects")
+    return {**asset, "kind": "audio"}
+
+
 def validate_clip_opacity(row, asset):
     """An optional occurrence property; sound-only assets never acquire opacity."""
     if "opacity_percent" not in row:
@@ -494,6 +506,7 @@ def validate_media_clip(project: dict[str, Any], row: dict[str, Any], duration: 
     asset = (project.get("assets") or {}).get(row.get("asset_id"))
     if not isinstance(asset, dict) or asset.get("status", "ready") != "ready":
         raise MediaLibraryError("Choose a ready media asset")
+    asset = occurrence_asset(row, asset)
     result = copy.deepcopy(row)
     validate_clip_opacity(row, asset)
     if "enabled" in row:
@@ -580,11 +593,30 @@ def prepare_media_edit(project: dict[str, Any], payload: dict[str, Any]) -> dict
         if clip is None:
             raise MediaLibraryError("The selected media clip no longer exists")
         index = clips.index(clip)
-        if action == "media_remove":
+        if action == "media_detach_audio":
+            asset = (project.get("assets") or {}).get(clip.get("asset_id"))
+            if (not isinstance(clip.get("id"), str) or not clip["id"] or
+                    sum(row.get("id") == clip["id"] for row in clips) != 1):
+                raise MediaLibraryError("Select one unambiguous imported video clip")
+            if (not isinstance(asset, dict) or asset.get("id") != clip.get("asset_id")
+                    or asset.get("status") != "ready" or asset.get("kind") != "video"
+                    or asset.get("has_audio") is not True or clip.get("audio_only")
+                    or clip.get("enabled", True) is not True or clip.get("audio_enabled") is not True):
+                raise MediaLibraryError("Choose an enabled imported video clip with its source sound switched on")
+            checked = validate_media_clip(project, clip, duration)
+            # Share the existing asset and normal-speed source clock. Keep
+            # track_id temporarily so track placement inherits the old fader.
+            sound = {key: checked[key] for key in ("asset_id", "track_id", "start", "end", "source_start",
+                                                    "volume_db", "muted", "role", "fade_in", "fade_out") if key in checked}
+            sound.update(id="media_" + uuid.uuid4().hex, audio_only=True, audio_enabled=True,
+                         speed=1, x=0, y=0, w=1, h=1, fit="cover", motion="none")
+            clips.append(validate_media_clip(project, sound, duration))
+            clip.update(audio_enabled=False, fade_in=0, fade_out=0)
+        elif action == "media_remove":
             clips.pop(index)
         elif action == "media_set_opacity":
             asset = (project.get("assets") or {}).get(clip.get("asset_id"))
-            if not isinstance(asset, dict) or asset.get("id") != clip.get("asset_id") or asset.get("kind") not in {"video", "image"} or asset.get("status") != "ready":
+            if clip.get("audio_only") or not isinstance(asset, dict) or asset.get("id") != clip.get("asset_id") or asset.get("kind") not in {"video", "image"} or asset.get("status") != "ready":
                 raise MediaLibraryError("Choose a ready imported video or image occurrence")
             opacity = validate_clip_opacity({"opacity_percent": payload.get("opacity_percent")}, asset)
             validate_media_clip(project, clip, duration)
@@ -621,7 +653,7 @@ def prepare_media_edit(project: dict[str, Any], payload: dict[str, Any]) -> dict
                 raise MediaLibraryError("Timeline media identifiers must be unique")
             for row in clips:
                 validate_media_clip(project, row, duration)
-            slots = [i for i, row in enumerate(clips) if assets[row["asset_id"]]["kind"] in ("video", "image")]
+            slots = [i for i, row in enumerate(clips) if not row.get("audio_only") and assets[row["asset_id"]]["kind"] in ("video", "image")]
             if index not in slots:
                 raise MediaLibraryError("Visual stacking is only for imported video and images, not audio or text")
             old = slots.index(index)
@@ -635,7 +667,7 @@ def prepare_media_edit(project: dict[str, Any], payload: dict[str, Any]) -> dict
                 clips[i] = row
         elif action == "media_transform":
             asset = (project.get("assets") or {}).get(clip.get("asset_id"))
-            if not isinstance(asset, dict) or asset.get("kind") not in ("video", "image"):
+            if clip.get("audio_only") or not isinstance(asset, dict) or asset.get("kind") not in ("video", "image"):
                 raise MediaLibraryError("Viewer framing is available for imported video and images only")
             if any(isinstance(clip.get(key), bool) or not isinstance(clip.get(key), (int, float))
                    or not math.isfinite(clip[key]) for key in ("x", "y", "w", "h")):
@@ -657,8 +689,10 @@ def prepare_media_edit(project: dict[str, Any], payload: dict[str, Any]) -> dict
                 return None
             clips[index] = checked
         elif action == "media_update":
+            if clip.get("audio_only") and {"x", "y", "w", "h", "fit", "motion", "speed"} & payload.keys():
+                raise MediaLibraryError("Picture controls do not apply to detached sound")
             candidate = {**clip, **{key: payload[key] for key in CLIP_FIELDS if key in payload}}
-            asset = project["assets"][clip["asset_id"]]
+            asset = occurrence_asset(clip, project["assets"][clip["asset_id"]])
             if asset["kind"] == "video" and "source_start" in payload:
                 source_start = number(payload["source_start"], "source_start", 0, MAX_ASSET_SECONDS)
                 candidate["video_source_start"] = round(clip.get("video_source_start", clip["source_start"]) + (source_start - clip["source_start"]) * clip["speed"], 9)
@@ -671,7 +705,7 @@ def prepare_media_edit(project: dict[str, Any], payload: dict[str, Any]) -> dict
             clips.append(validate_media_clip(project, duplicate, duration))
         elif action == "media_slip":
             checked = validate_media_clip(project, clip, duration)
-            kind = project["assets"][clip["asset_id"]]["kind"]
+            kind = occurrence_asset(clip, project["assets"][clip["asset_id"]])["kind"]
             if kind not in ("video", "audio"):
                 raise MediaLibraryError("Slip changes source content inside imported video or audio, not still images or text")
             source_start = number(payload.get("source_start"), "Source in", 0, MAX_ASSET_SECONDS)
@@ -698,7 +732,7 @@ def prepare_media_edit(project: dict[str, Any], payload: dict[str, Any]) -> dict
             candidate = {**checked, edge: time}
             if candidate["end"] - candidate["start"] < .08 - 1e-9:
                 raise MediaLibraryError("Keep at least 0.08 seconds in the selected clip")
-            kind = project["assets"][clip["asset_id"]]["kind"]
+            kind = occurrence_asset(clip, project["assets"][clip["asset_id"]])["kind"]
             if kind != "audio" and checked["motion"] != "none":
                 raise MediaLibraryError("Trimming this pan/zoom clip would change its motion phase. "
                                         "Turn off motion or keep its edges intact; nothing was trimmed.")
@@ -725,7 +759,7 @@ def prepare_media_edit(project: dict[str, Any], payload: dict[str, Any]) -> dict
             checked = validate_media_clip(project, clip, duration)
             time = number(payload.get("time"), "time", checked["start"] + .08, checked["end"] - .08)
             before, after = time - checked["start"], checked["end"] - time
-            kind = project["assets"][clip["asset_id"]]["kind"]
+            kind = occurrence_asset(clip, project["assets"][clip["asset_id"]])["kind"]
             if kind != "audio" and checked["motion"] != "none":
                 raise MediaLibraryError("Splitting this animated pan/zoom clip would restart its motion. "
                                         "Turn off motion or keep the occurrence intact; nothing was split.")
@@ -821,7 +855,7 @@ def _insert_layer_time(project: dict[str, Any], at: float, length: float,
                     # Validate the old occurrence too: a split cannot repair or
                     # shorten an already-invalid source range by accident.
                     checked = validate_media_clip(project, row, duration)
-                    kind = project["assets"][row["asset_id"]]["kind"]
+                    kind = occurrence_asset(row, project["assets"][row["asset_id"]])["kind"]
                     if kind != "audio" and checked["motion"] != "none":
                         raise MediaLibraryError(
                             "An animated media clip crosses the playhead. Choose its boundary "
@@ -890,7 +924,7 @@ def remove_layer_time(project: dict[str, Any], start: float, end: float,
                     "Range removal would leave a media or text piece shorter than 0.08 seconds. "
                     "Move the range edge to that clip's boundary or keep a longer piece.")
             checked = validate_media_clip(project, row, duration) if key == "media_clips" else validate_text_clip(row, duration)
-            kind = project["assets"][row["asset_id"]]["kind"] if key == "media_clips" else None
+            kind = occurrence_asset(row, project["assets"][row["asset_id"]])["kind"] if key == "media_clips" else None
             if kind is not None and kind != "audio" and checked["motion"] != "none":
                 raise MediaLibraryError(
                     "The range would partially cut a media clip with animated pan/zoom motion. "

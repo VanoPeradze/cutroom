@@ -19,6 +19,7 @@ EPSILON = 1e-9
 MAX_TRACK_CLIPS = 200
 MAX_SEQUENCE_CLIPS = 500
 MAX_SEQUENCE_SECONDS = 24 * 60 * 60
+SOURCE_LEVEL_DEFAULTS = {"audio_gain": 1.0, "fade_in": 0.0, "fade_out": 0.0}
 TRACK_ACTIONS = frozenset({
     "track_split", "track_remove_range", "track_restore_range",
     "track_move", "track_trim", "track_reset",
@@ -183,6 +184,19 @@ def _validate_clip(project: dict[str, Any], slot: str, item: Any) -> dict[str, A
         if not isinstance(item["audio_enabled"], bool):
             raise SourceTrackError("Source clip audio_enabled must be true or false")
         result["audio_enabled"] = item["audio_enabled"]
+    for key, default in SOURCE_LEVEL_DEFAULTS.items():
+        if key not in item:
+            continue
+        if type(item[key]) not in (int, float):
+            raise SourceTrackError(f"Source clip {key} must be a finite number")
+        number = _number(item[key], key)
+        if key == "audio_gain":
+            if not 0 <= number <= 2:
+                raise SourceTrackError("Source clip audio_gain must be between 0 and 2")
+        elif not 0 <= number <= end - start + EPSILON:
+            raise SourceTrackError(f"Source clip {key} must be between zero and the clip duration")
+        if number != default:
+            result[key] = number
     if "caption_origin" in item:
         origin = item["caption_origin"]
         if not isinstance(origin, str) or not origin.strip() or len(origin) > 128:
@@ -205,6 +219,36 @@ def _validate_clip(project: dict[str, Any], slot: str, item: Any) -> dict[str, A
             raise SourceTrackError("Clip framing must stay within the supported focus and zoom range")
         result["crop"] = crop
     return result
+
+
+def _inside_source_fade(clip: dict[str, Any], at: float) -> bool:
+    start, end = clip["start"], clip["end"]
+    return start + EPSILON < at < end - EPSILON and (
+        at - start < clip.get("fade_in", 0) - EPSILON or end - at < clip.get("fade_out", 0) - EPSILON)
+
+
+def _source_piece(clip: dict[str, Any], left: float, right: float) -> dict[str, Any]:
+    """Cut on the old clock. Only original outer edges carry their fades."""
+    start, end = clip["start"], clip["end"]
+    piece = {**clip, "start": left, "end": right,
+             "source_start": round(clip["source_start"] + left - start, 9),
+             **_shift_video_start(clip, left - start)}
+    if "fade_in" in clip or "fade_out" in clip:
+        for at in (left, right):
+            if _inside_source_fade(clip, at):
+                raise SourceTrackError("This cut crosses a source audio fade. Shorten the fade or move the cut outside it.")
+        if left > start + EPSILON:
+            piece.pop("fade_in", None)
+        if right < end - EPSILON:
+            piece.pop("fade_out", None)
+    return piece
+
+
+def _fit_source_fades(clip: dict[str, Any]) -> None:
+    """A trim, unlike a cut, moves the fades with their edges."""
+    for key in ("fade_in", "fade_out"):
+        if key in clip:
+            clip[key] = min(clip[key], round(clip["end"] - clip["start"], 9))
 
 
 def _shift_video_start(clip: dict[str, Any], delta: float) -> dict[str, float]:
@@ -342,9 +386,8 @@ def prepare_source_track_edit(project: dict[str, Any], payload: dict[str, Any]) 
         clip = next((clip for clip in updated if clip["start"] < time < clip["end"]), None)
         if clip is None:
             raise SourceTrackError("There is no source clip at the playhead")
-        right = {**clip, **_shift_video_start(clip, time - clip["start"]), "id": _new_id(slot), "start": time, "source_start": clip["source_start"] + time - clip["start"]}
-        clip["end"] = time
-        updated.append(right)
+        updated.append({**_source_piece(clip, time, clip["end"]), "id": _new_id(slot)})
+        updated[updated.index(clip)] = _source_piece(clip, clip["start"], time)
     elif action == "track_remove_range":
         start, end = _range(project, payload)
         updated = []
@@ -353,9 +396,10 @@ def prepare_source_track_edit(project: dict[str, Any], payload: dict[str, Any]) 
                 updated.append(clip)
                 continue
             if clip["start"] < start:
-                updated.append({**clip, "end": start})
+                updated.append(_source_piece(clip, clip["start"], start))
             if clip["end"] > end:
-                updated.append({**clip, **_shift_video_start(clip, end - clip["start"]), "id": _new_id(slot) if clip["start"] < start else clip["id"], "start": end, "source_start": clip["source_start"] + end - clip["start"]})
+                updated.append({**_source_piece(clip, end, clip["end"]),
+                                "id": _new_id(slot) if clip["start"] < start else clip["id"]})
     elif action == "track_restore_range":
         start, end = _range(project, payload)
         base_clips = (aligned_source_b_clips(project, source_track_clips(project, "A"))
@@ -382,6 +426,7 @@ def prepare_source_track_edit(project: dict[str, Any], payload: dict[str, Any]) 
         else:
             source_start = _number(payload.get("source_start"), "source_start")
             clip.update(**_shift_video_start(clip, source_start - clip["source_start"]), start=start, end=_number(payload.get("end"), "end"), source_start=source_start)
+            _fit_source_fades(clip)
     normalized = _validated(project, slot, updated)
     if normalized == current:
         return None

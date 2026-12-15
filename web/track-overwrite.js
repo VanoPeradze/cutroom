@@ -1,5 +1,5 @@
 // An explicit three-point overwrite, never a ripple or automatic track placement.
-import {layerTrackState} from './layer-tracks.js?v=20261116-track-levels2';
+import {layerTrackState} from './layer-tracks.js?v=20261116-track-levels2-detach1';
 
 const fail=issue=>({issue}), ns=x=>Math.round(x*1e9)/1e9;
 const finite=Number.isFinite, mediaID=s=>typeof s==='string'&&/^media_[0-9a-f]{32}$/.test(s);

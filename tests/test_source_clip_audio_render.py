@@ -12,6 +12,7 @@ import pytest
 from cutroom import render
 from cutroom.config import DEFAULTS, Settings
 from cutroom.editing import apply_manual_edit
+from cutroom.ffmpeg_compat import export_capabilities
 from cutroom.jobs import Job, JobContext
 from cutroom.projects import ProjectStore
 from cutroom.range_export import ExportRange
@@ -83,6 +84,38 @@ def test_range_export_keeps_normal_speed_audio_when_picture_is_slowed():
     ]
     limits = render._range_source_limits(value, ExportRange(0, 90, 30))
     assert limits["B"] >= 23
+
+
+@pytest.mark.parametrize("fps", [30, 60])
+def test_rendered_gain_and_linear_fades_are_per_occurrence_in_a_real_mix(tmp_path, media, fps):
+    ffmpeg, _, paths = media
+    value = source_mix()
+    value["settings"]["fps"] = fps
+    for slot, start, levels in [
+        ("A", 0.5, {"audio_gain": 0.5}),
+        ("B", 0.5, {"audio_gain": 1.5, "fade_in": 0.6, "fade_out": 0.6}),
+        ("A", 2.4, {"audio_gain": 0}),
+    ]:
+        clip_id = next(row["id"] for row in value["manual"]["source_tracks"][slot] if row["start"] == start)
+        apply_manual_edit(value, {"action": "sequence_clip_audio", "slot": slot, "clip_id": clip_id, **levels})
+    graph, maps, has_audio = render.build_filter_graph(value, 160, 100)
+    assert has_audio
+    script, output = tmp_path / "mix.txt", tmp_path / "mix.mp4"
+    script.write_text(graph, encoding="utf-8")
+    subprocess.run([ffmpeg, "-v", "error", "-y", "-i", str(paths[0]), "-i", str(paths[1]),
+                    *export_capabilities(ffmpeg).graph_file_args(script), *maps, "-c:v", "libx264",
+                    "-preset", "ultrafast", "-c:a", "aac", "-r", str(fps), "-t", "4", str(output)],
+                   check=True, capture_output=True, timeout=25)
+    decoded = samples(ffmpeg, output)
+    # B's first picture runs at 2x. Its audio is on the 0.5–2.0 s clock and
+    # the other B occurrence retains its original level.
+    normal = tone_level(decoded, 3.4, 1320)
+    assert 0.09 < normal < 0.15
+    assert tone_level(decoded, 0.75, 440) == pytest.approx(normal * 0.5, rel=0.12)
+    assert tone_level(decoded, 1.2, 880) == pytest.approx(normal * 1.5, rel=0.12)
+    for at in (0.75, 1.65):
+        assert tone_level(decoded, at, 880) == pytest.approx(normal * 0.75, rel=0.12)
+    assert tone_level(decoded, 2.8, 660) < 0.003
 
 
 @pytest.mark.parametrize("mute_source", [False, True])

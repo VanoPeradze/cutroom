@@ -77,8 +77,50 @@
   outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
 }
+#studioInspector .clip-mix {
+  display:grid;
+  grid-template-columns: repeat(2,minmax(0,1fr));
+  gap: var(--space-1) var(--space-2);
+  padding: var(--space-2);
+  background: var(--surface-2);
+  border-radius: var(--radius-m);
+  margin-bottom: var(--space-2);
+  font: 500 var(--fs-12)/1.45 var(--font);
+  font-variant-numeric: tabular-nums;
+  color: var(--text-2);
+}
+#studioInspector .clip-mix label { display: grid; min-width:0; gap:2px; color:inherit; font:inherit; }
+#studioInspector .clip-mix .clip-level {
+  grid-column: 1 / -1;
+  grid-template-columns: auto minmax(0,1fr) auto;
+  gap:var(--space-2);
+  align-items: center;
+}
+#studioInspector .clip-mix input { min-width:0; width:100%; margin:0; font:inherit; min-height:32px; }
+#studioInspector .clip-mix input[type=range] { padding:0; accent-color:var(--accent); cursor:pointer; }
+#studioInspector .clip-mix input[type=number] {
+  padding: 4px 6px;
+  color: var(--text-1);
+  background: var(--surface-1);
+  border:1px solid var(--line);
+  border-radius:var(--radius-m);
+}
+#studioInspector .clip-mix output { min-width: 5ch; text-align:right; color:var(--text-1); font:inherit; }
+#studioInspector .clip-mix button {
+  grid-column:1 / -1;
+  justify-self:end;
+  min-height:30px;
+  padding: 3px 8px;
+  border-radius:var(--radius-m);
+  background:transparent;
+  color:var(--accent-text);
+  font:inherit;
+}
+#studioInspector .clip-mix button:disabled { display:none; }
+#studioInspector .clip-mix button:hover { background:var(--accent-soft); }
+#studioInspector .clip-mix :focus-visible { outline:2px solid var(--focus-ring); outline-offset:2px; }
 @media (max-width: 899px), (pointer: coarse) {
-  #studioInspector .clip-sound-line button { min-height:44px; }
+  #studioInspector .clip-sound-line button, #studioInspector .clip-mix :is(input,button) { min-height:44px; }
 }
 
 .ai-review-excerpt {

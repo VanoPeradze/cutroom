@@ -24,3 +24,55 @@ export function exportFrameTime(frame, fps) {
 export function exportRangeLabel(range) {
   return `${exportFrameTime(range.start_frame,range.fps)} → ${exportFrameTime(range.end_frame,range.fps)} · ${range.end_frame-range.start_frame} frames`;
 }
+
+// Timeline coverage only. We cannot infer silence or actual black pixels from
+// metadata, and a deliberate pause or blackout should never prevent export.
+export function deliveryIssues(project, defaultSlot, fps, range = null) {
+  const seq = project?.editor_sequence;
+  if (!seq?.source_tracks || seq.error || !rates.has(fps) || !(seq.duration > 0)) return [];
+  const frame = t => Math.floor(t * fps + .5);
+  const start = range?.start_frame ?? 0, end = range?.end_frame ?? frame(seq.duration);
+  if (end <= start || range && range.fps !== fps) return [];
+  const manual = project.manual || {}, mixer = manual.audio_mixer || {};
+  const visual = [], sound = [];
+  const include = (items, c, until=c.end) => {
+    const lo = Math.max(start,frame(c.start)), hi = Math.min(end,frame(Math.min(c.end,until)));
+    if (hi > lo) items.push([lo,hi]);
+  };
+  for (const slot of ['A','B']) {
+    const src = project.sources?.[slot];
+    if (!src) continue;
+    for (const clip of seq.source_tracks[slot] || []) {
+      const video = Number(src.video_duration || src.duration);
+      include(visual,clip,video && clip.video_speed == null ?
+        clip.start + video - (clip.source_start || 0) : clip.end);
+      if (src.has_audio && (clip.audio_enabled ?? (slot === defaultSlot)) && clip.audio_gain !== 0 && !mixer.source_muted)
+        include(sound,clip);
+    }
+  }
+  const mutedTracks = new Set((manual.layer_tracks?.tracks || []).filter(t => t.audio?.muted).map(t => t.id));
+  for (const clip of manual.media_clips || []) {
+    const asset = project.assets?.[clip.asset_id];
+    if (!asset || clip.enabled === false || asset.status && asset.status !== 'ready') continue;
+    if (!clip.audio_only && ['video','image'].includes(asset.kind) && clip.opacity_percent !== 0) include(visual,clip);
+    if ((asset.kind === 'audio' || asset.has_audio && (clip.audio_only || clip.audio_enabled)) &&
+        !clip.muted && !mutedTracks.has(clip.track_id) && !mixer[(clip.role || 'music')+'_muted']) include(sound,clip);
+  }
+  const issues = [];
+  function firstGap(items, kind, minFrames, label) {
+    let cursor = start;
+    items.sort((a,b) => a[0]-b[0]);
+    for (const [lo,hi] of [...items,[end,end]]) {
+      if (lo-cursor >= minFrames) {
+        const length = lo-cursor;
+        const duration = length < fps ? length + (length===1 ? ' frame' : ' frames') : (length/fps).toFixed(1)+' s';
+        issues.push({kind, frame:cursor, end:lo, label:label+' for '+duration});
+        return;
+      }
+      cursor = Math.max(cursor,hi);
+    }
+  }
+  firstGap(visual,'picture',1,'No video or image');
+  firstGap(sound,'sound',Math.min(end-start,Math.ceil(fps*.5)),'No active audio');
+  return issues;
+}

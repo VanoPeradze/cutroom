@@ -7,12 +7,14 @@ from typing import Any
 from .composition import default_reels_stack
 from .frame_rates import EXPORT_FPS_CHOICES
 from .source_tracks import (
-    EPSILON, MAX_SEQUENCE_SECONDS, SourceTrackError, _duration, _finite, _new_id,
-    _number, _preserve_caption_origins, _shift_video_start, _validated, aligned_source_b_clips,
+    EPSILON, MAX_SEQUENCE_SECONDS, SOURCE_LEVEL_DEFAULTS, SourceTrackError, _duration, _finite, _new_id,
+    _fit_source_fades, _inside_source_fade, _number, _preserve_caption_origins,
+    _shift_video_start, _source_piece, _validated, aligned_source_b_clips,
     attached_b_generation, has_sequence, minimum_clip_seconds, source_track_clips,
     timeline_duration, uses_default_b_alignment, validate_sequence_version,
 )
 
+SOURCE_SOUND_FIELDS = frozenset({"audio_enabled", *SOURCE_LEVEL_DEFAULTS})
 SEQUENCE_ACTION_FIELDS = {
     "sequence_split": {"slot", "time"},
     "sequence_remove_range": {"slot", "start", "end"},
@@ -34,7 +36,7 @@ SEQUENCE_ACTION_FIELDS = {
     "sequence_crop": {"slot", "start", "end", "x", "y", "zoom"},
     "sequence_podcast_frame": {"slot", "start", "end", "focus", "panel_split", "source_generation", "confirmed_stacked_clean"},
     "sequence_speed": {"slot", "clip_id", "speed"},
-    "sequence_clip_audio": {"slot", "clip_id", "audio_enabled"},
+    "sequence_clip_audio": {"slot", "clip_id", *SOURCE_SOUND_FIELDS},
     "sequence_source_restore": {"slot", "source_start", "source_end", "scope"},
     "sequence_source_remove": {"slot", "source_start", "source_end", "scope"},
     "sequence_close_gaps": {"slot"},
@@ -124,6 +126,7 @@ def materialize_sequence(project: dict[str, Any], *, for_edit: bool = False) -> 
     edges = explicit_edges | implicit_edges["A"] | implicit_edges["B"]
     tracks: dict[str, list[dict[str, Any]]] = {"A": [], "B": []}
     origins = {"A": None, "B": None}
+    projected_fades = []
     cameras = []
     camera_keep = None
     # Match the stored-clip read contract, including a later 60 -> 30 fps export.
@@ -147,15 +150,26 @@ def materialize_sequence(project: dict[str, Any], *, for_edit: bool = False) -> 
                     }
                     previous = tracks[slot][-1] if tracks[slot] else None
                     origin = (keep_index, clip["id"])
-                    if (previous is not None and origins[slot] == origin and left in foreign_edges[slot]
+                    merge_short = (previous is not None and origins[slot] == origin and left in foreign_edges[slot]
                             and abs(previous["end"] - edit_start) <= EPSILON
-                            and min(previous["end"] - previous["start"], edit_end - edit_start) < read_minimum - EPSILON):
+                            and min(previous["end"] - previous["start"], edit_end - edit_start) < read_minimum - EPSILON)
+                    # A legacy camera or adjacent keep boundary can occur in
+                    # the middle of a ramp. Keep that audio clip continuous;
+                    # the camera plan and the other lane retain their seams.
+                    fading = "fade_in" in clip or "fade_out" in clip
+                    merge_fade = (fading and previous is not None and origins[slot][1] == clip["id"]
+                                  and _inside_source_fade(clip, left)
+                                  and abs(previous["end"] - edit_start) <= EPSILON
+                                  and abs(previous["source_start"] + previous["end"] - previous["start"] - piece["source_start"]) <= EPSILON)
+                    if merge_short or merge_fade:
                         # Same original clip and keep: audio/picture time, framing
                         # and the leftmost selection ID stay continuous. Never
                         # extend the other source across its actual EOF or gap.
                         previous["end"] = edit_end
                     else:
                         tracks[slot].append(piece)
+                        if fading:
+                            projected_fades.append((clip, piece, left))
                     origins[slot] = origin
             camera = next((str(row.get("camera") or "A") for row in reversed(camera_rows)
                            if _finite(row.get("start")) <= midpoint < _finite(row.get("end"))), "A")
@@ -172,6 +186,13 @@ def materialize_sequence(project: dict[str, Any], *, for_edit: bool = False) -> 
                 cameras.append({"start": edit_start, "end": edit_end, "camera": camera})
             camera_keep = keep_index
         cursor += end - start
+    for clip, piece, left in projected_fades:
+        # After seam merging, retain only the true outer fades. A missing
+        # chunk within a ramp cannot be represented by a new full-length fade.
+        part = _source_piece(clip, left, left + piece["end"] - piece["start"])
+        for key in ("fade_in", "fade_out"):
+            if key not in part:
+                piece.pop(key, None)
     manual = value.setdefault("manual", {})
     manual["sequence"] = {
         "version": 1, "duration": duration, "camera_plan": cameras,
@@ -242,10 +263,9 @@ def _insert_at(clips: list[dict[str, Any]], moving: dict[str, Any], slot: str) -
         elif clip["start"] >= start:
             updated.append({**clip, "start": clip["start"] + duration, "end": clip["end"] + duration})
         else:
-            updated.append({**clip, "end": start})
-            updated.append({**clip, **_shift_video_start(clip, start - clip["start"]), "id": _new_id(slot), "start": start + duration,
-                            "end": clip["end"] + duration,
-                            "source_start": clip["source_start"] + start - clip["start"]})
+            updated.append(_source_piece(clip, clip["start"], start))
+            updated.append({**_source_piece(clip, start, clip["end"]), "id": _new_id(slot),
+                            "start": start + duration, "end": clip["end"] + duration})
     return [*updated, moving]
 
 
@@ -263,10 +283,9 @@ def _slice_rows(rows: list[dict[str, Any]], start: float, end: float, *,
         left, right = max(start, row["start"]), min(end, row["end"])
         if right <= left + EPSILON:
             continue
-        piece = {**row, "start": round(at + left - start, 9), "end": round(at + right - start, 9)}
+        piece = _source_piece(row, left, right) if slot is not None else row.copy()
+        piece.update(start=round(at + left - start, 9), end=round(at + right - start, 9))
         if slot is not None:
-            piece.update(_shift_video_start(row, left - row["start"]))
-            piece["source_start"] = round(row["source_start"] + left - row["start"], 9)
             if duplicate or left > row["start"] + EPSILON:
                 piece["id"] = _new_id(slot)
             if duplicate and "caption_origin" in piece:
@@ -294,7 +313,10 @@ def _without_time(rows: list[dict[str, Any]], start: float, end: float, *,
 
 def _overwrite_time(manual: dict[str, Any], start: float, end: float, at: float, slot: str | None = None) -> None:
     """Move only the selected block; overwrite its destination, never ripple."""
-    block = _time_block(manual, start, end)
+    # Do not inspect or split the other lane's fades for a one-lane move.
+    block = _time_block(manual, start, end) if not slot else {
+        "source_tracks": {slot: _slice_rows(manual["source_tracks"][slot], start, end, slot=slot)}
+    }
     length = end - start
     sequence = manual["sequence"]
     duration = sequence["duration"]
@@ -547,6 +569,21 @@ def _trim_sequence_edge(value: dict[str, Any], payload: dict[str, Any]) -> dict[
     shortening = time > start if edge == "start" else time < end
     if shortening:
         left, right = (start, time) if edge == "start" else (time, end)
+        # A drag on an existing clip edge moves its fades with the edge.
+        # Other clips that the range crosses still use the cut protections.
+        for s in slots:
+            for clip in manual["source_tracks"][s]:
+                if "fade_in" not in clip and "fade_out" not in clip:
+                    continue
+                if abs(clip[edge] - boundary) > EPSILON or not clip["start"] < time < clip["end"]:
+                    continue
+                if edge == "start":
+                    delta = time - clip["start"]
+                    clip.update(_shift_video_start(clip, delta))
+                    clip["source_start"] += delta
+                    clip["id"] = _new_id(s)
+                clip[edge] = time
+                _fit_source_fades(clip)
         if slot:
             manual["source_tracks"][slot] = _without_time(manual["source_tracks"][slot], left, right, slot=slot)
         else:
@@ -836,15 +873,17 @@ def prepare_sequence_edit(project: dict[str, Any], payload: dict[str, Any]) -> d
         clip = next((clip for clip in clips if clip["id"] == payload.get("clip_id")), None)
         if clip is None:
             raise SourceTrackError("The clip changed; select it again")
+        fields = SOURCE_SOUND_FIELDS.intersection(payload)
         enabled = payload.get("audio_enabled")
-        if "audio_enabled" not in payload or (enabled is not None and not isinstance(enabled, bool)):
+        if not fields or (enabled is not None and not isinstance(enabled, bool)):
             raise SourceTrackError("Set audio_enabled to true, false or null (project default)")
-        if enabled is None:
-            clip.pop("audio_enabled", None)
-        elif not value["sources"][slot].get("has_audio"):
+        if (enabled is not None or fields != {"audio_enabled"}) and not value["sources"][slot].get("has_audio"):
             raise SourceTrackError(f"Source {slot} has no audio track")
-        else:
-            clip["audio_enabled"] = enabled
+        for key in fields:
+            if key == "audio_enabled" and enabled is None:
+                clip.pop(key, None)
+            else:
+                clip[key] = payload[key]  # _finish validates and omits neutral levels.
     elif action == "sequence_speed":
         speed = _number(payload.get("speed"), "speed")
         if not 0.25 <= speed <= 4:
@@ -870,9 +909,8 @@ def prepare_sequence_edit(project: dict[str, Any], payload: dict[str, Any]) -> d
         clip = next((clip for clip in clips if clip["start"] < time < clip["end"]), None)
         if clip is None:
             raise SourceTrackError("There is no source clip at the playhead")
-        right = {**clip, **_shift_video_start(clip, time - clip["start"]), "id": _new_id(slot), "start": time, "source_start": clip["source_start"] + time - clip["start"]}
-        clip["end"] = time
-        clips.append(right)
+        clips.append({**_source_piece(clip, time, clip["end"]), "id": _new_id(slot)})
+        clips[clips.index(clip)] = _source_piece(clip, clip["start"], time)
     elif action == "sequence_remove_range":
         start, end = _validate_range(value, payload)
         updated = []
@@ -881,10 +919,10 @@ def prepare_sequence_edit(project: dict[str, Any], payload: dict[str, Any]) -> d
                 updated.append(clip)
                 continue
             if clip["start"] < start:
-                updated.append({**clip, "end": start})
+                updated.append(_source_piece(clip, clip["start"], start))
             if clip["end"] > end:
-                updated.append({**clip, **_shift_video_start(clip, end - clip["start"]), "id": _new_id(slot) if clip["start"] < start else clip["id"], "start": end,
-                                "source_start": clip["source_start"] + end - clip["start"]})
+                updated.append({**_source_piece(clip, end, clip["end"]),
+                                "id": _new_id(slot) if clip["start"] < start else clip["id"]})
         clips = updated
     else:
         if action == "sequence_insert":
@@ -908,6 +946,7 @@ def prepare_sequence_edit(project: dict[str, Any], payload: dict[str, Any]) -> d
         if action == "sequence_trim":
             source_start = _number(payload.get("source_start"), "source_start")
             clip.update(**_shift_video_start(clip, source_start - clip["source_start"]), start=start, end=_number(payload.get("end"), "end"), source_start=source_start)
+            _fit_source_fades(clip)
             clips.append(clip)
         else:
             clip.update(end=start + clip["end"] - clip["start"], start=start)

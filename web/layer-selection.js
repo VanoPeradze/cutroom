@@ -71,6 +71,7 @@ function layerTrackKind(project, clip) {
   if (typeof clip?.id !== 'string') return null;
   if (clip.id.startsWith('text_')) return 'text';
   const kind = project?.assets?.[clip.asset_id]?.kind;
+  if (clip.audio_only && kind === 'video') return 'audio';
   return kind === 'audio' ? 'audio' : ['video', 'image'].includes(kind) ? 'visual' : null;
 }
 
@@ -150,7 +151,7 @@ function duplicateGroupContext(project,ids,start) {
   const state=duplicateTrackState(project);
   if(state.issue)return {issue:state.issue};
   const media=project.manual?.media_clips||[],text=project.manual?.text_clips||[], selected=new Set(ids);
-  const kind=row=>row.id.startsWith('text_')?'text':project.assets?.[row.asset_id]?.kind==='audio'?'audio':'visual';
+  const kind=row=>row.id.startsWith('text_')?'text':row.audio_only || project.assets?.[row.asset_id]?.kind==='audio'?'audio':'visual';
   const rank=new Map(state.tracks.map((track,index)=>[track.id,index]));
   const selectedMedia=media.filter(row=>selected.has(row.id)),selectedText=text.filter(row=>selected.has(row.id));
   if(media.length+selectedMedia.length>200 || text.length+selectedText.length>2000)return {issue:'Copying this selection would exceed the media or custom text clip limit.'};

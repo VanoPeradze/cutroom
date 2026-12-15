@@ -68,14 +68,15 @@ def append_media_graph(
     # selected still image once so duplicated uses cannot consume its label twice.
     backgrounds: dict[int, str] = {}
     image_labels = chroma_background_labels or {}
-    for target in dict.fromkeys(clip.get("asset_id") for clip, _ in clips):
+    for target in dict.fromkeys(clip.get("asset_id") for clip, asset in clips if asset["kind"] == "video"):
         config = source_chroma_key(project, target)
         if not config["enabled"] or config["background_mode"] == "transparent" or config["background_asset_id"] is None:
             continue
         label = image_labels.get(target)
         if label is None:
             raise ValueError("The selected video Chroma Key background input is unavailable")
-        indices = [index for index, (clip, _) in enumerate(clips) if clip.get("asset_id") == target]
+        indices = [index for index, (clip, asset) in enumerate(clips)
+                   if asset["kind"] == "video" and clip.get("asset_id") == target]
         if len(indices) > 1:
             outputs = [f"[libchromaimage{index}]" for index in indices]
             filters.append(f"{label}split={len(indices)}{''.join(outputs)}")

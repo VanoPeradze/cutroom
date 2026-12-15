@@ -122,7 +122,7 @@ def test_visual_layer_is_shipped_after_existing_geometry_styles():
     # The flow layer (motion and feedback only) follows them; the grouped Edit
     # panel, built only from tokens.css, is last.
     assert style_paths[0] == "/assets/tokens.css"
-    assert style_paths[-31:] == ["/assets/creator-ui.css", "/assets/editor-panels.css",
+    assert style_paths[-32:] == ["/assets/creator-ui.css", "/assets/editor-panels.css",
                                 "/assets/studio-design.css", "/assets/studio-chrome.css",
                                 "/assets/studio-screens.css", "/assets/ui-polish.css",
                                 "/assets/studio-finish.css", "/assets/studio-workbench.css",
@@ -131,7 +131,7 @@ def test_visual_layer_is_shipped_after_existing_geometry_styles():
                                 "/assets/clip-opacity.css", "/assets/mark-selection.css",
                                 "/assets/color-motion.css", "/assets/ui-precision.css",
                                 "/assets/ui-flow.css", "/assets/timeline-toolbar.css", "/assets/command-palette.css", "/assets/context-menu.css", "/assets/tooltips.css", "/assets/a11y.css", "/assets/caption-styles.css", "/assets/cleanup.css", "/assets/script-view.css", "/assets/edit-panel.css",
-                                "/assets/edit-proxy.css", "/assets/local-browser.css", "/assets/workspace-layouts.css",
+                                "/assets/project-versions.css", "/assets/edit-proxy.css", "/assets/local-browser.css", "/assets/workspace-layouts.css",
                                 "/assets/timeline-pro.css", "/assets/scopes.css"]
     assert len(style_paths) == len(set(style_paths))
     for href in page.styles:

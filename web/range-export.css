@@ -6,6 +6,28 @@
   border: 1px solid var(--line-strong);
 }
 #exportDialog #downloadExportCaptions:not([hidden]) { margin-block-start: 6px; }
+#exportDialog #deliveryChecks:not([hidden]) {
+  display:grid;
+  gap:var(--space-1);
+  margin-block:var(--space-2);
+  padding:var(--space-3);
+  border-radius:var(--radius-m);
+  background:var(--surface-2);
+  color:var(--text-1);
+  font-size:var(--fs-13);
+}
+#deliveryChecks button {
+  text-align:start;
+  font:inherit;
+  font-variant-numeric:tabular-nums;
+  color:var(--accent-text);
+  background:var(--surface-1);
+  min-height:40px;
+  border-radius:var(--radius-m);
+  padding:var(--space-2);
+  white-space:normal;
+}
+#deliveryChecks button:focus-visible { outline:2px solid var(--focus-ring); }
 @media (max-width: 600px) {
   #exportDialog .export-fps-field { margin-block: 10px; padding: 10px 12px; gap: 5px; }
   #exportDialog .export-summary { margin-block: 12px; }

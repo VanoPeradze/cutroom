@@ -1,5 +1,5 @@
 // The pair is chosen by actual touching times on one saved track, never by list order.
-import { layerTrackState } from './layer-tracks.js?v=20261116-track-levels2';
+import { layerTrackState } from './layer-tracks.js?v=20261116-track-levels2-detach1';
 
 const rates = new Set([24,25,30,50,60]);
 const round9 = x => Math.round(x * 1e9) / 1e9;
@@ -24,12 +24,13 @@ export function rollPair(project, selected, edge) {
   if(slide && (previous.length!==1 || next.length!==1))return bad('Slide needs a touching neighbor on both sides of this clip on '+track.name+'.');
   if(!slide && (edge==='end'?next:previous).length!==1)return bad('No touching neighbor at this edge on '+track.name+'. Choose the other edge or a different clip.');
   const middle=slide?clip:null,left=edge==='end'?clip:previous[0],right=edge==='start'?clip:next[0];
-  const a=project.assets[left.asset_id],b=project.assets[right.asset_id],fps=project.settings?.fps??30;
+  const assetFor=row=>row.audio_only && project.assets[row.asset_id] ? {...project.assets[row.asset_id],kind:'audio'} : project.assets[row.asset_id];
+  const a=assetFor(left),b=assetFor(right),fps=project.settings?.fps??30;
   if(!rates.has(fps))return bad('The saved output frame rate is unsupported.');
   const pair={left,middle,right,a,b,track,fps,duration:project.editor_sequence?.duration??project.manual.sequence?.duration??project.draft.output_duration,cut:left.end};
   const blocked=issue=>({...pair,issue});
   if(track.locked)return blocked('Unlock this track before rolling its cut.');
-  const members=slide?[[left,a],[middle,project.assets[middle.asset_id]],[right,b]]:[[left,a],[right,b]];
+  const members=slide?[[left,a],[middle,assetFor(middle)],[right,b]]:[[left,a],[right,b]];
   for(const [r,asset] of members){
     if(!asset || asset.status!=='ready' || !['audio','video','image'].includes(asset.kind))return blocked(slide?'Prepare all three original media assets before sliding.':'Prepare both original media assets before rolling.');
     if(![r.start,r.end,r.source_start,r.speed,r.fade_in,r.fade_out].every(Number.isFinite)

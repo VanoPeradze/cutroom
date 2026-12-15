@@ -7,6 +7,27 @@ const test = require("node:test");
 const source = fs.readFileSync(path.join(__dirname, "../web/timeline.js"), "utf8").replace(/^export /gm, "");
 const plain = (value) => JSON.parse(JSON.stringify(value));
 
+test('waveform levels follow edit time, including reused bins and overlapping fades',async()=>{
+  const {sourceClipLevel, TimelineView} = await import('../web/timeline.js');
+  const clip = {start:4,end:6,source_start:25,video_speed:2,audio_gain:2,fade_in:2,fade_out:2};
+  assert.equal(sourceClipLevel(clip,4),0);
+  assert.equal(sourceClipLevel(clip,5),.5);
+  assert.equal(sourceClipLevel(clip,6),0);
+  assert.equal(sourceClipLevel(null,4),1);
+  const bins = [{start:24,end:31,rms_dbfs:-20,peak_dbfs:-9}];
+  const view = Object.create(TimelineView.prototype);
+  view.project={manual:{source_tracks:{A:[clip]}}};
+  view.getTrackClips=()=>[clip];
+  const map=()=>view.sourceTimelineRanges(bins,'A',0,[clip])[0];
+  assert.ok(Math.abs(map().rms_dbfs+26.0206)<.0001);
+  assert.equal(view.sourceTimelineRanges(bins,'A')[0].rms_dbfs,-20);
+  clip.audio_gain=0;
+  assert.equal(map().peak_dbfs,-72);
+  clip.audio_gain=1;clip.fade_in=0;clip.fade_out=0;
+  assert.equal(map().peak_dbfs,-9);
+  assert.equal(bins[0].rms_dbfs,-20);
+});
+
 for (const field of ['media_clips','text_clips']) {
   test(`whole-edit gaps exclude time occupied by independent ${field}`,()=>{
     const h=sequenceFixture(),p={sources:{A:{}},manual:{sequence:{duration:9.25},

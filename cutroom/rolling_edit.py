@@ -5,7 +5,7 @@ import math
 import re
 
 from .frame_rates import first_display_frame, project_export_fps, shift_edit_edge
-from .media_library import MediaLibraryError, validate_media_clip
+from .media_library import MediaLibraryError, occurrence_asset, validate_media_clip
 
 _OCCURRENCE = re.compile(r"media_[0-9a-f]{32}\Z")
 
@@ -46,7 +46,7 @@ def prepare_rolling_edit(project, payload, duration):
         shift = frame - first_display_frame(middle["start"], fps)
         cut = shift_edit_edge(middle["start"], shift, fps)
         trailing = shift_edit_edge(middle["end"], shift, fps)
-    assets = [project["assets"][r["asset_id"]] for r in chosen]
+    assets = [occurrence_asset(r, project["assets"][r["asset_id"]]) for r in chosen]
     left_asset, right_asset = assets[0], assets[-1]
     for row, asset in zip(chosen, assets):
         if asset.get("status") != "ready":

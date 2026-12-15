@@ -8,6 +8,7 @@ import time
 
 import pytest
 
+from cutroom.editing import apply_manual_edit
 from cutroom.jobs import Job, JobContext
 from cutroom.manual_clips import (LIMIT, ManualClipError, WindowReader, apply_manual_clip, public_view,
                                   require_exportable, saved_rows)
@@ -154,6 +155,28 @@ def test_fingerprint_ignores_occurrence_ids():
     split = copy.deepcopy(p)
     keep(split, [(0., 5.), (5., 10.), (15., 40.)])
     assert WindowReader(split).fingerprint(1., 9.) == reader.fingerprint(1., 9.)
+
+
+@pytest.mark.parametrize("start,end,span", [(1, 10, (33, 57)), (0, 9, (243, 267))])
+def test_fade_phase_change_inside_saved_window_requires_review_even_when_source_time_matches(start, end, span):
+    p = project()
+    clip_id = WindowReader(p).tracks["A"][0]["id"]
+    apply_manual_edit(p, {"action": "sequence_clip_audio", "slot": "A", "clip_id": clip_id, "fade_in": 2, "fade_out": 2})
+    apply_manual_clip(p, add(*span))
+    apply_manual_clip(p, add(120, 150))
+    apply_manual_edit(p, {"action": "sequence_trim", "slot": "A", "clip_id": clip_id,
+                          "start": start, "end": end, "source_start": start})
+    by_start = {item["start_frame"]: item["status"] for item in public_view(p)["items"]}
+    assert by_start == {span[0]: "changed", 120: "ready"}
+
+
+def test_clean_split_between_fades_preserves_saved_window():
+    p = project()
+    apply_manual_edit(p, {"action": "sequence_clip_audio", "slot": "A", "clip_id": WindowReader(p).tracks["A"][0]["id"],
+                          "audio_gain": 0.5, "fade_in": 2, "fade_out": 2})
+    apply_manual_clip(p, add(30, 270))
+    apply_manual_edit(p, {"action": "sequence_split", "slot": "A", "time": 4})
+    assert statuses(p) == ["ready"]
 
 
 # --- API -------------------------------------------------------------------

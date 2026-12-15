@@ -14,7 +14,7 @@ from typing import Any
 from urllib.parse import quote
 from xml.sax.saxutils import escape, quoteattr
 
-from .source_tracks import source_clip_audio_enabled
+from .source_tracks import SOURCE_LEVEL_DEFAULTS, source_clip_audio_enabled
 
 COMPOSITES = {"stacked", "side_by_side", "pip"}
 FPS_CHOICES = (24, 25, 30, 50, 60)
@@ -59,7 +59,7 @@ def edit_events(snapshot: dict[str, Any], audio_slot: str | None, fps: int) -> l
     def cover(slot: str, start: float, end: float, track: str, layout: str | None) -> None:
         audio = track in {"A", "A2"}
         for clip in tracks.get(slot) or []:
-            if audio and not source_clip_audio_enabled(clip, slot, audio_slot):
+            if audio and (not source_clip_audio_enabled(clip, slot, audio_slot) or clip.get("audio_gain") == 0):
                 continue
             lo, hi = max(start, float(clip["start"])), min(end, float(clip["end"]))
             if hi - lo <= 1e-6:
@@ -100,6 +100,9 @@ def left_out(project: dict[str, Any]) -> list[str]:
         notes.append("burned-in captions (export an SRT from CUTROOM)")
     if manual.get("keyframes"):
         notes.append("zoom keyframes")
+    tracks = manual.get("source_tracks") or {}
+    if any(clip.keys() & SOURCE_LEVEL_DEFAULTS.keys() for slot in ("A", "B") for clip in tracks.get(slot, [])):
+        notes.append("source clip levels and audio fades")
     if (manual.get("color") or {}).get("look") not in (None, "none"):
         notes.append("colour look")
     return notes
