@@ -1,6 +1,8 @@
 # Beta status and limitations
 
-## 1.4 Beta | December 2026
+## 1.5 Beta | December 2026
+
+**1.5 review scope.** A saved draft can be auditioned as original A passages. Difference lists compare coverage in source order. They do not reconstruct the finished mix, retimed footage or camera switches. Very short passages may be imprecise in the browser. Local transcription can still split words if there is no usable pause. Existing transcripts are preserved.
 
 This beta is for editors who can keep a separate backup and review their export. Download the [current public build](https://cutroom-studio.expo.app/) for Windows or Mac. Check the [release notes](https://github.com/VanoPeradze/cutroom/releases) for the exact source and tests. Linux remains a development path.
 

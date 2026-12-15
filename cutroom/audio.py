@@ -401,6 +401,7 @@ def build_audio_actions(profile: dict[str, Any], policy_raw: dict[str, Any] | No
 
     if policy["silence_action"] != "keep":
         candidates: list[dict[str, Any]] = []
+        recording_end = round(duration, 3)
         for item in ranges.get("silence", []):
             start, end = float(item["start"]), float(item["end"])
             length = end - start
@@ -410,7 +411,16 @@ def build_audio_actions(profile: dict[str, Any], policy_raw: dict[str, Any] | No
                 pad = 0.06
             else:
                 pad = min(length / 2.0, float(policy["silence_keep_seconds"]) / 2.0)
-            cut_start, cut_end = start + pad, end - pad
+            # Interior pauses have content on both sides. At an actual recording
+            # edge, keep the same total pause next to the content so the padding
+            # cannot become an isolated opening or closing shot. Silence ranges
+            # use millisecond precision and may cover only part of the timeline.
+            if start == 0.0 and end < recording_end:
+                cut_start, cut_end = start, end - 2 * pad
+            elif start > 0.0 and end == recording_end:
+                cut_start, cut_end = start + 2 * pad, end
+            else:
+                cut_start, cut_end = start + pad, end - pad
             if cut_end - cut_start >= 0.10:
                 candidates.append({
                     "start": round(cut_start, 3), "end": round(cut_end, 3),

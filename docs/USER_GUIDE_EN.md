@@ -1,6 +1,14 @@
 # Your first edit in CUTROOM
 
-## Try the new tools in 1.4 Beta
+## Compare a saved draft in 1.5 Beta
+
+When a second draft is ready, open its review before you apply it. **Draft** plays the proposed passages. **Left out** plays sections of your current A track the draft skips. **New** plays material it brings back. Select a passage to listen to it or use **Play all** to hear the list from the beginning. Choose **Stop** to pause. Switching lists stops playback.
+
+The preview plays the original source A in recording order. Repeated or moved footage counts once in the comparison. Retimed pictures or incomplete timing information can make the comparison unavailable. Check camera B, effects, captions and the final mix in the editor. **Keep current edit** closes the review without applying anything. To accept the entire proposal, return to **Draft**, listen to a passage and choose **Apply reviewed draft**. You can undo this change.
+
+New local transcriptions look for a nearby pause before splitting longer speech. Saved transcripts stay in place. Review names and words spoken across cuts, especially when speakers switch languages.
+
+## Save versions and review your edit
 
 1. Open an edit. In **Projects**, choose **Version history**, give the current edit a name and choose **Save version**. You can now try a different cut.
 2. In **Edited video**, park the playhead on a clip. Open **Audio**, then **Sound at playhead**. Turn on the sound you want to hear.

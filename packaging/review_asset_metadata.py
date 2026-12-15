@@ -39,13 +39,13 @@ def _identifier(value: object) -> bool:
 
 
 def expected_assets(record: dict) -> dict[str, dict]:
-    """Return exact review names for the matching, pinned 1.2, 1.3 or 1.4 Beta builds."""
+    """Return exact review names for the matching, pinned 1.2, 1.3, 1.4 or 1.5 Beta builds."""
     versions = set()
     for platform in ("windows", "combined"):
         build_id = record[platform]["build_id"]
-        match = (re.fullmatch(r"CUTROOM-(1\.[234])-beta-[A-Za-z0-9.-]+", build_id)
+        match = (re.fullmatch(r"CUTROOM-(1\.[2345])-beta-[A-Za-z0-9.-]+", build_id)
                  if isinstance(build_id, str) else None)
-        _require(match is not None, "Review asset naming requires a pinned 1.2, 1.3 or 1.4 Beta build ID")
+        _require(match is not None, "Review asset naming requires a pinned 1.2, 1.3, 1.4 or 1.5 Beta build ID")
         versions.add(match[1])
     _require(len(versions) == 1, "Windows and combined review build versions differ")
     version = versions.pop()

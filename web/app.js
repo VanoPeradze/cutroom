@@ -50,7 +50,7 @@ import { ClipBoard } from "./clip-board.js?v=20261128-layout-manual2-sound1-mix2
 import { initClipSound } from "./clip-sound.js?v=20261215-mix2";
 import { initProjectVersions } from "./project-versions.js?v=20261215-history1";
 import { manualClipRows, editClock } from "./manual-clips.js?v=20261127-1";
-import { AiDraftReview } from "./ai-draft-review.js?v=20261214-ai-review3";
+import { AiDraftReview } from "./ai-draft-review.js?v=20261215-drafts1";
 import { CaptionAlternatives } from "./caption-alternatives.js?v=20261023";
 import { initCaptionPreview, captionPreviewIssue } from "./caption-preview.js?v=20261128-brand1";
 import { reviewEditingRequest } from "./request-review.js?v=20261116-settings1";
@@ -5783,6 +5783,7 @@ async function openAiDraftConfirmation() {
   const isCurrent=()=>state.aiDraftReview===review && state.project?.id===projectId && state.project.revision===revision && state.projectViewToken===viewToken
     && currentAiDraftNotice()?.originId===originId && !state.draftDirtyReasons.size;
   const review=new AiDraftReview({projectId,revision,originId,sourceUrl,api,isCurrent,sourceAnalysis:state.project.analysis,
+    currentClips:state.project.editor_sequence?.source_tracks?.A,
     apply:async proposal=>{
       if(!isCurrent() || aiDraftReviewIssue() || proposal?.origin_id!==originId || proposal?.revision!==revision
         || proposal?.project_id!==projectId || proposal?.apply_allowed!==true)return null;

@@ -5,9 +5,14 @@ import wave
 from pathlib import Path
 
 import numpy as np
+import pytest
 
-from cutroom.audio import analyze_audio, audio_policy, build_audio_actions, constrain_gain_ranges_to_speech
+from cutroom.audio import (
+    analyze_audio, audio_policy, build_audio_actions, constrain_gain_ranges_to_speech,
+    protect_silence_ranges_from_speech,
+)
 from cutroom.config import load_settings
+from cutroom.utils import invert_ranges
 
 
 def _write_test_wav(path: Path, rate: int = 8000) -> None:
@@ -97,7 +102,6 @@ def test_manual_db_threshold_changes_detected_silence(tmp_path: Path):
 
 
 def test_confirmed_speech_is_protected_from_aggressive_db_cut():
-    from cutroom.audio import protect_silence_ranges_from_speech
     profile = {
         "ranges": {
             "silence": [{"start": 1.0, "end": 4.0, "duration": 3.0}],
@@ -111,3 +115,39 @@ def test_confirmed_speech_is_protected_from_aggressive_db_cut():
     assert len(silence) == 2
     assert silence[0]["end"] <= 1.9 + 1e-6
     assert silence[1]["start"] >= 3.1 - 1e-6
+
+
+@pytest.mark.parametrize("action, retained", [("shorten", 0.24), ("remove", 0.12)])
+def test_edge_silence_keeps_one_contiguous_shot_between_the_original_pads(action, retained):
+    # Reproduces the 36.875–36.995 silent sliver after the last spoken sentence.
+    profile = {"ranges": {"silence": [{"start": 0, "end": 1}, {"start": 36.1, "end": 36.995}]}}
+    policy = {"silence_action": action, "silence_keep_seconds": 0.24}
+    cuts, _, counts = build_audio_actions(profile, policy, 36.995)
+    assert counts["silence"] == 2
+    assert invert_ranges(cuts, 36.995) == [
+        {"start": round(1 - retained, 3), "end": round(36.1 + retained, 3)}
+    ]
+
+
+def test_silence_cleanup_preserves_a_short_audible_ending_and_a_shifted_start():
+    # A second source may only cover a subsection of the primary timeline.
+    profile = {"ranges": {"silence": [{"start": 0.05, "end": 1.0}, {"start": 8.0, "end": 9.99}]}}
+    cuts, _, _ = build_audio_actions(profile, {"silence_keep_seconds": 0.24}, 10.0)
+    assert invert_ranges(cuts, 10.0) == [
+        {"start": 0.0, "end": 0.17}, {"start": 0.88, "end": 8.12}, {"start": 9.87, "end": 10.0}
+    ]
+
+
+def test_speech_and_explicit_restores_at_the_end_survive_silence_cleanup():
+    from cutroom.editing import apply_timeline_overrides
+
+    raw = {"ranges": {"silence": [{"start": 8.0, "end": 10.0}]}}
+    protected = protect_silence_ranges_from_speech(raw, [{"start": 9.92, "end": 10.0, "text": "כן"}])
+    policy = {"silence_keep_seconds": 0.24}
+    cuts, _, _ = build_audio_actions(protected, policy, 10.0)
+    assert cuts[0]["end"] == 9.72
+
+    cuts, _, _ = build_audio_actions(raw, policy, 10.0)
+    restored = apply_timeline_overrides(cuts, {"keeps": [{"start": 9.7, "end": 10.0}]})
+    assert invert_ranges(restored, 10.0)[-1] == {"start": 9.7, "end": 10.0}
+    assert build_audio_actions(raw, {"silence_action": "keep"}, 10.0)[0] == []
