@@ -13,9 +13,9 @@ The Edit and Clips links switch between two real December 12 screenshots. Each s
 
 The ZIP sizes describe the compressed downloads. First setup can install additional components. Local AI models are separate downloads.
 
-## December 14 editor preview
+## 1.4 Beta
 
-The **Sound at playhead** screenshot comes from the packaged editor interface with two camera sources, music and an added video in a synthetic project. Both cameras and the music are on. The added video is muted. The larger editor preview and gallery keep their original capture dates.
+The **Sound at playhead** screenshot shows a synthetic two-camera edit with independent levels and fades. Visitors can try three live faders, mute one part and restore the mix in the interactive preview. The larger editor and gallery images keep their original capture dates.
 
 The website links to three assets for this build. The Windows ZIP contains the Windows editor, the combined ZIP has separate `windows` and `mac` folders, and the source ZIP is for development. The Mac button and the combined download use the same archive.
 
@@ -31,7 +31,7 @@ Local verification: run `npm run prepare:download`, `npm test` and `npm run chec
 
 A substantial visual redesign replaces the previous white/mint composition with graphite, violet and cyan with cool lavender-paper sections, an original lightweight animated film-frame field, immediate platform downloads, a real workspace tour and bilingual installation guidance. No tracking or external runtime was added. Motion can be paused from the opening, mobile menu or footer and respects the device's reduced-motion setting. See [DESIGN.md](DESIGN.md) for rationale and [WEBSITE-REDESIGN-VALIDATION.md](WEBSITE-REDESIGN-VALIDATION.md) for verified checks and remaining limits.
 
-This website change does not rebuild the application or change the current release pins: `v1.3-beta-20261111-hebrew1`, source `ba67003726e80e0d394b1927b6b710f191a60157`. The 3 current and 48 historical archives remain pinned to their existing exact bytes. Historical app screenshots stay visibly dated; they are not presented as captures of this release.
+That earlier redesign kept the then-current pins: `v1.3-beta-20261111-hebrew1`, source `ba67003726e80e0d394b1927b6b710f191a60157`. The 3 current and 48 historical archives remain pinned to their existing exact bytes. Historical app screenshots stay visibly dated; they are not presented as captures of this release.
 
 ## Previous 1.3 beta - 11 November 2026 gray update (history)
 
