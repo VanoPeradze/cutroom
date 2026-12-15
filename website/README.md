@@ -13,7 +13,9 @@ The Edit and Clips links switch between two real December 12 screenshots. Each s
 
 The ZIP sizes describe the compressed downloads. First setup can install additional components. Local AI models are separate downloads.
 
-## 1.4 Beta
+## 1.5 Beta
+
+The **Compare drafts** walkthrough uses three unedited captures from the packaged editor. In the same twelve seconds of synthetic footage the current A track is missing 2–4.5 seconds. The proposed draft uses 0–3 and 8–11. The comparison shows 4.5 seconds left out and 1 second added. Visitors switch lists without uploading a recording, granting audio access or requesting an AI run.
 
 The **Sound at playhead** screenshot shows a synthetic two-camera edit with independent levels and fades. Visitors can try three live faders, mute one part and restore the mix in the interactive preview. The larger editor and gallery images keep their original capture dates.
 

@@ -27,7 +27,7 @@ function assertLocalized(link) {
   assert.match(link[0], />[^<>]*[A-Za-z][^<>]*</, 'The default link text must be English');
 }
 
-test('the 1.4 beta uses exact Windows, shared Mac/combined and source downloads', () => {
+test('the 1.5 beta uses exact Windows, shared Mac/combined and source downloads', () => {
   const release = JSON.parse(readFileSync(new URL('./release.json', import.meta.url), 'utf8'));
   const buttons = [...html.matchAll(/<a\b[^>]*class="(?:button|[^"]* button)(?: [^"]*)?"[^>]*>/g)];
   assert.equal(buttons.length, 2);
@@ -45,9 +45,9 @@ test('the 1.4 beta uses exact Windows, shared Mac/combined and source downloads'
     assert.match(mirror[0][2], /mirror/i);
     assert.ok(linksTo(html, `/downloads/${entry.filename}.sha256`).length >= 1);
   }
-  assert.equal(release.filename, 'CUTROOM-1.4-Beta-combined-92f0ac3.zip');
-  assert.equal(release.platforms.windows.filename, 'CUTROOM-1.4-Beta-Windows-92f0ac3.zip');
-  assert.equal(release.platforms.mac.filename, 'CUTROOM-1.4-Beta-combined-92f0ac3.zip');
+  assert.equal(release.filename, 'CUTROOM-1.5-Beta-combined-952e9de.zip');
+  assert.equal(release.platforms.windows.filename, 'CUTROOM-1.5-Beta-Windows-952e9de.zip');
+  assert.equal(release.platforms.mac.filename, 'CUTROOM-1.5-Beta-combined-952e9de.zip');
   assert.equal(release.platforms.mac.filename, release.filename);
   assert.equal(release.platforms.mac.folder,'mac', 'Mac uses the shared combined archive mac folder');
   assert.equal(linksTo(html, release.url).length, 2); // Optional combined ZIP help link, separate from the Mac button.
@@ -56,10 +56,10 @@ test('the 1.4 beta uses exact Windows, shared Mac/combined and source downloads'
   assert.match(html, /Mac uses the combined ZIP\. Extract it, open mac, then run START CUTROOM\.command beside App\./);
   assert.match(region('details', 'install-help'), /The optional combined ZIP has exactly two folders: windows and mac/);
   const source = release.source_archive;
-  assert.equal(source.filename, 'SOURCE-92f0ac3.zip');
+  assert.equal(source.filename, 'SOURCE-952e9de.zip');
   for (const url of [source.url, `/downloads/${source.filename}`, `/downloads/${source.filename}.sha256`]) assert.equal(linksTo(html,url).length,1);
   assert.equal(downloadEntries(release).length,3);
-  assert.match(html, /1\.4 Beta · Clip mixing and version history/);
+  assert.match(html, /1\.5 Beta · Compare draft passages/);
   const update = region('details', 'update-status');
   assert.match(update, /lightweight proxies/);
   assert.match(update, /Make proxy.*on disk/);
@@ -75,9 +75,9 @@ test('the 1.4 beta uses exact Windows, shared Mac/combined and source downloads'
 
 test('download metadata pins a dated release and preserves Expo mirrors and provenance', () => {
   const release = JSON.parse(readFileSync(new URL('./release.json', import.meta.url), 'utf8'));
-  assert.equal(release.github_release.tag, 'v1.4-beta-20261215-studio1');
-  assert.equal(release.github_release.previous_public_tag, 'v1.3-beta-20261214-review1');
-  assert.equal(release.github_release.tag_commit, '92f0ac3de4735026fbe718e50c3b5124ecf33103');
+  assert.equal(release.github_release.tag, 'v1.5-beta-20261215-drafts1');
+  assert.equal(release.github_release.previous_public_tag, 'v1.4-beta-20261215-studio1');
+  assert.equal(release.github_release.tag_commit, '952e9de60ace0db95846c5d4c0c6e67ab8203cde');
   assert.equal(release.github_release.package_bytes_changed, true);
   assert.equal(release.github_release.url, `${repository}/releases/tag/${release.github_release.tag}`);
   for (const entry of downloadEntries(release)) {
@@ -91,10 +91,10 @@ test('public beta retains exact automated native provenance and visible pending 
   assertPublishable(release);
   assert.equal(release.release_state,'beta');
   assert.equal(release.full_release_qualified,false);
-  assert.equal(release.source_commit,'92f0ac3de4735026fbe718e50c3b5124ecf33103');
-  assert.equal(release.github_release.tag,'v1.4-beta-20261215-studio1');
-  assert.equal(release.native_validation.run_id,49501512786);
-  assert.equal(release.validated_pr_head,'acdccf6a7bc54348bb363f22495591d7d706f0f4');
+  assert.equal(release.source_commit,'952e9de60ace0db95846c5d4c0c6e67ab8203cde');
+  assert.equal(release.github_release.tag,'v1.5-beta-20261215-drafts1');
+  assert.equal(release.native_validation.run_id,49514133583);
+  assert.equal(release.validated_pr_head,'2a529e9d390c9ac462e5245f1b424041a452cf65');
   assert.equal(release.native_validation.head_commit,release.validated_pr_head);
   assert.equal(release.native_validation.application_source_commit,release.source_commit);
   assert.equal(release.native_validation.transcription_run,false);
@@ -104,11 +104,11 @@ test('public beta retains exact automated native provenance and visible pending 
     assert.equal(checks.offline_checks_passed,undefined);
     for (const key of ["status", "launcher_health_and_api", "restart_persistence", "repeat_launch", "different_data_port_collision", "source_audio_and_caption_checks", "offline_ready_setup", "installed_packages_unchanged"]) assert.equal(checks.installation_checks[key],'passed');
     assert.equal(checks.installation_checks.unicode_and_spaces_path,true);
-    assert.equal(checks.feature_tests_passed,357);
+    assert.equal(checks.feature_tests_passed,361);
     assert.equal(checks.required_cases_passed,50);
     assert.equal(checks.skipped,0);
     assert.equal(checks.source_audio_and_caption_checks,'passed');
-    assert.equal(checks.job_id,architecture === 'arm64' ? 152393101692 : 152393101091);
+    assert.equal(checks.job_id,architecture === 'arm64' ? 152436225675 : 152436225445);
     for (const gate of ['fresh_app_install','missing_pip_recovery','restart_persistence']) assert.equal(checks[gate],'passed');
     assert.equal(checks.combined_archive_sha256,release.sha256);
   }
@@ -322,6 +322,31 @@ test('the workspace tour follows the editor order and stays readable without scr
   assert.match(css, /\.tour-tabs\{display:none\}/);
   assert.match(script, /setAttribute\('role', 'tablist'\)/);
   for (const key of ['ArrowLeft', 'ArrowRight', 'Home', 'End']) assert.match(script, new RegExp(`'${key}'`));
+});
+
+test('draft review compares the same three source lists in English and Hebrew without JavaScript', () => {
+  const tour = region('section', 'compare');
+  const styles = readFileSync(new URL('./public/landing.css', import.meta.url), 'utf8');
+  assert.equal((tour.match(/name="demo-draft"/g) || []).length, 3);
+  assert.equal((tour.match(/ checked/g) || []).length, 1);
+  assert.match(tour, /value="draft" checked/);
+  assert.match(tour, /<legend[^>]+data-he="[^"]*[\u0590-\u05ff]/);
+  assert.match(styles, /@supports not selector\(:has\(\*\)\)[^{]*\{[^}]+\}\s*\.draft-view\s*\{display:block/);
+  for (const [id, label, seconds] of [['draft','Draft','6.0'], ['removed','Left out','4.5'], ['added','New','1.0']]) {
+    const choice = tour.split(`value="${id}"`)[1].split('</label>')[0];
+    assert.match(choice, /data-he="[^"]*[\u0590-\u05ff]/);
+    assert.ok(choice.includes(`>${label}</span><bdi>${seconds} s</bdi>`));
+    assert.ok(styles.includes(`:has([value="${id}"]:checked) [data-cut="${id}"]`));
+    const view = tour.split(`data-cut="${id}"`)[1].split('</figure>')[0];
+    const src = `/assets/comparison-${id}.png`;
+    assert.ok(view.includes(`href="${src}" data-screenshot`));
+    assert.ok(view.includes(`src="${src}"`));
+    assert.match(view, /data-he-alt="[^"]*[\u0590-\u05ff]/);
+    assert.match(view, /<figcaption data-he="[^"]*[\u0590-\u05ff]/);
+    const png = readFileSync(new URL('./public' + src, import.meta.url));
+    assert.equal(png.subarray(1, 4).toString(), 'PNG');
+    assert.ok(view.includes(`width="${png.readUInt32BE(16)}" height="${png.readUInt32BE(20)}"`));
+  }
 });
 
 test('every gallery image links to the exact same full-resolution PNG', () => {
@@ -628,7 +653,7 @@ test('current release discloses archival screenshots and preserves preceding Nov
   assert.equal(release.historical_native_validation.find(row=>row.release_tag==='v1.3-beta-20261108-studio1').native_validation.run_id,42489336008);
   assert.equal(release.historical_native_validation.find(row=>row.release_tag==='v1.3-beta-20261111-gray1').native_validation.run_id,42965402773);
   const retained = JSON.parse(readFileSync(new URL('./retained-downloads.json', import.meta.url),'utf8'));
-  assert.equal(retained.length,66);
+  assert.equal(retained.length,69);
   for (const entry of retained) {
     assert.ok(new URL(entry.url).protocol==='https:');
     assert.match(entry.sha256,/^[a-f0-9]{64}$/);
@@ -676,7 +701,7 @@ test('studio finish stays local, preserves real imagery and has bounded responsi
    assert.match(clips,new RegExp(`data-workspace="${workspace}"[^>]*><img src="/assets/studio-${image}\\.png\\?v=20261128-clips2"`));
  }
  const landing=readFileSync(new URL('./public/landing.css',import.meta.url),'utf8');
- assert.match(html,/href="\/landing\.css\?v=20261215-mix14"/);
+ assert.match(html,/href="\/landing\.css\?v=20261215-drafts15"/);
  assert.doesNotMatch(landing,/@import|url\(['"]?https?:/);
  assert.match(landing,/@media\s*\(prefers-reduced-motion:\s*reduce\)/);
  assert.match(html,/Real interface · 12 December 2026/);
