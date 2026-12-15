@@ -70,3 +70,18 @@ test('same model row-layout change cannot adopt a stale anchor',()=>{const f=fix
 test('viewport resize during draw does not report a successful old-width restoration',()=>{const f=fixture();f.onDraw=n=>{if(n===1)f.t.scroll.clientWidth=450};assert.equal(f.t.restoreEditingViewport(snapshot(f)),false)});
 
 test('pending selection-zoom callback refuses restoration without clearing or invoking it',()=>{const f=fixture(),after=()=>{f.t.scroll.scrollLeft=999};f.t.afterDraw=after;const before=f.state();assert.equal(f.t.captureEditingViewport(),null);assert.equal(f.t.restoreEditingViewport(snapshot(f)),false);untouched(f,before);assert.equal(f.t.afterDraw,after)});
+
+test("restoring a zoomed view accounts for the rail without accepting unrelated layout shifts",()=>{
+  const f=fixture(), t=f.t;
+  let height=0;
+  t.overview={get railHeight(){return height;},clear(){}};
+  const initial=t.scroll.clientHeight;
+  f.onDraw=()=>{height=t.zoom>1?26:0;t.scroll.clientHeight=initial-height;t.scroll.scrollTop=t.scroll.scrollTop;};
+  t.zoom=1;f.paint();
+  assert.equal(t.restoreEditingViewport(snapshot(f,{zoom:4,leftTime:15})),true);
+  assert.equal(t.scroll.clientHeight,initial-26);
+  assert.equal(t.restoreEditingViewport(snapshot(f,{zoom:1,leftTime:0})),true);
+  assert.equal(t.scroll.clientHeight,initial);
+  t.overview.applying=true;
+  assert.equal(t.captureEditingViewport(),null);
+});

@@ -1,5 +1,13 @@
 # Your first edit in CUTROOM
 
+## Navigate the timeline in 1.8 Beta
+
+1. Select an imported clip, a group, a caption or a range. With nothing selected, park on a shot in the active track. Choose **Focus** or press **Shift+F**. Choose **Back** or press it again to return to your previous view.
+2. When zoomed in, drag the window below the tracks or click the rail to pan. The yellow line marks the playhead. **Center** brings it into view. With the rail focused use Left or Right, hold Shift for a full window, or use Home and End. **Fit** shows everything. Changing zoom manually clears the saved view.
+3. Press **G** in the editor, type **01:24**, **+12f** or **-2s**, then press Enter. **Esc** cancels. Frame offsets use the project output rate. Jumps outside the edit leave the playhead in place.
+
+Focus, panning and editing the time field pause playback. They leave the cut and export unchanged.
+
 ## Adjust one shot in 1.7 Beta
 
 1. In **Edited video**, pause on the frame you want to change. Open **Edit**, then **Effects**. Under **Clip picture**, choose **Source A** or **Source B**. Check the clip number and times. The playhead determines the shot, even if a different range is selected.
