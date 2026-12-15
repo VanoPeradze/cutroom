@@ -213,7 +213,7 @@ See the [platform guide](docs/PLATFORMS.md) for exact prerequisites, commands an
 
 ## Beta status
 
-CUTROOM 1.3 Beta is beta software. Start with a short recording, keep your originals, and review captions, AI selections, synchronization, sound and the exported MP4 before publishing. AI drafts need your review; the default YouTube cleanup keeps your recording's order.
+CUTROOM 1.4 Beta is for testing. Start with a short recording, keep your originals, and review captions, AI selections, synchronization, sound and the exported MP4 before publishing. The default YouTube cleanup keeps your recording's order.
 
 With two recordings, confirm that both sources show the same moment. A camera appears only where its track has footage. Added media and custom text do not generally follow source reordering; **Together → Close gaps** moves them with the edit. Saved transcript-caption corrections follow surviving source speech. See [timeline controls and limits](docs/INDEPENDENT_TRACKS.md).
 

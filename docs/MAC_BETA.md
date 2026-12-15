@@ -1,7 +1,7 @@
 # CUTROOM 1.4 Beta for Mac
 
 The same free, MIT-licensed editor, with a separate Mac setup and launcher.
-The separate Mac ZIP contains **START CUTROOM.command**, **START HERE.html**, and **App**. The compatible combined download still contains exactly two folders: **windows** and **mac**.
+The Mac button downloads a combined ZIP with exactly two folders, **windows** and **mac**. Open **mac** to find **START CUTROOM.command**, **START HERE.html**, and **App**.
 
 In **1.4 Beta**, use **Projects** and **Version history** to save a named edit
 before experimenting. Under **Audio**, adjust each clip's level and fades in
