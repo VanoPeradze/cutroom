@@ -1900,7 +1900,7 @@ def create_app(settings: Settings | None = None) -> Flask:
                             try:
                                 original = safe_asset_path(store.project_dir(project_id), selected.get("path"))
                                 preview = safe_asset_path(store.project_dir(project_id), selected.get("preview_path") or selected.get("path"))
-                                if not original.is_file() or not preview.is_file():
+                                if not native_io_path(original).is_file() or not native_io_path(preview).is_file():
                                     raise FileNotFoundError()
                             except (FileNotFoundError, ValueError, TypeError) as error:
                                 raise APIInputError("asset_unavailable", "This project video is unavailable. Retry its import before appending it.", 409) from error
@@ -2403,7 +2403,7 @@ def create_app(settings: Settings | None = None) -> Flask:
         asset = (store.load(project_id).get("assets") or {}).get(asset_id)
         if not asset or asset.get("status") != "ready":
             raise FileNotFoundError(asset_id)
-        path = safe_asset_path(store.project_dir(project_id), asset.get("path"))
+        path = native_io_path(safe_asset_path(store.project_dir(project_id), asset.get("path")))
         if not path.is_file():
             raise FileNotFoundError(asset_id)
         return send_file(path, conditional=True, as_attachment=True, download_name=sanitize_filename(asset.get("name")))

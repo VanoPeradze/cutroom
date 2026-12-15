@@ -47,7 +47,7 @@
 #clipPicture select { width:100%; padding-inline-end:24px; }
 #clipPicture .shot-actions { margin-top:3px; }
 #clipPicture .shot-actions button { flex:1 0 auto; }
-#clipPicture button:enabled:hover, #clipPicture select:enabled:hover { background-color:var(--surface-hover); border-color:var(--focus-ring); }
+#clipPicture button:enabled:not([aria-pressed="true"]):hover, #clipPicture select:enabled:hover { background-color:var(--surface-hover); border-color:var(--focus-ring); }
 #clipPicture button[aria-pressed="true"] { color:var(--on-accent); background:var(--signal); }
 #clipPicture :is(button,select,input):focus-visible { outline:2px solid var(--focus-ring); outline-offset:2px; }
 #clipPicture :is(button,select,input):disabled { cursor:default; opacity:.56; }
