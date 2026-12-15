@@ -13,6 +13,10 @@ The Edit and Clips links switch between two real December 12 screenshots. Each s
 
 The ZIP sizes describe the compressed downloads. First setup can install additional components. Local AI models are separate downloads.
 
+## 1.8 Beta
+
+The [timeline tour](https://cutroom-studio.expo.app/#flow) shows a synthetic two-camera edit from the 1.8 editor. The full-resolution screenshot opens with a click or Enter. Escape returns to the same image. With JavaScript disabled, the link opens the PNG directly. The shortcuts apply in the desktop editor.
+
 ## 1.7 Beta
 
 The [before and after example](https://cutroom-studio.expo.app/#picture) shows the same frame in the editor with and without the effects on clip A2. The top camera keeps its color. Use the two radio buttons to compare, even with JavaScript disabled. The three images come from an isolated demo project in the packaged app.
