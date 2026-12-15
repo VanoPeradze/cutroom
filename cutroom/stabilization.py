@@ -135,6 +135,7 @@ def probe_media(path, settings, *, cancel_check=None):
         width, height = height, width
     return {
         "duration": duration, "video_duration": float(video.get("duration") or duration),
+        "format_start_time": float((payload.get("format") or {}).get("start_time") or 0),
         "audio_duration": float((audio or {}).get("duration") or duration) if audio else 0.,
         "video_start_time": float(video.get("start_time") or 0),
         "audio_start_time": float((audio or {}).get("start_time") or 0),
@@ -146,6 +147,30 @@ def probe_media(path, settings, *, cancel_check=None):
     }
 
 
+def _clip_metadata(metadata, clip_range):
+    """Expected output stream spans after an accurate input seek and trim."""
+    start, length = clip_range
+    if (not all(type(x) in (int, float) and 0 <= x <= MAX_SECONDS for x in (start, length))
+            or not length or start + length > _metadata_number(metadata, "duration") + .001):
+        raise StabilizationError("The selected clip is outside the original recording.")
+    base = _metadata_number(metadata, "format_start_time") + start
+    # The source frame inventory applies only to a whole recording. Check
+    # the output rate, dimensions and trimmed stream durations independently.
+    result = {**metadata, "duration": length, "frame_count": 0}
+    for kind in ("video", "audio"):
+        if kind == "audio" and not metadata.get("has_audio"):
+            continue
+        origin = _metadata_number(metadata, kind + "_start_time") - base
+        first = max(0, origin)
+        end = min(length, origin + _metadata_number(metadata, kind + "_duration"))
+        result[kind + "_start_time"] = first
+        result[kind + "_duration"] = max(0, end - first)
+    if result["video_duration"] * (_metadata_number(result, "fps") or 30) < 2 - 1e-6:
+        raise StabilizationError("Choose a clip with at least two source frames to stabilize.")
+    result["has_audio"] = result.get("audio_duration", 0) > 0
+    return result
+
+
 def stabilize_video(
     source: Path,
     target: Path,
@@ -155,13 +180,16 @@ def stabilize_video(
     *,
     smoothing: int = 15,
     shakiness: int = 5,
+    clip_range: tuple[float, float] | None = None,
 ) -> Path:
     """Create a moderate, CPU-stabilized MP4 copy without overwriting any file.
 
     Smoothing is measured in frames (0–60); shakiness is bounded to 1–10. The
     original video clock is passed through, dimensions remain the same, and AAC
-    or MP3 audio is copied. Other audio is explicitly converted to AAC. Each
-    pass has a duration-based timeout capped at four hours. A failed/cancelled
+    or MP3 audio is copied for full sources. For (start, length) ranges both
+    passes read the same original interval, encoding audio as AAC so a packet
+    before the cut cannot bleed into the clip. Each pass has a duration-based
+    timeout capped at four hours. A failed/cancelled
     operation cleans its private transform data and partial video.
     """
     smoothing = _integer(smoothing, "smoothing", 0, 60)
@@ -194,6 +222,22 @@ def stabilize_video(
         duration = _metadata_number(original, "duration")
         if not 0 < duration <= MAX_SECONDS:
             raise StabilizationError("Choose a video between one frame and four hours long.")
+        seek, trim, audio_trim = [], "", []
+        if clip_range is not None:
+            original = _clip_metadata(original, clip_range)
+            duration = original["duration"]
+            start = clip_range[0]
+            if original["video_start_time"] > 0:
+                # Seeking to the first video keyframe can skip earlier audio
+                # on recordings where the microphone started first.
+                seek = ["-itsoffset", f"{-start:.9f}", "-t", f"{start + duration:.9f}"]
+                if original["has_audio"]:
+                    audio_trim = ["-af", f"atrim=start=0:end={duration:.9f}"]
+            else:
+                seek = ["-ss", f"{start:.9f}", "-t", f"{duration:.9f}"]
+            # Input -t can include one extra packet when -ss lands between
+            # frames. Trim before both filters to keep the next shot out.
+            trim = f"trim=start=0:end={duration:.9f},"
         width, height = int(original["width"]), int(original["height"])
         if min(width, height) < 2 or max(width, height) > 16384 or width * height > 64_000_000:
             raise StabilizationError("The video dimensions are unsupported for stabilization.")
@@ -211,30 +255,37 @@ def stabilize_video(
             work = Path(scratch)
             common = [settings.ffmpeg, "-nostdin", "-hide_banner", "-v", "error",
                       "-threads", str(threads), "-filter_threads", str(threads),
-                      "-protocol_whitelist", "file,pipe", "-i", str(source)]
+                      "-protocol_whitelist", "file,pipe", *seek, "-i", str(source)]
             if progress:
                 progress(.05, "Analyzing camera movement")
             # Request portable text motion data explicitly. The binary default
             # produced inconsistent pass-two corrections on Windows FFmpeg7.1.1.
-            _run(common + ["-map", "0:v:0", "-an", "-vf",
-                          f"vidstabdetect=result=transforms.trf:shakiness={shakiness}:accuracy=15:show=0:fileformat=ascii",
+            inventory = ["-progress", "pipe:1", "-stats_period", "300"] if clip_range is not None else []
+            analysis = _run(common + inventory + ["-map", "0:v:0", "-an", "-vf",
+                          f"{trim}vidstabdetect=result=transforms.trf:shakiness={shakiness}:accuracy=15:show=0:fileformat=ascii",
                           "-fps_mode", "passthrough", "-f", "null", "-"],
                  timeout=timeout, cancel_check=cancel_check, cwd=work, threads=threads)
+            if clip_range is not None:
+                counts = re.findall(r"^frame=\s*(\d+)\s*$", analysis.stdout, re.MULTILINE)
+                if not counts or int(counts[-1]) < 2:
+                    raise StabilizationError("Choose a clip with at least two source frames to stabilize.")
+                original["frame_count"] = int(counts[-1])
             if not (work / "transforms.trf").is_file():
                 raise StabilizationError("FFmpeg did not produce usable stabilization data.")
-            copy_audio = original.get("audio_codec") in COPY_AUDIO_CODECS
+            copy_audio = clip_range is None and original.get("audio_codec") in COPY_AUDIO_CODECS
             if progress:
                 audio_message = "keeping audio unchanged" if copy_audio else "converting audio to AAC"
                 if not original.get("has_audio"):
                     audio_message = "no audio in this source"
                 progress(.5, f"Stabilizing picture; {audio_message}")
             maxshift = min(64, max(1, int(min(width, height) * .1)))
-            expression = (f"vidstabtransform=input=transforms.trf:smoothing={smoothing}:optalgo=gauss:"
+            expression = (f"{trim}vidstabtransform=input=transforms.trf:smoothing={smoothing}:optalgo=gauss:"
                           f"maxshift={maxshift}:maxangle=0.15:crop=black:optzoom=1:interpol=bilinear,format=yuv420p")
             audio = ["-c:a", "copy"] if copy_audio else ["-c:a", "aac", "-b:a", "192k"]
-            _run(common + ["-map", "0:v:0", "-map", "0:a:0?", "-map_metadata", "-1", "-map_chapters", "-1",
+            audio_map = ["-map", "0:a:0?"] if original.get("has_audio") else ["-an"]
+            _run(common + ["-map", "0:v:0", *audio_map, "-map_metadata", "-1", "-map_chapters", "-1",
                           "-vf", expression, "-c:v", "libx264", "-preset", "veryfast", "-crf", "20",
-                          "-threads", str(threads), "-fps_mode", "passthrough", "-enc_time_base:v", "filter", *audio,
+                          "-threads", str(threads), "-fps_mode", "passthrough", "-enc_time_base:v", "filter", *audio_trim, *audio,
                           "-movflags", "+faststart", "-n", str(partial)],
                  timeout=timeout, cancel_check=cancel_check, cwd=work, threads=threads)
             if cancel_check:
@@ -247,6 +298,10 @@ def stabilize_video(
             video_duration = _metadata_number(original, "video_duration") or duration
             nominal_fps = _metadata_number(original, "nominal_fps") or fps
             variable_rate = abs(fps - nominal_fps) > .01
+            # At a VFR cut the nearest available frame can be more than one
+            # average frame away. The two passes must still agree exactly.
+            if clip_range is not None and variable_rate:
+                frame_tolerance *= 2
             frame_count = _metadata_number(original, "frame_count")
             if ((output["width"], output["height"]) != (width, height)
                     or abs(_metadata_number(output, "video_duration") - video_duration) > frame_tolerance

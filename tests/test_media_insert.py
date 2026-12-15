@@ -15,6 +15,29 @@ def unlocked(library_api):
         p=root/relative;p.parent.mkdir(parents=True,exist_ok=True);p.write_bytes(b'Synthetic media')
     return library_api
 
+@pytest.mark.parametrize("action", ["media_append", "media_insert"])
+def test_long_prepared_preview_path(unlocked, action):
+    from cutroom.native_paths import native_io_path
+
+    _, client, store, pid = unlocked
+    value = store.load(pid)
+    asset = value["assets"][ASSET]
+    folder = store.project_dir(pid) / "media" / "assets" / ASSET
+    preview = folder.joinpath(*(["prepared" * 4] * 6), "preview.mp4")
+    asset["preview_path"] = preview.relative_to(store.project_dir(pid)).as_posix()
+    store.save(value)
+    assert len(str(preview)) > 260
+    payload = {"action": action, "asset_id": ASSET, "expected_revision": store.load(pid)["revision"]}
+    if action == "media_insert":
+        payload.update(start=5., source_start=.25, source_end=1.5)
+    endpoint = f"/api/projects/{pid}/manual/edit"
+    assert client.post(endpoint, json=payload).status_code == 409
+    native_io_path(preview.parent).mkdir(parents=True, exist_ok=True)
+    native_io_path(preview).write_bytes(b"synthetic preview")
+    response = client.post(endpoint, json=payload)
+    assert response.status_code == 200, response.get_json()
+
+
 def insert(api,**extra):
     _,client,store,pid=api
     return client.post(f"/api/projects/{pid}/manual/edit",json={"action":"media_insert","asset_id":ASSET,"source_start":.25,"source_end":1.5,"start":5.,"expected_revision":store.load(pid)["revision"],**extra})

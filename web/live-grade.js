@@ -105,7 +105,7 @@ function createLayer(doc, video) {
       }
       // Same box rules as the video (layout fit, framing position and zoom).
       const style = video.ownerDocument.defaultView.getComputedStyle(video);
-      for (const key of ["objectFit", "objectPosition", "transform", "transformOrigin"]) if (canvas.style[key] !== style[key]) canvas.style[key] = style[key];
+      for (const key of ["objectFit", "objectPosition", "transform", "transformOrigin", "filter", "clipPath", "width", "height", "top", "left"]) if (canvas.style[key] !== style[key]) canvas.style[key] = style[key];
       gl.viewport(0, 0, canvas.width, canvas.height);
       gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, frame);
       try { gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, video); } catch { return false; }

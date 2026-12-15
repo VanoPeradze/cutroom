@@ -1,6 +1,8 @@
 # Beta status and limitations
 
-## 1.6 Beta | December 2026
+## 1.7 Beta | December 2026
+
+**Per-shot effects.** Color and motion apply to editable A/B clips before layout crops. Check embedded camera framing and compare a short export against the monitor. CSS color previews approximate FFmpeg. A stabilized copy is a separate, normal-speed asset that uses extra space. Check its framing, especially around abrupt cuts. [Shot guide](USER_GUIDE_EN.md#adjust-one-shot-in-17-beta).
 
 **Playback and sync.** The preview reduces unnecessary seeks across continuous cuts and the timeline does less repeated work. Two cameras may still drift in a busy browser. If playback stutters, try **Proxy**, then check the final export around cuts. Recordings that started at different times still need alignment.
 

@@ -103,6 +103,8 @@ def left_out(project: dict[str, Any]) -> list[str]:
     tracks = manual.get("source_tracks") or {}
     if any(clip.keys() & SOURCE_LEVEL_DEFAULTS.keys() for slot in ("A", "B") for clip in tracks.get(slot, [])):
         notes.append("source clip levels and audio fades")
+    if any(clip.get("picture") for slot in ("A", "B") for clip in tracks.get(slot, [])):
+        notes.append("source clip color and motion")
     if (manual.get("color") or {}).get("look") not in (None, "none"):
         notes.append("colour look")
     return notes

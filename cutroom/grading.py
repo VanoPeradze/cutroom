@@ -1,4 +1,4 @@
-"""Whole-program color grade, 3D LUTs and transform keyframes.
+"""Whole-program and source-clip grades, 3D LUTs and transforms.
 
 Every FFmpeg fragment here is compiled from numbers that were validated and
 clamped first, plus a fixed whitelist of looks. Callers never pass filter text.
@@ -44,14 +44,13 @@ class GradingError(ValueError):
 
 
 def _number(value: Any, name: str, low: float, high: float, *, strict: bool) -> float:
-    if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(float(value)):
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or (isinstance(value, float) and not math.isfinite(value)):
         if strict:
             raise GradingError(f"{name} must be a number.")
         return 0.0 if low <= 0.0 <= high else low
-    number = float(value)
-    if strict and not low <= number <= high:
+    if strict and not low <= value <= high:
         raise GradingError(f"{name} must be between {low:g} and {high:g}.")
-    return min(high, max(low, number))
+    return float(min(high, max(low, value)))
 
 
 def normalize_color(raw: Any, *, strict: bool = False) -> dict[str, Any]:
@@ -85,6 +84,90 @@ def normalize_color(raw: Any, *, strict: bool = False) -> dict[str, Any]:
 
 def color_is_neutral(color: dict[str, Any]) -> bool:
     return color["look"] == "none" and not color["lut_id"] and all(abs(color[key]) < 1e-4 for key in SLIDERS)
+
+
+CLIP_MOTIONS = ("still", "push_in", "pull_out", "pan_left", "pan_right")
+CLIP_PICTURE_FIELDS = frozenset({"look", *SLIDERS, "motion", "amount"})
+
+
+def clip_picture(raw: Any, *, patch: dict[str, Any] | None = None) -> dict[str, Any] | None:
+    """Validate stored state, or update public controls without exposing phase handles."""
+    if not isinstance(raw, dict) or raw.keys() - CLIP_PICTURE_FIELDS - {"from", "to"}:
+        raise GradingError("Invalid source clip picture settings.")
+    if patch is not None:
+        if not isinstance(patch, dict) or patch.keys() - CLIP_PICTURE_FIELDS:
+            raise GradingError("Only look, color sliders, motion and amount can be adjusted on a clip.")
+        if not patch:
+            return None
+        if "motion" in patch and patch["motion"] != raw.get("motion"):
+            raw = {key: value for key, value in raw.items() if key in CLIP_PICTURE_FIELDS}
+        raw = {**raw, **patch}
+    motion = raw.get("motion", "still")
+    if motion not in CLIP_MOTIONS:
+        raise GradingError("Choose a supported clip motion.")
+    grade = normalize_color({key: raw[key] for key in ("look", *SLIDERS) if key in raw}, strict=True)
+    amount = _number(raw.get("amount", .12), "picture.amount", .01, .5, strict=True)
+    if motion == "still" and color_is_neutral(grade):
+        return None
+    result = {key: grade[key] for key in ("look", *SLIDERS)}
+    result.update(motion=motion, amount=round(amount, 4) if motion != "still" else .12)
+    if motion != "still" and ("from" in raw or "to" in raw):
+        # A trim may extend a one-frame animation out to a 24-hour edit.
+        start = _number(raw.get("from"), "motion start", -1e7, 1e7, strict=True)
+        end = _number(raw.get("to"), "motion end", -1e7, 1e7, strict=True)
+        if end <= start:
+            raise GradingError("Clip motion must advance in edit order.")
+        if start != 0 or end != 1:
+            result.update({"from": start, "to": end})
+    return result
+
+
+def picture_window(clip: dict[str, Any], left: float, right: float) -> dict[str, Any]:
+    """Resample the original ramp on the old edit clock. Clamp only at playback.
+
+    This preserves the visible motion when splitting, trimming or extending a
+    piece. Undoing a trim with the handles can reveal the original ramp again.
+    """
+    picture = clip["picture"]
+    if picture["motion"] == "still" or (left == clip["start"] and right == clip["end"]):
+        return picture
+    begin = picture.get("from", 0)
+    rate = (picture.get("to", 1) - begin) / (clip["end"] - clip["start"])
+    return {**picture, "from": round(begin + (left - clip["start"]) * rate, 12),
+            "to": round(begin + (right - clip["start"]) * rate, 12)}
+
+
+def _scale_and_crop(width: int, height: int, scaled_w: str, scaled_h: str, x: str, y: str,
+                    *, exact: bool) -> str:
+    # FFmpeg's crop keeps iw/ih from its first input frame. Recompute each
+    # margin using the same clock as scale so the anchor does not drift.
+    return (f"scale=w='{scaled_w}':h='{scaled_h}':eval=frame:flags=bicubic,"
+            f"crop={width}:{height}:x='({scaled_w}-{width})*({x})':y='({scaled_h}-{height})*({y})'"
+            f"{':exact=1' if exact else ''},setsar=1")
+
+
+def clip_picture_filter(clip: dict[str, Any], first_frame: int, fps: int, width: int, height: int) -> str:
+    """Apply this occurrence to its decoded frames, before any layout crop."""
+    picture = clip.get("picture")
+    if not picture:
+        return ""
+    grade = color_filter(picture)
+    chain = f",{grade}" if grade else ""
+    motion = picture["motion"]
+    if motion != "still":
+        # n starts at zero in both filters. The scale is even-sized and the
+        # crop restores the exact input size before this shot is concatenated.
+        begin = picture.get("from", 0)
+        rate = (picture.get("to", 1) - begin) / (clip["end"] - clip["start"])
+        offset = begin + (first_frame / fps - clip["start"]) * rate
+        progress = f"clip({offset:.16f}+n*{rate / fps:.16f},0,1)"
+        phase = progress if motion == "push_in" else f"(1-{progress})" if motion == "pull_out" else "1"
+        x = progress if motion == "pan_right" else f"(1-{progress})" if motion == "pan_left" else "0.5"
+        zoom = f"(1+{picture['amount']:.4f}*{phase})"
+        scaled_w = f"2*floor({width // 2}*{zoom}+0.5000001)"
+        scaled_h = f"2*floor({height // 2}*{zoom}+0.5000001)"
+        chain += "," + _scale_and_crop(width, height, scaled_w, scaled_h, x, "0.5", exact=True)
+    return chain
 
 
 def lut_path(project_dir: Path, color: dict[str, Any]) -> Path | None:
@@ -254,5 +337,5 @@ def keyframe_transform_filter(
         zoom = f"({zoom})*if({gate},{punch_zoom:.3f},1)"
     x = _piecewise([(row["time"], row["x"]) for row in rows], "t")
     y = _piecewise([(row["time"], row["y"]) for row in rows], "t")
-    return (f"scale=w='2*trunc({width}*({zoom})/2)':h='2*trunc({height}*({zoom})/2)':eval=frame:flags=bicubic,"
-            f"crop={width}:{height}:x='(iw-ow)*({x})':y='(ih-oh)*({y})',setsar=1")
+    return _scale_and_crop(width, height, f"2*trunc({width}*({zoom})/2)", f"2*trunc({height}*({zoom})/2)",
+                           x, y, exact=False)

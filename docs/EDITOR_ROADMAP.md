@@ -2,7 +2,7 @@
 
 ## Working toward 2.0
 
-The 1.6 beta reduces redundant seeks at continuous splits and repeated work during timeline updates. Long-session performance still needs review on a range of machines. The 1.5 beta added source A comparison and continuous passage playback. Human evaluation across languages is still open. The 1.4 beta introduced per-clip levels and fades, independent sound from imported video, local version history, delivery gap checks and speech-aware cut boundaries. These are the next release decisions, in priority order. They describe work still to qualify.
+The 1.7 beta adds clip-level color, motion, comparison and stabilization of a source interval. Check real handheld recordings, embedded cameras and different display profiles before relying on the preview. The 1.6 beta reduces redundant seeks at continuous splits and repeated work during timeline updates. Long-session performance still needs review on a range of machines. The 1.5 beta added source A comparison and continuous passage playback. Human evaluation across languages is still open. The 1.4 beta introduced per-clip levels and fades, independent sound from imported video, local version history, delivery gap checks and speech-aware cut boundaries. These are the next release decisions, in priority order. They describe work still to qualify.
 
 | Milestone | What an editor should be able to do | How to check it |
 | --- | --- | --- |

@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/version-1.6%20Beta-1bd9ce?style=flat-square" alt="Version 1.6 Beta"></a>
+  <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/version-1.7%20Beta-1bd9ce?style=flat-square" alt="Version 1.7 Beta"></a>
   <a href="docs/BETA_STATUS.md"><img src="https://img.shields.io/badge/status-beta-d6c247?style=flat-square" alt="Beta software"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-a38bd0?style=flat-square" alt="MIT license"></a>
   <a href="docs/PLATFORMS.md"><img src="https://img.shields.io/badge/platforms-Windows%20%7C%20macOS%20%7C%20Linux%20(source)-2b3740?style=flat-square" alt="Windows, macOS and Linux from source"></a>
@@ -33,7 +33,11 @@
 
 ## What's new
 
-**1.6 Beta** reduces unnecessary jumps during A/B playback when a split continues the same recording. Each side of the cut remains editable. On a busy timeline, try **Proxy** for lighter playback and **Original** to inspect detail. Export uses the original files. [Step across a cut in the demo](https://cutroom-studio.expo.app/#sync).
+**1.7 Beta · One shot at a time.** Park the playhead on a clip, open **Edit** and choose **Effects**. Pick **Source A** or **Source B** in **Clip picture**. Try a slow push in, adjust the color and click **Show before** to compare. **Copy** and **Paste** transfer the look and motion without changing the cut or sound.
+
+**Stabilize footage** can process just the shot at the playhead. It makes a separate copy you can place from the media pool. [Read the short guide](docs/USER_GUIDE_EN.md#adjust-one-shot-in-17-beta).
+
+**Two-camera playback** reduces unnecessary jumps during A/B playback when a split continues the same recording. Each side of the cut remains editable. On a busy timeline, try **Proxy** for lighter playback and **Original** to inspect detail. Export uses the original files. [Step across a cut in the demo](https://cutroom-studio.expo.app/#sync).
 
 **Hear what a saved draft would leave out.** Open the draft review, choose **Left out** or **New**, then **Play all**. Return to **Draft** to hear the proposed passages. These previews use source A in recording order. Your current edit stays in place until you apply the draft. [See the same recording in all three views](https://cutroom-studio.expo.app/#compare).
 
@@ -217,7 +221,7 @@ See the [platform guide](docs/PLATFORMS.md) for exact prerequisites, commands an
 
 ## Beta status
 
-CUTROOM 1.6 Beta is for testing. Start with a short recording, keep your originals, and review captions, AI selections, synchronization, sound and the exported MP4 before publishing. The default YouTube cleanup keeps your recording's order.
+CUTROOM 1.7 Beta is for testing. Start with a short recording, keep your originals, and review captions, AI selections, synchronization, sound and the exported MP4 before publishing. The default YouTube cleanup keeps your recording's order.
 
 With two recordings, confirm that both sources show the same moment. A camera appears only where its track has footage. Added media and custom text do not generally follow source reordering; **Together → Close gaps** moves them with the edit. Saved transcript-caption corrections follow surviving source speech. See [timeline controls and limits](docs/INDEPENDENT_TRACKS.md).
 

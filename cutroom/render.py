@@ -17,7 +17,7 @@ from .config import Settings
 from .caption_items import caption_items, caption_lines, _anchor_overlap
 from .captions import build_ass, build_srt, normalize_caption_settings, automatic_caption_plan
 from .composition import chroma_video_targets, select_embedded_candidate, source_chroma_key
-from .grading import color_filter, keyframe_transform_filter, lut_path, normalize_color, normalize_keyframes
+from .grading import clip_picture_filter, color_filter, keyframe_transform_filter, lut_path, normalize_color, normalize_keyframes
 from .effects import build_chroma_key_nodes, chroma_key_capability, compile_automatic_effects
 from .frame_rates import project_export_fps, with_export_options
 from .range_export import ExportRange, validate_range
@@ -1137,11 +1137,16 @@ def _source_track_master(project: dict[str, Any], slot: str, *, audio: bool, out
                 chain = (f"[{prefix}in{real_index}]trim=start={source_start:.9f}:end={source_start + length * speed + 1/fps:.9f},"
                          f"setpts=(PTS-STARTPTS)/{speed:.9f},fps={fps},scale={width}:{height},setsar=1,"
                          f"tpad=stop_mode=clone:stop_duration={length + 2/fps:.9f}")
-            filters.append(f"{chain},trim=end_frame={frames},settb=1/{fps},setpts=N,format=yuv420p[{label}]")
+            picture = clip_picture_filter(clip, start, fps, width, height)
+            filters.append(f"{chain},trim=end_frame={frames},settb=1/{fps},setpts=N{picture},format=yuv420p[{label}]")
         if source_start is not None:
             real_index += 1
     concat = "".join(f"[{prefix}piece{i}]" for i in range(len(pieces)))
-    filters.append(f"{concat}concat=n={len(pieces)}:v={0 if audio else 1}:a={1 if audio else 0}[{output}]")
+    # A single-frame concat segment has no second timestamp for FFmpeg to
+    # infer its duration. Its successor can therefore get the very same PTS.
+    reclock = not audio and any(end - start == 1 for start, end, *_ in pieces)
+    clock = f",settb=1/{fps},setpts=N" if reclock else ""
+    filters.append(f"{concat}concat=n={len(pieces)}:v={0 if audio else 1}:a={1 if audio else 0}{clock}[{output}]")
     return filters
 
 
@@ -1309,6 +1314,10 @@ def build_filter_graph(project: dict[str, Any], width: int, height: int, caption
         f"tpad=stop_mode=clone:stop_duration={2 / fps:.6f},"
         f"fps={fps},trim=end_frame={output_frames},settb=1/{fps},setpts=N"
     )
+    if any(item["_end_frame"] - item["_start_frame"] == 1 for item in plan):
+        # Camera/layout cuts have a second concat after the A/B masters.
+        # Keep a one-frame shot distinct before fps can discard equal PTS.
+        finalize_video = f"settb=1/{fps},setpts=N,{finalize_video}"
     filters: list[str] = []
     video_inputs = {entry.target: entry.label("v") for entry in inventory.inputs("source")}
     image_inputs = inventory.background_labels()

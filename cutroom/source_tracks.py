@@ -12,6 +12,7 @@ import uuid
 from typing import Any
 
 from .frame_rates import EXPORT_FPS_CHOICES, project_export_fps
+from .grading import GradingError, clip_picture, picture_window
 
 
 MIN_CLIP_SECONDS = 0.08
@@ -218,6 +219,13 @@ def _validate_clip(project: dict[str, Any], slot: str, item: Any) -> dict[str, A
         if not (0 <= crop["x"] <= 1 and 0 <= crop["y"] <= 1 and 1 <= crop["zoom"] <= 3):
             raise SourceTrackError("Clip framing must stay within the supported focus and zoom range")
         result["crop"] = crop
+    if "picture" in item:
+        try:
+            picture = clip_picture(item["picture"])
+        except GradingError as exc:
+            raise SourceTrackError(str(exc)) from exc
+        if picture:
+            result["picture"] = picture
     return result
 
 
@@ -233,6 +241,8 @@ def _source_piece(clip: dict[str, Any], left: float, right: float) -> dict[str, 
     piece = {**clip, "start": left, "end": right,
              "source_start": round(clip["source_start"] + left - start, 9),
              **_shift_video_start(clip, left - start)}
+    if "picture" in clip:
+        piece["picture"] = picture_window(clip, left, right)
     if "fade_in" in clip or "fade_out" in clip:
         for at in (left, right):
             if _inside_source_fade(clip, at):
@@ -242,6 +252,16 @@ def _source_piece(clip: dict[str, Any], left: float, right: float) -> dict[str, 
         if right < end - EPSILON:
             piece.pop("fade_out", None)
     return piece
+
+
+def _trim_source_clip(clip: dict[str, Any], start: float, end: float, source_start: float) -> None:
+    """Keep the picture clock and the visible motion tied to the retained footage."""
+    delta = source_start - clip["source_start"]
+    if "picture" in clip:
+        left = clip["start"] + delta
+        clip["picture"] = picture_window(clip, left, left + end - start)
+    clip.update(**_shift_video_start(clip, delta), start=start, end=end, source_start=source_start)
+    _fit_source_fades(clip)
 
 
 def _fit_source_fades(clip: dict[str, Any]) -> None:
@@ -425,8 +445,7 @@ def prepare_source_track_edit(project: dict[str, Any], payload: dict[str, Any]) 
             clip["start"] = start
         else:
             source_start = _number(payload.get("source_start"), "source_start")
-            clip.update(**_shift_video_start(clip, source_start - clip["source_start"]), start=start, end=_number(payload.get("end"), "end"), source_start=source_start)
-            _fit_source_fades(clip)
+            _trim_source_clip(clip, start, _number(payload.get("end"), "end"), source_start)
     normalized = _validated(project, slot, updated)
     if normalized == current:
         return None

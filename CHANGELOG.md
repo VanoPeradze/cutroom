@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-12-15 | 1.7 Beta
+
+- Adjust color and animate a single A/B shot. Compare the saved change, copy it, or reset it. Splits and trims preserve the visible part of the movement.
+- Stabilize the original interval under the playhead into a separate local MP4 with its own audio when present.
+- Keep one-frame cuts in the exported sequence and maintain the zoom anchor as the scale changes.
+- Keep both media import controls visible in narrower panels.
+
 ## 2026-12-15 | 1.6 Beta
 
 - A/B playback avoids unnecessary jumps when two adjacent clips continue the same recording. Splits remain independent, so you can still trim, move and mix each clip.

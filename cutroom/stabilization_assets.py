@@ -1,6 +1,7 @@
 """Prepare a source-pinned stabilization copy as an ordinary local media asset."""
 from __future__ import annotations
 
+import math
 from pathlib import Path
 from typing import Any
 
@@ -10,6 +11,43 @@ from .stabilization import StabilizationError, stabilize_video
 
 
 SOURCE_CHANGED_MESSAGE = "The original source changed or is unavailable. Start a new stabilized copy from the current source."
+
+
+def stabilization_clip(project, slot: str, clip_id: str) -> dict:
+    """Resolve the displayed clip ID against the saved, revision-checked edit."""
+    from .sequence import editor_sequence_snapshot
+    from .source_tracks import SourceTrackError
+
+    try:
+        snapshot = editor_sequence_snapshot(project)
+    except SourceTrackError as exc:
+        raise StabilizationError("The edit timeline is unavailable. Reopen the project.") from exc
+    clips = snapshot["source_tracks"][slot] if snapshot else []
+    clip = next((row for row in clips if row["id"] == clip_id), None)
+    if not clip:
+        raise StabilizationError("This clip is no longer on that track. Select it again.")
+    # This is raw footage, so the copy uses the picture's source interval at
+    # native speed. A retimed tail can hold the final frame past the source.
+    source = project["sources"][slot]
+    start = clip.get("video_source_start", clip["source_start"])
+    length = (clip["end"] - clip["start"]) * clip.get("video_speed", 1)
+    duration = min(length, float(source["duration"]) - start)
+    window = {"id": clip_id, "start": start, "duration": round(duration, 9)}
+    _validate_clip_window(source, window)
+    return window
+
+
+def _validate_clip_window(source, window):
+    # A retry uses the pinned interval even if the timeline has since moved.
+    # A damaged descriptor must never fall back to a full-recording copy.
+    if (not isinstance(window, dict) or not isinstance(window.get("id"), str) or not window["id"]
+            or any(type(window.get(k)) not in (int, float) or not 0 <= window[k] <= 4 * 3600
+                   for k in ("start", "duration"))
+            or window["start"] + window["duration"] > float(source["duration"]) + 1e-8):
+        raise StabilizationError("This clip has no usable picture. Choose another clip.")
+    fps = float(source.get("fps") or 30)
+    if not math.isfinite(fps) or fps <= 0 or window["duration"] * fps < 2 - 1e-6:
+        raise StabilizationError("Choose a clip with at least two source frames to stabilize.")
 
 
 def pinned_stabilization_source(project_dir: Path, project: dict[str, Any], descriptor: Any) -> Path:
@@ -34,6 +72,8 @@ def pinned_stabilization_source(project_dir: Path, project: dict[str, Any], desc
         raise StabilizationError(SOURCE_CHANGED_MESSAGE) from exc
     if fingerprint != {"size": stat.st_size, "mtime_ns": stat.st_mtime_ns}:
         raise StabilizationError(SOURCE_CHANGED_MESSAGE)
+    if "clip" in descriptor:
+        _validate_clip_window(source, descriptor["clip"])
     return path
 
 
@@ -83,7 +123,9 @@ def prepare_stabilized_asset(context, project_id: str, asset_id: str, store, set
             # Failed attempts clean their own output. Never overwrite a file that
             # was added independently or a previously completed copy.
             raise StabilizationError("This copy's output already exists. Start a new stabilized copy.")
-        stabilize_video(source, target, settings,
+        clip = descriptor.get("clip")
+        window = {"clip_range": (clip["start"], clip["duration"])} if clip else {}
+        stabilize_video(source, target, settings, **window,
                         progress=lambda value, message: context.update(.7 * max(0, min(1, float(value))), message),
                         cancel_check=context.check_cancelled)
         generated.append(target)

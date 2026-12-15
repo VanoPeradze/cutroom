@@ -9,9 +9,16 @@ export class StabilizationStudio {
     this.node.dataset.editorShortcuts = 'off';
     this.node.innerHTML = `
       <summary>Stabilize footage <span>Local copy</span></summary>
-      <p class="media-help">Smooth camera shake in a separate copy. Edges may be cropped; your original footage and edit stay unchanged.</p>
+      <p class="media-help">Smooth camera shake in a separate copy. Stabilization may crop the edges. Your edit stays unchanged.</p>
       <div class="stabilization-controls">
         <label>Footage<select data-stabilize-source aria-label="Footage to stabilize"></select></label>
+        <label>Range<select data-stabilize-range aria-label="Range to stabilize">
+          <option value="source">Full recording</option>
+          <option value="clip">Clip at playhead</option>
+        </select></label>
+      </div>
+      <p class="media-help" data-stabilize-span hidden></p>
+      <div class="stabilization-controls">
         <button type="button" data-stabilize-create>Create stabilized copy</button>
       </div>
       <p class="media-status" data-stabilize-status role="status" aria-live="polite">Checking local stabilization support…</p>
@@ -19,18 +26,54 @@ export class StabilizationStudio {
       <a class="stabilization-download" data-stabilize-download hidden>Download stabilized copy</a>`;
     root.append(this.node);
     this.source = this.node.querySelector('[data-stabilize-source]');
+    this.scope = this.node.querySelector('[data-stabilize-range]');
+    this.span = this.node.querySelector('[data-stabilize-span]');
     this.create = this.node.querySelector('[data-stabilize-create]');
     this.status = this.node.querySelector('[data-stabilize-status]');
     this.retry = this.node.querySelector('[data-stabilize-check]');
     this.download = this.node.querySelector('[data-stabilize-download]');
     this.create.onclick = () => this.createCopy();
-    this.source.onchange = () => this.render();
+    this.node.ontoggle = () => { if (this.node.open) this.render(); };
+    this.source.onchange = this.scope.onchange = () => this.render();
     this.retry.onclick = () => this.checkCapability();
     this.render();
     this.checkCapability();
   }
 
   project() { return this.options.project(); }
+
+  selection(time) {
+    if (this.scope?.value !== 'clip') return {};
+    if (this.options.sourceMode?.()) return {issue:'Switch to Edited video to choose a clip.'};
+    const slot = this.source.value, project = this.project();
+    const clips = project?.editor_sequence?.source_tracks?.[slot];
+    if (!clips?.length) return {issue:`Add a clip to track ${slot} or choose Full recording.`};
+    const at = time ?? this.options.time();
+    // Match the timeline's half-open clip edges, including fractional frames.
+    const fps = Number(project.settings?.fps) || 30;
+    const frame = Math.round(at * fps) / fps;
+    const arrived = edge => at >= edge || (Math.abs(at - frame) <= 5.1e-10 && Math.abs(edge - frame) <= 5.1e-10);
+    let lo = 0, hi = clips.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >>> 1;
+      if (arrived(clips[mid].start)) lo = mid + 1;
+      else hi = mid;
+    }
+    const clip = clips[lo - 1];
+    if (!clip || arrived(clip.end)) return {issue:`Move the playhead onto a clip on track ${slot}.`};
+    const source = project.sources?.[slot], start = clip.video_source_start ?? clip.source_start;
+    if (!source || !clip.id || !Number.isFinite(start)) return {issue:'This clip is unavailable. Choose another clip.'};
+    const end = Math.min(source.duration, start + (clip.end - clip.start) * (clip.video_speed ?? 1));
+    if (!Number.isFinite(end) || (end - start) * (source.fps || 30) < 2 - 1e-6)
+      return {issue:'Choose a clip with at least two source frames to stabilize.'};
+    return {id:clip.id, start, end, index:lo};
+  }
+
+  updateCursor(time) {
+    if (!this.node.open || this.scope.value !== 'clip' || this.uploading || this.starting) return;
+    const {id, issue} = this.selection(time);
+    if (id !== this.lastClip || issue !== this.lastIssue) this.render(time);
+  }
 
   async checkCapability() {
     if (this.checking || this.uploading) return;
@@ -53,7 +96,7 @@ export class StabilizationStudio {
     }
   }
 
-  render() {
+  render(time) {
     const project = this.project();
     if (this.activeProjectId !== project?.id) {
       this.activeProjectId = project?.id;
@@ -76,51 +119,90 @@ export class StabilizationStudio {
       if (choices.includes(selected)) this.source.value = selected;
       this.sourceKey = key;
     }
-    const preparation = project?.sources?.[this.source.value]?.preparation;
+    const slot = this.source.value;
+    const source = project?.sources?.[slot];
+    const preparation = source?.preparation;
     const ready = !preparation || preparation === 'ready';
     const busy = this.starting || this.uploading || this.options.busy();
-    this.source.disabled = busy || !choices.length;
-    this.create.disabled = busy || this.checking || !choices.length || !ready || !this.capability?.available;
+    const shot = this.pendingShot ?? this.selection(time);
+    this.lastClip = shot.id;
+    this.lastIssue = shot.issue;
+    this.span.hidden = this.scope.value !== 'clip';
+    if (!this.span.hidden) {
+      this.span.textContent = shot.issue ||
+        `${slot}${shot.index} · Source ${shot.start.toFixed(3)}–${shot.end.toFixed(3)} s · ${(shot.end-shot.start).toFixed(3)} s. Original picture and sound at 1×, before timeline effects or holds.`;
+    }
+    this.source.disabled = this.scope.disabled = busy || !choices.length;
+    this.create.disabled = busy || this.checking || !choices.length || !ready || !!shot.issue || !this.capability?.available;
     this.create.textContent = this.uploading ? 'Creating copy…' : 'Create stabilized copy';
     this.retry.disabled = this.checking || busy;
-    if (this.downloadProjectId !== project?.id) {
-      this.download.hidden = true;
-      this.download.removeAttribute('href');
-    }
+    const asset = project?.assets?.[this.downloadId];
+    const show = !this.starting && !shot.issue && asset?.status === 'ready' && asset.download_url &&
+      this.downloadProjectId === project.id && this.downloadSlot === slot && this.downloadGeneration === source?.generation &&
+      this.downloadShot?.id === shot.id && this.downloadShot?.start === shot.start && this.downloadShot?.end === shot.end;
+    this.download.hidden = !show;
+    if (show) this.download.href = asset.download_url;
+    else this.download.removeAttribute('href');
   }
 
   async createCopy() {
     if (this.starting || this.uploading || this.options.busy() || !this.capability?.available) return;
     const projectId = this.project()?.id;
     const slot = this.source.value;
-    if (!projectId || !this.project()?.sources?.[slot]) return;
+    const source = this.project()?.sources?.[slot];
+    if (!projectId || !source || (source.preparation && source.preparation !== 'ready')) return;
+    const generation = source.generation;
+    const viewToken = this.options.viewToken?.();
+    const sameView = () => this.project()?.id === projectId && this.options.viewToken?.() === viewToken;
+    const cursor = this.options.time?.();
+    const shot = this.selection(cursor);
+    if (shot.issue) { this.render(); return; }
+    this.pendingShot = shot;
     this.starting = true;
     this.options.pause();
     this.download.hidden = true;
     this.render();
     try {
       if (this.options.flush && !(await this.options.flush())) return;
+      if (!sameView()) return;
       this.uploading = true;
       this.options.busyChanged?.();
       this.render();
       await this.options.flushSettings(projectId);
-      if (this.project()?.id !== projectId) return;
+      if (!sameView()) return;
+      const current = this.selection();
+      if (!this.project().sources?.[slot] || generation !== this.project().sources[slot].generation ||
+          current.issue || current.id !== shot.id || current.start !== shot.start || current.end !== shot.end)
+        throw new Error('The footage or playhead changed. Review the selected range and try again.');
       this.status.textContent = 'Creating a local copy. Use Stop process to cancel.';
       const result = await this.options.api(`/api/projects/${encodeURIComponent(projectId)}/stabilize`, {
-        method: 'POST', body: JSON.stringify({slot, expected_revision: this.project().revision}),
+        method: 'POST', body: JSON.stringify({slot, expected_revision: this.project().revision, ...(shot.id ? {clip_id:shot.id} : {})}),
       });
-      await this.options.acceptUpload(result, projectId);
-      if (this.project()?.id !== projectId) return;
+      try {
+        await this.options.acceptUpload(result, projectId);
+      } finally {
+        // The upload refresh rebuilds the viewer at time zero, including
+        // after cancellation. Return to this shot only in the original view.
+        if (shot.id && sameView() && !this.options.sourceMode?.() && !this.options.playing?.()
+            && this.project().sources?.[slot]?.generation === generation && this.selection(cursor).id === shot.id)
+          this.options.restoreCursor?.(cursor);
+      }
+      if (!sameView()) return;
       const asset = this.project().assets?.[result.asset_id];
       if (asset?.status !== 'ready' || !asset.download_url) throw new Error('The copy is not ready. Retry it in the media library.');
       this.download.href = asset.download_url;
       this.download.download = asset.name || 'stabilized.mp4';
       this.download.hidden = false;
       this.downloadProjectId = projectId;
+      this.downloadSlot = slot;
+      this.downloadId = result.asset_id;
+      this.downloadGeneration = generation;
+      this.downloadShot = shot;
       this.status.textContent = 'Ready in the media library. Download the copy, or add it as extra footage. Your original edit is unchanged.';
     } catch (error) {
-      if (this.project()?.id === projectId) this.status.textContent = error.message || 'The copy could not be created. Your original is unchanged.';
+      if (sameView()) this.status.textContent = error.message || 'The copy could not be created. Your original is unchanged.';
     } finally {
+      this.pendingShot = null;
       this.uploading = false;
       this.starting = false;
       this.render();

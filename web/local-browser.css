@@ -23,7 +23,15 @@
 .local-import-open { white-space:nowrap; }
 /* Media pool technical line (resolution, frame rate, codec). */
 .library-tech { display:block; color:var(--paper-dim); font-size:10.5px; font-variant-numeric:tabular-nums; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-/* Keep the pool title whole next to both import buttons. */
+/* Keep both actions reachable in a narrow or resized media pool. */
+#studioShelfMedia { container-type:inline-size; }
+@container (max-width: 228px) {
+  #advancedPanel #studioShelf #studioShelfMedia .shelf-heading:has(.local-import-open) {
+    flex-wrap:wrap; height:auto; padding-block:6px;
+  }
+  #studioShelfMedia .shelf-heading:has(.local-import-open) h3 { min-width:100%; }
+  #studioShelfMedia .shelf-heading .shelf-add { flex:1 0 auto; }
+}
 #studioShelfMedia .shelf-heading:has(.local-import-open) h3 { flex:1 0 auto; white-space:nowrap; }
 /* The technical line gets its own row under name and duration. */
 #studioShelfMedia[data-library-view] :is(.source-library-card,.media-asset):has(> .library-tech) { grid-template-rows:auto auto auto; }
