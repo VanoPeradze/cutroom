@@ -53,6 +53,10 @@ html[dir=rtl] .cutting-room .hero h1 {letter-spacing:-.035em;line-height:1.12}
 .draft-view a {display:block;cursor:zoom-in;border-radius:13px}
 .draft-view img {width:100%;height:auto;display:block;border-radius:inherit}
 .draft-view figcaption {margin-block-start:14px;max-width:none;font-size:15px;min-height:4.75em}
+.sync-tour .draft-picks {grid-template-columns:repeat(2,minmax(0,1fr))}
+.sync-tour .draft-view a + a {margin-block-start:8px}
+.sync-tour:has([value="before"]:checked) [data-cut="before"],
+.sync-tour:has([value="after"]:checked) [data-cut="after"],
 .draft-tour:has([value="draft"]:checked) [data-cut="draft"],
 .draft-tour:has([value="removed"]:checked) [data-cut="removed"],
 .draft-tour:has([value="added"]:checked) [data-cut="added"] {display:block}
