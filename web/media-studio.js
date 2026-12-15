@@ -2398,10 +2398,30 @@ export class MediaStudio {
     }
     item.analyser.disconnect(); item.analyser.connect(bus.gain); item.busRole = role;
   }
-  syncPlayer(item, time, speed, playing, gain = 0) {
-    const element = item.element; element.playbackRate = speed * (this.options?.rate?.() || 1); element.preservesPitch = true;
+  originalClock() {
+    for (const slot of ['A','B']) {
+      const item = this.players.get(slot === 'A' ? 'source' : 'source:B');
+      const el = item?.element;
+      if (!item?.wanted || !item.sourceId || item.pending || !el || el.paused || el.seeking ||
+          el.ended || el.readyState < 3 || el.playbackRate !== 1 || el.muted ||
+          !(Number(item.gain?.gain?.value ?? el.volume) > 0)) continue;
+      const time = el.currentTime;
+      const previous = item.sampleTime;
+      item.sampleTime = time;
+      if (Number.isFinite(previous) && time > previous && time - previous < .15) return {slot,id:item.sourceId,offset:item.sourceOffset,time};
+    }
+    return null;
+  }
+  syncPlayer(item, time, speed, playing, gain = 0, forceSeek = false) {
+    const element = item.element, rate = speed * (this.options?.rate?.() || 1);
+    if (element.playbackRate !== rate) element.playbackRate = rate;
+    if (!element.preservesPitch) element.preservesPitch = true;
     if (item.gain) item.gain.gain.value = gain; else element.volume = Math.max(0,Math.min(1,gain*10**(Number(this.mixer().master_db||0)/20)));
-    if (Math.abs(element.currentTime-time) > (playing ? .12 : 1e-6)) { try { element.currentTime = Math.max(0,time); this.meterResetUntil = performance.now()+120; } catch {} }
+    const offset = Math.abs(element.currentTime - time);
+    const exact = forceSeek || !playing || (element.paused && !item.wanted);
+    if (exact ? offset > 1e-6 : !element.seeking && offset > .12) {
+      try { element.currentTime = Math.max(0,time); this.meterResetUntil = performance.now()+120; } catch {}
+    }
     item.wanted = playing;
     if (!playing) { item.token++; element.pause(); return; }
     if (element.paused && !item.pending) {
@@ -2411,13 +2431,16 @@ export class MediaStudio {
   }
   sync(time, playing, source = {}) {
     const editTime = source.sourceMode ? this.options.time?.() : time;
-    this.updateSplitAvailability(editTime);
-    this.updateTrimAvailability(editTime);
-    this.updateDuplicateAvailability(editTime);
-    this.updateMoveAvailability(editTime);
-    this.updateSlipAvailability();
-    this.updateSourceMatchAvailability(editTime);
-    this.syncFrameEditor();
+    if (!playing || source.forceSeek || !(Math.abs(editTime - this.lastControlTime) < .065)) {
+      this.lastControlTime = editTime;
+      this.updateSplitAvailability(editTime);
+      this.updateTrimAvailability(editTime);
+      this.updateDuplicateAvailability(editTime);
+      this.updateMoveAvailability(editTime);
+      this.updateSlipAvailability();
+      this.updateSourceMatchAvailability(editTime);
+      this.syncFrameEditor();
+    }
     const project = this.project();
     if(playing||source.sourceMode)this.clipOpacity?.release();
     if(this.clipOpacity?.open){
@@ -2457,7 +2480,7 @@ export class MediaStudio {
         const motion=visualMotion(clip,clipTime),barsOnly=stillContainMatte(item,asset,clip,motion);
         item.frame.style.background=clip.fit==='contain'&&!barsOnly ? '#000':'transparent';
         Object.assign(item.element.style,{objectFit:clip.fit === 'contain' ? 'contain':'cover',transform:motion});
-        if (asset.kind === 'video') { item.element.muted = true; const target = Number(clip.video_source_start ?? clip.source_start ?? 0)+local*speed; this.syncPlayer(item,Math.min(target,Math.max(0,Math.min(asset.duration,Number.isFinite(item.element.duration)?item.element.duration:asset.duration)-1e-6)),speed,playing && target < asset.duration,0); }
+        if (asset.kind === 'video') { item.element.muted = true; const target = Number(clip.video_source_start ?? clip.source_start ?? 0)+local*speed; this.syncPlayer(item,Math.min(target,Math.max(0,Math.min(asset.duration,Number.isFinite(item.element.duration)?item.element.duration:asset.duration)-1e-6)),speed,playing && target < asset.duration,0,source.forceSeek); }
         if (asset.kind === 'video' && this.options.chromaPreview) {
           const settings=project.manual?.chroma_key?.[clip.asset_id];
           if(settings?.enabled || item.chroma) {
@@ -2472,7 +2495,7 @@ export class MediaStudio {
         const rate = asset.kind === 'video' ? 1 : speed, target=Number(clip.source_start||0)+local*rate;
         item.role=clip.role||'music';
         const mixClip = this.options.clipMix?.(clip, null) ?? clip;
-        this.syncPlayer(item,target,rate,playing && target < asset.duration,mediaGain(mixClip,mixer,clipTime,levels[clip.track_id])*soloGain(item.role)*(item.role==='music' ? this.duckGain:1));
+        this.syncPlayer(item,target,rate,playing && target < asset.duration,mediaGain(mixClip,mixer,clipTime,levels[clip.track_id])*soloGain(item.role)*(item.role==='music' ? this.duckGain:1),source.forceSeek);
       }
     }
     // Each original has its own decoder. Keep its key stable when the other
@@ -2482,7 +2505,15 @@ export class MediaStudio {
       const key=input.slot === 'B' ? 'source:B' : 'source';
       const item=this.player(key,'audio',input.url,'source'); active.add(key);
       item.role='source';
-      this.syncPlayer(item,input.point.sourceTime,1,playing,(mixer.source_muted ? 0 : 10**(Number(mixer.source_db||0)/20))*(input.level ?? 1)*soloGain('source'));
+      // Original sound stays at 1x even for retimed pictures. A change in
+      // source offset is a real edit, including cuts shorter than 120 ms.
+      const clip = input.point.clip;
+      const offset = clip ? Number(clip.source_start) - Number(clip.start) : null;
+      const jump = offset != null && item.sourceOffset != null && Math.abs(offset-item.sourceOffset) > 1e-7;
+      if (jump || source.forceSeek || !playing || !item.wanted) item.sampleTime = null;
+      item.sourceId = clip?.id;
+      item.sourceOffset = offset;
+      this.syncPlayer(item,input.point.sourceTime,1,playing,(mixer.source_muted ? 0 : 10**(Number(mixer.source_db||0)/20))*(input.level ?? 1)*soloGain('source'),jump || source.forceSeek);
     }
     for (const [key,item] of this.players) if (!active.has(key)) this.releasePlayer(key,item);
     this.updateMeters(playing);

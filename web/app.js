@@ -14,14 +14,14 @@ import { planLayerGroupMove, planLayerGroupRemove, planLayerGroupDuplicate, veri
 import { planLayerGroupFrame, verifyLayerGroupFrame } from "./layer-group-frame.js?v=20261117-match-frame3-detach1";
 import { planLayerGroupRelocate, verifyLayerGroupRelocate } from "./layer-group-tracks.js?v=20261116-track-levels2-detach1";
 import { applyTranslations, dictionaries } from "./i18n.js?v=1.2-beta";
-import { TimelineView, formatTime, editableClips, timelineDuration, sequenceBlocks, sequenceGaps, sequenceGapClosureIssue, rippleMoveStart, sourceClipLevel } from "./timeline.js?v=20261117-editing-context1-markers1-precision1-codes1-sound1-mix2";
-import { MediaStudio, libraryInsertReadiness, libraryAssetUsage, readLibraryShotMarks } from "./media-studio.js?v=20261117-audio-source1-mixer1-roll1-slide1-take1-ow1-sourceview1-opacity1-ripplechapter1-matchseam1-sourcedrag1-frame1-voiceclean1-tech1-handoff1-sound1-mix2";
+import { TimelineView, formatTime, editableClips, timelineDuration, sequenceBlocks, sequenceGaps, sequenceGapClosureIssue, rippleMoveStart, sourceClipLevel } from "./timeline.js?v=20261117-editing-context1-markers1-precision1-codes1-sound1-mix2-playback16";
+import { MediaStudio, libraryInsertReadiness, libraryAssetUsage, readLibraryShotMarks } from "./media-studio.js?v=20261117-audio-source1-mixer1-roll1-slide1-take1-ow1-sourceview1-opacity1-ripplechapter1-matchseam1-sourcedrag1-frame1-voiceclean1-tech1-handoff1-sound1-mix2-playback16";
 import { initMediaFrameEditor } from "./viewer-transform.js?v=20261116-transform2";
-import { initTimelineMediaDrop } from "./timeline-media-drop.js?v=20261117-editing-context1-sourcedrag1-detach1";
+import { initTimelineMediaDrop } from "./timeline-media-drop.js?v=20261117-editing-context1-sourcedrag1-detach1-playback16";
 import { StabilizationStudio } from "./stabilization-studio.js?v=1.2-beta";
 import { ChromaStudio } from "./chroma-studio.js?v=20261116-layer-locks4";
 import { ChromaPreview } from "./chroma-preview.js?v=1.2-beta";
-import { SourceReview } from "./source-review.js?v=20261117-editing-context1";
+import { SourceReview } from "./source-review.js?v=20261117-editing-context1-playback16";
 import { initWorkspace } from "./workspace.js?v=20261116-workspace2-console1-firstrecording1";
 import { initRangeAudition } from "./range-audition.js?v=20261214-cut-review1";
 import { initReviewMarkers, reviewMarkerRows } from "./review-markers.js?v=20261117-1";
@@ -41,7 +41,7 @@ import { AudioThresholdView } from "./audio-meter.js?v=20261112-workbench1";
 import { initWelcome, workflowSettings, cloudProviderName } from "./welcome.js?v=20261119-manual-entry1";
 import { initTranscriptionEngine } from "./transcription-engine.js?v=20261111";
 import { initLocalModels } from "./local-models.js?v=1.2-beta";
-import { trackClips, trackAt, hasSourceTracks, SourceTimelineClock } from "./source-tracks.js?v=20261215-frame2";
+import { trackClips, trackAt, hasSourceTracks, SourceTimelineClock } from "./source-tracks.js?v=20261215-frame2-playback16";
 import { initTrackProtection } from "./track-protection.js?v=1.2-beta";
 import { TextStudio } from "./text-studio.js?v=20261116-caption-preview3";
 import { initNumericScrub } from "./numeric-scrub.js?v=20261116-move2";
@@ -731,12 +731,15 @@ function previewOriginalTime(project, slot, point, defaultSlot) {
   return enabled === true ? point.sourceTime : null;
 }
 
-function updateMediaPreview() {
+function updateMediaPreview(frameTime) {
+  // Use the same timeline sample for both picture and sound. A long UI
+  // update between two reads of the clock can otherwise straddle a cut.
+  const sampled = Number.isFinite(frameTime);
   updateChromaPlayback();
-  updateTextPreview();
-  state.colorMotion?.sync(colorMotionOutputTime());
+  updateTextPreview(sampled && state.preview.playing, frameTime);
+  state.colorMotion?.sync(sampled ? sourceToOutputTime(frameTime) : colorMotionOutputTime());
   if (!state.mediaStudio || !state.project?.draft) return;
-  const project = playbackProject(), time = previewPlaybackTime(), sourceMode = previewUsesSourceTime();
+  const project = playbackProject(), time = sampled ? frameTime : previewPlaybackTime(), sourceMode = previewUsesSourceTime();
   const mixer = sourceMixerSettings(), defaultSlot = mixer.audioSlot || "A";
   const independent = previewUsesIndependentTracks(), originals = [];
   if (!sourceMode) for (const slot of independent ? ["A", "B"] : [defaultSlot]) {
@@ -748,7 +751,7 @@ function updateMediaPreview() {
     originals.push({slot, point, url:sourceMediaUrl(project.sources[slot]), hasAudio:true, level});
   }
   state.mediaStudio.sync(sourceMode ? time : sourceToOutputTime(time),state.preview.playing && !state.rangeAudition?.preparing,
-    {sourceMode, originals});
+    {sourceMode, originals, forceSeek: Boolean(state.preview.seeking)});
   if (!sourceMode) { elements.previewA.muted = true; elements.previewB.muted = true; }
 }
 
@@ -789,9 +792,13 @@ function initializeTextStudio() {
   });
 }
 
-function updateTextPreview() {
+function updateTextPreview(playbackFrame = false, frameTime) {
   if (!state.textStudio) return;
-  state.textStudio.sync(previewTimelineTime(), previewUsesSourceTime());
+  const sourceMode = previewUsesSourceTime();
+  state.textStudio.sync(!sourceMode && Number.isFinite(frameTime) ? frameTime : previewTimelineTime(), sourceMode);
+  // The text editor's preview callback invalidates the timeline on edits.
+  // A clock tick only changes which captions are on screen.
+  if (playbackFrame === true) return;
   if (state.timeline && state.project) {
     const project = editorProject();
     state.timeline.project = { ...project, manual: { ...project.manual, text_clips: state.textStudio.clips(false) } };
@@ -8198,6 +8205,13 @@ function setPreviewPlaying(playing) {
   state.preview.playing = playing;
   if(transportChanged){state.trackLift?.sync();state.mediaStudio?.clipOpacity?.refresh();state.markedLayers?.sync();}
   if(!playing)requestEditingPositionCapture();
+  if (transportChanged && !playing && state.project?.draft && Number.isFinite(state.preview.editCursor)) {
+    renderSplitAvailability(state.preview.editCursor);
+    renderDuplicateAvailability(state.preview.editCursor);
+    renderLayerGroupControls(state.preview.editCursor);
+    state.mediaStudio?.rollCut?.refresh();
+    state.mediaStudio?.updateLibraryAvailability?.(state.preview.editCursor);
+  }
   updateMediaPreview();
   elements.previewStage.classList.toggle("playing", playing);
   elements.playButton.textContent = playing ? "❚❚" : "▶";
@@ -8263,15 +8277,20 @@ function previewTimelineTime() {
   return mapped ?? (state.preview.editCursorProject === state.project.id ? state.preview.editCursor || 0 : 0);
 }
 
-function publishPreviewPlayhead(time, editTime) {
+function publishPreviewPlayhead(time, editTime, rolling = false) {
   if(!state.preview.playing)requestEditingPositionCapture();
   const mapped = editTime ?? (previewUsesSourceTime() && state.project?.editor_sequence ? previewSourceToEditTime(time) : time);
   if (mapped == null) return;
   state.preview.editCursor = Math.max(0, Math.min(editorDuration(), Number(mapped) || 0));
   state.preview.editCursorProject = state.project?.id;
-  state.timeline?.setPlayhead?.(state.preview.editCursor);
+  state.timeline?.setPlayhead?.(state.preview.editCursor, rolling && state.preview.playing && !previewUsesSourceTime());
   state.rangeAudition?.updateCursor?.(state.preview.editCursor);
   state.clipSound?.updateCursor?.(state.preview.editCursor);
+  // The cursor and sound follow every frame. Selection actions and library
+  // buttons can update at a lower rate while rolling, immediately on pause.
+  if (rolling && state.preview.playing && Math.abs(state.preview.editCursor - state.preview.controlTime) < .065
+      && elements.studioPanelFraming?.hidden !== false) return;
+  state.preview.controlTime = state.preview.editCursor;
   state.mediaStudio?.rollCut?.refresh();
   if (state.project?.editor_sequence && elements.studioPanelFraming?.hidden === false && !state.framingDraft && !state.manualEditBusy) {
     const slot = elements.cropSourceSelect?.value || "A", scope = framingScope(slot);
@@ -8295,6 +8314,20 @@ function tickIndependentPreview() {
   const duration = timelineDuration(project);
   const finalTime = previewUsesSourceTime() ? duration : Number(project.draft?.keep_ranges?.at(-1)?.end ?? duration);
   let time = clock.time();
+  // The playhead still owns gaps, holds and seeking. During continuous
+  // playback an advancing original sound can gently correct wall-clock
+  // drift without changing the pitch or moving the playhead backwards.
+  if (!previewUsesSourceTime() && !state.rangeAudition?.preparing && clock.rate === 1) {
+    const sample = state.mediaStudio?.originalClock?.();
+    if (sample) {
+      const point = trackAt(project, sample.slot, time, sourceMixerSettings().syncOffset);
+      const clip = point?.clip;
+      if (clip && clip.id === sample.id && time >= clip.start + .03 && time < clip.end - .03 &&
+          Math.abs(clip.source_start - clip.start - sample.offset) < 1e-7) {
+        time = clock.follow(sample.time - sample.offset, time);
+      }
+    }
+  }
   const loopTarget = state.rangeAudition?.next(time);
   if (loopTarget === false) { pauseAllMedia(); return; }
   if (loopTarget?.stop) { pauseAllMedia(); seekPreview(loopTarget.at); return; }
@@ -8321,7 +8354,7 @@ function tickIndependentPreview() {
   }
   syncSecondaryPreview(time);
   updatePreviewUI(time);
-  publishPreviewPlayhead(time);
+  publishPreviewPlayhead(time, undefined, true);
   state.preview.frame = requestAnimationFrame(tickIndependentPreview);
 }
 
@@ -8336,8 +8369,6 @@ function syncIndependentMedia(slot, point, needed, forceSeek = false, sourceSlot
     if (!video.paused) video.pause();
     return;
   }
-  const changedClip = state.preview[clipKey] !== point.clip.id;
-  state.preview[clipKey] = point.clip.id;
   const speed = Number(point.clip.video_speed) || 1;
   const rawPictureTime = Number(point.clip.video_source_start ?? point.clip.source_start) + (point.sourceTime-point.clip.source_start)*speed;
   const source = playbackProject()?.sources?.[sourceSlot];
@@ -8348,8 +8379,40 @@ function syncIndependentMedia(slot, point, needed, forceSeek = false, sourceSlot
   // player at the last picture would also pause the selected source audio.
   const nativeAudioClock = !video.muted && speed === 1 && Math.abs(rawPictureTime - point.sourceTime) < .000001;
   const pictureTime = retimed && !nativeAudioClock ? Math.max(0, Math.min(rawPictureTime, limit > 0 ? Math.max(0,limit-.04) : rawPictureTime)) : point.sourceTime;
-  video.playbackRate = speed * shuttleRate();
-  if (forceSeek || changedClip || Math.abs(video.currentTime - pictureTime) > .12) {
+  // A split can create a new clip without changing the source clock.
+  // Keep that decoder running. Only skip a boundary seek when both the
+  // edit AND the source are adjacent, in this same media generation.
+  const previous = state.preview[clipKey];
+  const clip = point.clip;
+  const mediaStart = Number(clip.video_source_start ?? clip.source_start);
+  const sameSource = previous && previous.project === state.project && previous.slot === sourceSlot
+    && previous.url === video.src && previous.generation === source?.generation;
+  const changed = !sameSource || previous.id !== clip.id || previous.start !== clip.start || previous.retimed !== retimed
+    || previous.mediaStart !== mediaStart || previous.speed !== speed || previous.end !== clip.end;
+  const continuous = changed && sameSource && state.preview.playing && !video.paused
+    && !previous.retimed && !retimed && previous.end === clip.start
+    && Math.abs(previous.mediaEnd - mediaStart) < 1e-7;
+  if (changed) state.preview[clipKey] = {
+    project:state.project, slot:sourceSlot, url:video.src, generation:source?.generation,
+    id:clip.id, start:clip.start, end:clip.end, mediaStart, speed, retimed,
+    mediaEnd:mediaStart + (clip.end - clip.start) * speed,
+  };
+  const error = pictureTime - video.currentTime;
+  const distance = Math.abs(error);
+  const running = state.preview.playing && !state.rangeAudition?.preparing;
+  // An explicit seek or discontinuity supersedes an in-flight seek. Ordinary
+  // ticks must let the decoder finish, especially with long GOP recordings.
+  const reposition = forceSeek || (changed && !continuous) ||
+    (!video.seeking && distance > (running ? .14 : 1e-6));
+  const rate = speed * shuttleRate();
+  // Correct small clock errors gradually, only on muted 1x picture.
+  // Never change the sound, shuttle speed or a user's retime to chase drift.
+  const steer = !reposition && running && !video.paused && !video.seeking &&
+    video.muted && !retimed && rate === 1 && distance > .012;
+  const correction = steer ? Math.sign(error) * (distance > .04 ? .06 : .025) : 0;
+  const desiredRate = rate + correction;
+  if (Math.abs((video.playbackRate || 1) - desiredRate) > .0001) video.playbackRate = desiredRate;
+  if (reposition) {
     try { video.currentTime = pictureTime; } catch { /* loadedmetadata/timeupdate can retry. */ }
   }
   if (retimed && !nativeAudioClock && limit > 0 && rawPictureTime >= limit-.035) {
@@ -8426,32 +8489,37 @@ function syncSecondaryPreview(globalTime) {
       : requiresB && !sourceBAvailable ? "A" : requestedCamera;
   refreshEmbeddedCropControls(camera);
   const stage = elements.previewStage;
-  applyPreviewPipGeometry(stage);
-  stage.classList.remove(
-    "layout-stacked", "layout-side_by_side", "layout-pip", "layout-embedded_stack",
-    "screen-slot-a", "screen-slot-b", "primary-screen", "primary-camera", "pip-inset-a", "pip-inset-b",
-    "first-slot-a", "first-slot-b", "primary-slot-a", "primary-slot-b",
-  );
   const primarySlot = mixer.primaryRole === "camera" ? mixer.cameraSlot : mixer.screenSlot;
-  const firstShare = mixer.firstSlot === primarySlot ? 70 : 30;
-  stage.style.setProperty("--stack-first-share", `${firstShare}%`);
-  stage.style.setProperty("--stack-fit", mixer.stackFit);
-  stage.classList.add(
-    `screen-slot-${mixer.screenSlot.toLowerCase()}`,
-    `primary-${mixer.primaryRole}`,
-    `first-slot-${mixer.firstSlot.toLowerCase()}`,
-    `primary-slot-${primarySlot.toLowerCase()}`,
-  );
+  const layoutKey = [camera, mixer.primaryRole, mixer.screenSlot, mixer.firstSlot, primarySlot, mixer.stackFit].join(":");
+  const layoutChanged = !state.preview.playing || stage.dataset?.playbackLayout !== layoutKey;
+  if (layoutChanged) {
+    if (stage.dataset) stage.dataset.playbackLayout = layoutKey;
+    stage.classList.remove(
+      "layout-stacked", "layout-side_by_side", "layout-pip", "layout-embedded_stack",
+      "screen-slot-a", "screen-slot-b", "primary-screen", "primary-camera", "pip-inset-a", "pip-inset-b",
+      "first-slot-a", "first-slot-b", "primary-slot-a", "primary-slot-b",
+    );
+    const firstShare = mixer.firstSlot === primarySlot ? 70 : 30;
+    stage.style.setProperty("--stack-first-share", `${firstShare}%`);
+    stage.style.setProperty("--stack-fit", mixer.stackFit);
+    stage.classList.add(
+      `screen-slot-${mixer.screenSlot.toLowerCase()}`,
+      `primary-${mixer.primaryRole}`,
+      `first-slot-${mixer.firstSlot.toLowerCase()}`,
+      `primary-slot-${primarySlot.toLowerCase()}`,
+    );
+  }
+  if (layoutChanged || camera === "pip") applyPreviewPipGeometry(stage);
   let showA = true, showB = false;
   const singleSlot = camera === "screen" ? mixer.screenSlot : camera === "camera" ? mixer.cameraSlot : camera;
   if (singleSlot === "B" && sourceB) { showA = false; showB = true; }
-  if (camera === "stacked") { showA = true; showB = true; stage.classList.add("layout-stacked"); }
-  if (camera === "embedded_stack") { showA = true; showB = true; stage.classList.add("layout-embedded_stack"); }
-  if (camera === "side_by_side") { showA = true; showB = true; stage.classList.add("layout-side_by_side"); }
+  if (camera === "stacked") { showA = true; showB = true; if (layoutChanged) stage.classList.add("layout-stacked"); }
+  if (camera === "embedded_stack") { showA = true; showB = true; if (layoutChanged) stage.classList.add("layout-embedded_stack"); }
+  if (camera === "side_by_side") { showA = true; showB = true; if (layoutChanged) stage.classList.add("layout-side_by_side"); }
   if (camera === "pip") {
-    showA = true; showB = true; stage.classList.add("layout-pip");
+    showA = true; showB = true; if (layoutChanged) stage.classList.add("layout-pip");
     const baseSlot = mixer.primaryRole === "screen" ? mixer.screenSlot : mixer.cameraSlot;
-    stage.classList.add(`pip-inset-${baseSlot === "A" ? "b" : "a"}`);
+    if (layoutChanged) stage.classList.add(`pip-inset-${baseSlot === "A" ? "b" : "a"}`);
   }
   if (camera === "gap") { showA = false; showB = false; }
   elements.previewA.hidden = !showA;
@@ -8521,15 +8589,21 @@ function syncSecondaryPreview(globalTime) {
     syncIndependentMedia("A", pointA, showA || !elements.previewA.muted, state.preview.seeking);
     syncIndependentMedia("B", pointB, showB || !elements.previewB.muted, state.preview.seeking, embeddedB ? "A" : "B");
     state.preview.currentCamera = camera;
-    updateMediaPreview();
+    updateMediaPreview(globalTime);
     return;
   }
   const needsBPlayback = (showB || audioFromB) && Boolean(elements.previewB.src);
-  elements.previewA.playbackRate = shuttleRate(); elements.previewB.playbackRate = shuttleRate();
+  for (const video of [elements.previewA,elements.previewB]) {
+    if (video.playbackRate !== shuttleRate()) video.playbackRate = shuttleRate();
+  }
   if (needsBPlayback) {
     const desired = camera === "embedded_stack" ? globalTime : sourceB ? globalTime - offset : globalTime;
     const withinSource = camera === "embedded_stack" || sourceBAvailable;
-    if (withinSource && Math.abs(elements.previewB.currentTime - desired) > .16) elements.previewB.currentTime = desired;
+    const exact = state.preview.seeking || !state.preview.playing || elements.previewB.paused;
+    if (withinSource && (exact || !elements.previewB.seeking) &&
+        Math.abs(elements.previewB.currentTime - desired) > (exact ? 1e-6 : .12)) {
+      elements.previewB.currentTime = desired;
+    }
     if (withinSource && state.preview.playing && !elements.previewA.paused && elements.previewB.paused) elements.previewB.play().catch(() => {});
     if (elements.previewA.paused && !elements.previewB.paused) elements.previewB.pause();
     if (!withinSource && !elements.previewB.paused) elements.previewB.pause();
@@ -8537,7 +8611,7 @@ function syncSecondaryPreview(globalTime) {
     elements.previewB.pause();
   }
   state.preview.currentCamera = camera;
-  updateMediaPreview();
+  updateMediaPreview(globalTime);
 }
 
 function cameraAt(time) {

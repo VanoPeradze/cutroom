@@ -399,6 +399,7 @@ export class TimelineView {
     canvas.addEventListener("lostpointercapture", (event) => this.pointerCancel(event));
     canvas.addEventListener("pointerleave", () => { if (!this.gesture) { this.hoverTime = null; this.snapGuide = null; this.clearBladeHover(); this.clearMediaTrimHover(); this.clearMediaSlipHover(); this.clearMediaMoveHover(); this.scheduleDraw(); } });
     canvas.addEventListener("keydown", (event) => this.keyDown(event));
+    canvas.addEventListener("contextrestored", () => this.scheduleDraw());
     scroll.addEventListener("wheel", (event) => this.handleWheel(event), { passive: false });
     scroll.addEventListener("scroll", () => this.scheduleDraw(), { passive: true });
     canvas.addEventListener("dblclick", (event) => this.doubleClick(event));
@@ -1007,7 +1008,7 @@ export class TimelineView {
     return true;
   }
 
-  setPlayhead(time) {
+  setPlayhead(time, playback = false) {
     this.playhead = Math.max(0, Number(time) || 0);
     if (this.selectionCursor != null && Math.abs(this.playhead - this.selectionCursor) > .0001) {
       this.selectionCursor = null;
@@ -1015,7 +1016,7 @@ export class TimelineView {
     }
     this.updateAccessiblePlayhead();
     this.followPlayhead();
-    this.scheduleDraw();
+    this.scheduleDraw(null, playback);
   }
 
   updateAccessiblePlayhead() {
@@ -1646,21 +1647,50 @@ export class TimelineView {
     return { duration, viewport, width, px: width / Math.max(duration, .001) };
   }
 
-  scheduleDraw(after = null) {
+  scheduleDraw(after = null, playback = false) {
     // Preserve the latest explicit post-draw focus while coalescing playhead,
     // pointer, resize, and image updates into the already scheduled frame.
     if (after) this.afterDraw = after;
-    if (this.raf !== null) return;
+    // A full repaint always wins, even when a playback tick comes last.
+    if (this.raf !== null) {
+      if (!playback) this.playbackFrame = false;
+      return;
+    }
+    this.playbackFrame = playback;
     this.raf = requestAnimationFrame(() => {
       this.raf = null;
-      this.draw();
+      this.draw(this.playbackFrame);
       const after = this.afterDraw;
       this.afterDraw = null;
       after?.();
     });
   }
 
-  draw() {
+  // During playback only the playhead moves. Keep the pixels underneath it
+  // in a narrow canvas instead of cloning a potentially 16-megapixel surface.
+  // All edits and view changes use the regular full paint path.
+  savePlayheadStrip(x, dpr, view) {
+    const canvas = this.canvas;
+    const margin = Math.ceil(7 * dpr) + 1;
+    const left = Math.max(0, Math.floor(x * dpr) - margin);
+    const width = Math.min(canvas.width - left, 2 * margin + 1);
+    if (width <= 0 || !canvas.ownerDocument?.createElement) return;
+    if (!this.stripContext) {
+      const buffer = canvas.ownerDocument.createElement("canvas");
+      this.stripContext = buffer.getContext?.("2d", {alpha:false});
+      buffer.addEventListener?.("contextrestored", () => this.scheduleDraw());
+    }
+    const ctx = this.stripContext;
+    if (!ctx || ctx.isContextLost?.()) return;
+    const buffer = ctx.canvas;
+    if (buffer.width !== width) buffer.width = width;
+    if (buffer.height !== canvas.height) buffer.height = canvas.height;
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(canvas, left, 0, width, canvas.height, 0, 0, width, canvas.height);
+    this.playheadStrip = { left, view };
+  }
+
+  draw(playback = false) {
     this.cancelProtectedGesture();
     this.navigation?.sync?.();
     this.reviewMarkers?.sync();
@@ -1677,6 +1707,15 @@ export class TimelineView {
     this.canvas.style.height = `${cssHeight}px`;
     const targetWidth = Math.max(1, Math.floor(width * dpr));
     const targetHeight = Math.floor(cssHeight * dpr);
+    const previous = this.playheadStrip;
+    this.playheadStrip = null;
+    const cursorOnly = playback && sequence && !this.sourceReview && !this.themeDirty &&
+      !this.zoomFocusPending && !this.gesture && !this.scrubbing && !this.snapGuide && !this.libraryDragActive &&
+      this.canvas.width === targetWidth && this.canvas.height === targetHeight && !ctx.isContextLost?.();
+    const view = cursorOnly ? [this.project, this.project.revision, width, cssHeight, px, dpr, viewport,
+      this.scroll.scrollLeft, this.scroll.scrollTop, this.compact, this.headersActive,
+      this.editTarget, this.waveformDefaultSlot(), this.selection, this.hoverTime, this.cutAnchor,
+      this.mediaSelection, this.captionSelection] : null;
     if (this.canvas.width !== targetWidth) this.canvas.width = targetWidth;
     if (this.canvas.height !== targetHeight) this.canvas.height = targetHeight;
     if (this.zoomFocusPending) {
@@ -1685,6 +1724,16 @@ export class TimelineView {
       this.zoomFocusPending = false;
     }
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    if (view && previous && view.every((value, i) => value === previous.view[i]) && !this.stripContext.isContextLost?.()) {
+      ctx.save();
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.imageSmoothingEnabled = false;
+      ctx.drawImage(this.stripContext.canvas, previous.left, 0);
+      ctx.restore();
+      this.savePlayheadStrip(this.playhead * px, dpr, view);
+      this.drawPlayhead(ctx, px, cssHeight);
+      return;
+    }
     ctx.clearRect(0, 0, width, cssHeight);
     ctx.fillStyle = this.color("bg", "#10181e");
     ctx.fillRect(0, 0, width, cssHeight);
@@ -1706,6 +1755,7 @@ export class TimelineView {
     if (this.cutAnchor != null) this.drawPendingCut(ctx, px, cssHeight);
     if (!this.headersActive) this.drawLabels(ctx,mediaLayout);
     if (this.hoverTime != null) this.drawHover(ctx, this.hoverTime, px, cssHeight);
+    if (view) this.savePlayheadStrip(this.playhead * px, dpr, view);
     this.drawPlayhead(ctx, px, cssHeight);
     if (this.snapGuide) this.drawSnapGuide(ctx, px, cssHeight);
     this.libraryDrop?.draw(ctx, px, width, cssHeight);
@@ -1776,6 +1826,7 @@ export class TimelineView {
   drawTracks(ctx, px) {
     if (!this.hasTrackLanes()) return;
     const viewportLeft = this.scroll.scrollLeft || 0;
+    const viewportRight = viewportLeft + (this.scroll.clientWidth || this.geometry().width);
     const blocks = this.project?.manual?.sequence && this.editTarget === "edit" ? this.targetClips() : null;
     for (const slot of ["A", "B"]) {
       if (this.project?.manual?.sequence && !this.project.sources?.[slot]) continue;
@@ -1785,6 +1836,9 @@ export class TimelineView {
       ctx.fillStyle = active ? this.color("lane-alt", "#172d36") : this.color("lane", "#101d24");
       ctx.fillRect(0, top, this.geometry().width, bottom - top);
       const sourceClips = this.getTrackClips(this.project, slot);
+      const frames = slot === "A" ? this.images :
+        (this.project.sources?.[slot]?.thumbnail_urls || []).map(url => this.mediaImages?.get(url));
+      const hasFrames = frames?.some(Boolean);
       // Draw the same independently selectable cuts that hit testing uses.
       // A cut on B must not leave A looking like one unbroken recording.
       let cursor = 0;
@@ -1796,13 +1850,12 @@ export class TimelineView {
       }) : sourceClips;
       for (const [clipIndex, clip] of visibleClips.entries()) {
         const x = clip.start * px, width = (clip.end - clip.start) * px;
+        if (x + width < viewportLeft - 2 || x > viewportRight + 2) continue;
         ctx.fillStyle = slot === "A" ? this.color("clip", "#23616d") : this.color("clip-b", "#5e4580");
         ctx.fillRect(x + 1, top + 2, Math.max(1, width - 2), h - 4);
-        const thumbUrls=this.project.sources?.[slot]?.thumbnail_urls || [];
-        const frames=slot==='A' ? this.images : thumbUrls.map(url=>this.mediaImages?.get(url));
-        if(frames?.some(Boolean)) {
+        if(hasFrames) {
           ctx.save();ctx.beginPath();ctx.rect(x+1,top+2,Math.max(0,width-2),h-4);ctx.clip();ctx.globalAlpha=.85;
-          for(let ix=Math.max(x,viewportLeft);ix<x+width && ix<viewportLeft+this.scroll.clientWidth;ix+=64) {
+          for(let ix=Math.max(x,viewportLeft);ix<x+width && ix<viewportRight;ix+=64) {
             const sourceTime=clip.source_start+(ix/px-clip.start)*(clip.video_speed||1);
             const index=Math.min(frames.length-1,Math.max(0,Math.floor(sourceTime/Math.max(.001,this.project.sources[slot].duration)*frames.length)));
             if(frames[index])ctx.drawImage(frames[index],ix,top+2,64,h-4);
@@ -2078,18 +2131,36 @@ export class TimelineView {
     const signature = `${slot}:${offset}:${Boolean(audibleClips)}:${clips.map(clip => `${clip.start},${clip.end},${clip.source_start},${clip.audio_gain},${clip.fade_in},${clip.fade_out}`).join(";")}`;
     const cached = this.audioRangeCache.get(ranges);
     if (cached?.signature === signature) return cached.mapped;
-    const mapped = clips.flatMap((clip) => ranges.map((item) => {
-      const start = Math.max(Number(item.start) - offset, clip.source_start);
-      const end = Math.min(Number(item.end) - offset, clip.source_start + clip.end - clip.start);
-      const mapped = { ...item, start: clip.start + start - clip.source_start, end: clip.start + end - clip.source_start };
-      if (audibleClips && (clip.audio_gain != null || clip.fade_in || clip.fade_out)) {
-        const level = sourceClipLevel(clip, (mapped.start + mapped.end) / 2);
-        for (const field of ["rms_dbfs", "peak_dbfs"]) if (Number.isFinite(mapped[field])) {
-          mapped[field] = level === 0 ? -72 : Math.max(-72, mapped[field] + 20 * Math.log10(level));
-        }
+    // Waveform bins are chronological. For each cut, jump directly to the
+    // first possible overlap. Preserve the original order for irregular
+    // transcript rows, including nested cues and out-of-order timestamps.
+    const ordered = ranges.every((row, i) => Number.isFinite(row.start) && Number.isFinite(row.end) &&
+      (!i || (row.start >= ranges[i - 1].start && row.end >= ranges[i - 1].end)));
+    const mapped = [];
+    for (const clip of clips) {
+      const sourceEnd = clip.source_start + clip.end - clip.start;
+      let first = 0, last = ranges.length;
+      if (ordered) while (first < last) {
+        const middle = Math.floor((first + last) / 2);
+        if (ranges[middle].end - offset <= clip.source_start) first = middle + 1;
+        else last = middle;
       }
-      return mapped;
-    }).filter((item) => item.end > item.start));
+      for (let i = first; i < ranges.length; i++) {
+        const item = ranges[i];
+        if (ordered && item.start - offset >= sourceEnd) break;
+        const start = clip.start + Math.max(Number(item.start) - offset, clip.source_start) - clip.source_start;
+        const end = clip.start + Math.min(Number(item.end) - offset, sourceEnd) - clip.source_start;
+        if (!(end > start)) continue;
+        const row = { ...item, start, end };
+        if (audibleClips && (clip.audio_gain != null || clip.fade_in || clip.fade_out)) {
+          const level = sourceClipLevel(clip, (start + end) / 2);
+          for (const field of ["rms_dbfs", "peak_dbfs"]) if (Number.isFinite(row[field])) {
+            row[field] = level === 0 ? -72 : Math.max(-72, row[field] + 20 * Math.log10(level));
+          }
+        }
+        mapped.push(row);
+      }
+    }
     this.audioRangeCache.set(ranges, { signature, mapped });
     return mapped;
   }
@@ -3379,7 +3450,7 @@ function createTimelineNavigation(timeline) {
   assetScopeRow.append(assetScopeName, clearAssetScope);
   dialog.append(header, description, assetScopeRow, filters, status, columns, list, empty, more); doc.body.append(dialog);
 
-  let entries = [], limit = 200, canvasOnClose = false, cachedTarget = null, cachedClips = [], fieldDirty = false, projectId;
+  let entries = [], limit = 200, canvasOnClose = false, fieldDirty = false, projectId;
   let indexAvailability = null, indexReadyStatus = "", indexItems = [], indexChecks = [], indexRevision = null;
   let assetScope = null, previousFilters = null, returnOrigin = indexButton, skipCloseFocus = false,
     activationToken = 0, indexPending = false, importedMatches = false;
@@ -3479,11 +3550,12 @@ function createTimelineNavigation(timeline) {
       if (reason) status.textContent = reason;
       else if (!timeline.onMediaSelectionChange || assetScope) status.textContent = indexReadyStatus;
     }
-    if (cachedTarget !== timeline.editTarget) { cachedTarget = timeline.editTarget; cachedClips = timeline.targetClips(); }
     indexButton.disabled = !timeline.project;
     field.disabled = go.disabled = !available;
-    previous.disabled = !available || adjacentTimelineEdit(cachedClips, timeline.playhead, duration, -1) == null;
-    next.disabled = !available || adjacentTimelineEdit(cachedClips, timeline.playhead, duration, 1) == null;
+    // The start and end are always navigation targets, even on empty tracks.
+    // Only a click needs to look for the closest intermediate cut.
+    previous.disabled = !available || !(0 < timeline.playhead - 1e-6);
+    next.disabled = !available || !(duration > timeline.playhead + 1e-6);
     const rateText = `${fps()} FPS`;
     if (rate.textContent !== rateText) rate.textContent = rateText;
     const help = "Project frame rate. Enter seconds, MM:SS, or HH:MM:SS:FF. No drop-frame notation.";
@@ -3492,7 +3564,7 @@ function createTimelineNavigation(timeline) {
     if (doc.activeElement !== field && !fieldDirty) resetInput();
   };
   const refresh = () => {
-    entries = timelineIndexEntries(timeline.project, timeline.getTrackClips); cachedTarget = null;
+    entries = timelineIndexEntries(timeline.project, timeline.getTrackClips);
     if (indexPending && indexRevision !== timeline.project?.revision) revokeActivation();
     indexRevision = timeline.project?.revision;
     if (projectId !== timeline.project?.id) {

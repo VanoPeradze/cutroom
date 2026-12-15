@@ -131,6 +131,51 @@ test('independent clock pauses and seeks without depending on either media clock
   assert.equal(h.run('clock.time()'), 1.5);
 });
 
+test('a continuous split keeps the decoder running, real cuts and manual seeks land exactly', () => {
+  const {run} = harness();
+  run(`
+    state.preview.playing = true;
+    globalThis.seeks = [];
+    const v = elements.previewA;
+    v.muted = true; v.paused = false; v.playbackRate = 1;
+    let cursor = 0;
+    Object.defineProperty(v, 'currentTime', {get:()=>cursor, set:x=>{cursor=x;seeks.push(x);}});
+    globalThis.step = (id,start,source,actual,force=false,extra={})=>{
+      cursor=actual;
+      syncIndependentMedia('A',{clip:{id,start,end:start+1,source_start:source,...extra},sourceTime:source},true,force);
+    };
+    step('a',0,3,0);
+    step('b',1,4,3.999);
+    step('c',2,5,4.97);
+  `);
+  assert.deepEqual(plain(run('seeks')), [3]);
+  assert.ok(run('v.playbackRate>1 && v.playbackRate<1.1'));
+  run("step('d',3,6.04,6);step('d',3,6.04,6.05,true)");
+  assert.deepEqual(plain(run('seeks')), [3,6.04,6.04]);
+  assert.equal(run('v.playbackRate'),1);
+  run("syncIndependentMedia('A',null,false);step('e',4,7.04,7.03)");
+  assert.equal(run('seeks.at(-1)'),7.04);
+  run("step('f',5,8.04,8.03,false,{video_speed:2})");
+  assert.equal(run('v.playbackRate'),2);
+  assert.equal(run('seeks.at(-1)'),8.04);
+});
+
+test('slow decoders can complete pending seeks, manual reposition still wins', () => {
+  const {run} = harness();
+  run(`
+    const video=elements.previewA;
+    state.preview.playing=true;video.paused=false;video.seeking=true;
+    const point=trackAt(state.project,"A",1);
+    syncIndependentMedia('A',point,true);
+    video.currentTime=2;
+    syncIndependentMedia('A',point,true);
+  `);
+  assert.equal(run('video.currentTime'),2);
+  assert.equal(run("syncIndependentMedia('A',point,true,true);video.currentTime"),6);
+  run("video.seeking=false;video.src='different.mp4';video.currentTime=5.99;syncIndependentMedia('A',point,true)");
+  assert.equal(run('video.currentTime'),6);
+});
+
 test('playback crosses A gaps, both-track gaps and returns to A with local timestamps', async () => {
   const h = harness();
   h.run('seekPreview(1);');
@@ -246,6 +291,13 @@ test('the edit mixer owns audio without repeatedly starting hidden source videos
     assert.equal(h.run('elements.previewA.muted && elements.previewB.muted'), true);
     assert.equal(h.run('state.preview.playing'), true);
   }
+});
+
+test('full source frame steps update the second camera even when the change is tiny', () => {
+  const {run} = harness();
+  run(`delete state.project.manual.source_tracks; state.preview.mode="source";
+    seekPreview(2); seekPreview(2 + 1/60);`);
+  assert.equal(run('elements.previewB.currentTime'), 2+1/60);
 });
 
 test('the edit mixer also prevents hidden B audio playback with the original media clock', () => {
@@ -525,4 +577,21 @@ test('mapped caption preview hides pauses inside a kept source clip', () => {
   assert.equal(h.run('elements.previewCaption.hidden'), true);
   h.run('updatePreviewCaption(2.2);');
   assert.equal(h.run('elements.previewCaption.textContent'), 'next');
+});
+
+test('small audio corrections remain monotonic and never let a stall or seek capture the clock', async () => {
+  const h=harness();
+  h.run('globalThis.followClock=new SourceTimelineClock(); followClock.play(); followClock.follow(0)');
+  await h.advance(20);
+  const t=h.run('followClock.follow(0)');
+  assert.ok(t>0 && t<.02);
+  await h.advance(20);
+  const next=h.run('followClock.time()');
+  assert.equal(h.run('followClock.follow(5)'),next);
+  assert.equal(h.run('followClock.seek(2);followClock.follow(1.95)'),2);
+  h.run('followClock.setRate(2)');
+  await h.advance(20);
+  assert.equal(h.run('followClock.follow(2)'),2.04);
+  h.run('followClock.pause()');
+  assert.equal(h.run('followClock.follow(2.1)'),2.04);
 });

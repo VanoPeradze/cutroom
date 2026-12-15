@@ -1,14 +1,19 @@
-# CUTROOM 1.5 Beta for Mac
+# CUTROOM 1.6 Beta for Mac
 
 The same free, MIT-licensed editor, with a separate Mac setup and launcher.
 The Mac button downloads a combined ZIP with exactly two folders, **windows** and **mac**. Open **mac** to find **START CUTROOM.command**, **START HERE.html**, and **App**.
 
-In **1.5 Beta**, use **Projects** and **Version history** to save a named edit
+In **1.6 Beta**, use **Projects** and **Version history** to save a named edit
 before experimenting. Under **Audio**, adjust each clip's level and fades in
 **Sound at playhead**. To move an added video's sound separately, select it in
 **Media**, turn on **Include source sound** and choose **Detach audio**. If
 **Check before export** appears, select a warning to inspect the gap.
 Versions share media and are deleted with the project. Keep a separate backup.
+
+For a demanding two-camera edit, select **Proxy** for lighter playback.
+Use **Make proxy** if offered. These copies use extra disk space.
+Switch to **Original** to inspect fine detail and review the exported file
+for sync. Export uses your original media.
 
 ## Start on a Mac
 

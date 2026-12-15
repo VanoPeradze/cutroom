@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-12-15 | 1.6 Beta
+
+- A/B playback avoids unnecessary jumps when two adjacent clips continue the same recording. Splits remain independent, so you can still trim, move and mix each clip.
+- Small A/B cuts and frame steps update picture and sound immediately. On ordinary playback, the editor uses advancing source audio to correct small timing errors without changing voice speed.
+- Timeline updates do less repeated work during playback. Check sync in the finished file, especially with long or high-resolution recordings.
+- [Review a two-camera edit](docs/USER_GUIDE_EN.md) or [read the Hebrew guide](docs/USER_GUIDE_HE.md).
+
 ## 2026-12-15 | 1.5 Beta
 
 - In a saved draft review, listen to the proposed passages, what the edit would leave out and what it would add. **Play all** skips between passages. Comparisons use original A coverage and are hidden when picture timing would be misleading.

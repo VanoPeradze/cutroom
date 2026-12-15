@@ -48,11 +48,24 @@ export class SourceTimelineClock {
     this.rate = [1, 2, 4].includes(rate) ? rate : 1;
     return this.rate;
   }
+  // Only reconcile small drift against an already playing original track.
+  // A paused decoder, stall or a discontinuity cannot take over transport.
+  follow(reference, time = this.time()) {
+    const error = reference - time;
+    const previous = this.lastSample;
+    this.lastSample = time;
+    if (!this.playing || this.rate !== 1 || !Number.isFinite(error) ||
+        !(time > previous) || Math.abs(error) < .006 || Math.abs(error) > .12) return time;
+    const step = Math.min(.004, (time - previous) * .35, Math.abs(error) * .22) * Math.sign(error);
+    this.position += step;
+    return time + step;
+  }
   seek(time) {
+    this.lastSample = undefined;
     this.position = Math.max(0, Number(time) || 0);
     this.startedAt = this.now();
     return this.position;
   }
-  play() { if (!this.playing) { this.startedAt = this.now(); this.playing = true; } }
+  play() { if (!this.playing) { this.lastSample = undefined; this.startedAt = this.now(); this.playing = true; } }
   pause() { this.position = this.time(); this.playing = false; return this.position; }
 }
