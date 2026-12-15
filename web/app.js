@@ -14,11 +14,11 @@ import { planLayerGroupMove, planLayerGroupRemove, planLayerGroupDuplicate, veri
 import { planLayerGroupFrame, verifyLayerGroupFrame } from "./layer-group-frame.js?v=20261117-match-frame3-detach1";
 import { planLayerGroupRelocate, verifyLayerGroupRelocate } from "./layer-group-tracks.js?v=20261116-track-levels2-detach1";
 import { applyTranslations, dictionaries } from "./i18n.js?v=1.2-beta";
-import { TimelineView, formatTime, editableClips, timelineDuration, sequenceBlocks, sequenceGaps, sequenceGapClosureIssue, rippleMoveStart, sourceClipLevel } from "./timeline.js?v=20261117-editing-context1-markers1-precision1-codes1-sound1-mix2-playback16";
+import { TimelineView, formatTime, editableClips, timelineDuration, sequenceBlocks, sequenceGaps, sequenceGapClosureIssue, rippleMoveStart, sourceClipLevel } from "./timeline.js?v=20261117-editing-context1-markers1-precision1-codes1-sound1-mix2-playback16-shot17";
 import { MediaStudio, libraryInsertReadiness, libraryAssetUsage, readLibraryShotMarks } from "./media-studio.js?v=20261117-audio-source1-mixer1-roll1-slide1-take1-ow1-sourceview1-opacity1-ripplechapter1-matchseam1-sourcedrag1-frame1-voiceclean1-tech1-handoff1-sound1-mix2-playback16";
 import { initMediaFrameEditor } from "./viewer-transform.js?v=20261116-transform2";
 import { initTimelineMediaDrop } from "./timeline-media-drop.js?v=20261117-editing-context1-sourcedrag1-detach1-playback16";
-import { StabilizationStudio } from "./stabilization-studio.js?v=1.2-beta";
+import { StabilizationStudio } from "./stabilization-studio.js?v=20261215-shot17";
 import { ChromaStudio } from "./chroma-studio.js?v=20261116-layer-locks4";
 import { ChromaPreview } from "./chroma-preview.js?v=1.2-beta";
 import { SourceReview } from "./source-review.js?v=20261117-editing-context1-playback16";
@@ -47,6 +47,7 @@ import { TextStudio } from "./text-studio.js?v=20261116-caption-preview3";
 import { initNumericScrub } from "./numeric-scrub.js?v=20261116-move2";
 import { ReelProposalReview, supportsReelReview } from "./reel-proposals.js?v=20261022";
 import { ClipBoard } from "./clip-board.js?v=20261128-layout-manual2-sound1-mix2";
+import { initClipPicture } from "./clip-picture.js?v=20261215-shot17";
 import { initClipSound } from "./clip-sound.js?v=20261215-mix2";
 import { initProjectVersions } from "./project-versions.js?v=20261215-history1";
 import { manualClipRows, editClock } from "./manual-clips.js?v=20261127-1";
@@ -58,8 +59,8 @@ import { initEditProxies } from "./edit-proxy.js?v=20261204-proxy1";
 import { initLocalImport } from "./local-browser.js?v=20261204-local2";
 import { initWorkspaceLayouts } from "./workspace-layouts.js?v=20261204-layout1";
 import { initTimelinePro } from "./timeline-pro.js?v=20261204-pro1";
-import { initLiveGrade } from "./live-grade.js?v=20261204-grade1";
-import { initScopes } from "./scopes.js?v=20261204-scopes1";
+import { initLiveGrade } from "./live-grade.js?v=20261204-grade1-shot17";
+import { initScopes } from "./scopes.js?v=20261204-scopes1-shot17";
 import { colorCssFilter } from "./color-motion.js?v=20261128-autozoom1-live1";
 
 const $ = (selector, root = document) => root.querySelector(selector);
@@ -644,7 +645,7 @@ function initializeMediaStudio() {
   });
   initializeLayerGroupControls(panel);
   initializeLayerTrackControls(panel);
-  state.stabilizationStudio = new StabilizationStudio(panel, {...state.mediaStudio.options, flush: () => state.mediaStudio.flush()});
+  state.stabilizationStudio = new StabilizationStudio(panel, {...state.mediaStudio.options, restoreCursor: time => seekSourcePreview(time), flush: () => state.mediaStudio.flush()});
   state.stabilizationStudio.node.id = "stabilizationTool";
   document.getElementById("openStabilizationStudio")?.addEventListener("click", openStabilizationTools);
   initializeChromaStudio();
@@ -692,7 +693,7 @@ function initColorMotionPanel() {
   const root = document.getElementById("colorMotionRoot");
   if (typeof initColorMotion !== "function" || !root || state.colorMotion) return;
   const summary = document.querySelector("#colorMotionSection > summary");
-  if (summary) summary.textContent = uiCopy("צבע ותנועה", "Color & motion");
+  if (summary) summary.textContent = uiCopy("צבע ותנועה לכל העריכה", "Whole edit · Color & motion");
   // The export applies the LUT before the look and sliders; the viewer too.
   state.liveGrade = typeof initLiveGrade !== "function" ? null : initLiveGrade({
     document, window, getProject: () => state.project,
@@ -2475,6 +2476,28 @@ async function boot() {
       placementPreview: (assetId,time,options) => state.mediaStudio?.placementPreview(assetId,time,options) ?? {issue:"Media is not ready for placement."},
       insertionIssue: (assetId, time, options) => state.mediaStudio?.insertionIssue(assetId, time, options) ?? "Media is not ready for insertion.",
       canPlace: () => !foregroundBusy() && !state.mediaStudio?.importQueue?.running,
+    });
+  }
+  if (typeof initClipPicture === "function") {
+    state.clipPicture = initClipPicture(document.getElementById("clipPicture"), {
+      stage: elements.previewStage, format:formatSourceTime, colorFilter:colorCssFilter,
+      pause: () => { if (state.preview.playing) pausePreview(); },
+      snapshot: () => ({
+        project:state.project, view:state.projectViewToken, sourceMode:previewUsesSourceTime(),
+        time:state.timeline?.playhead ?? 0, selection:state.trimClip,
+        busy:!canEditTimeline() || state.sourceMixerSavePending || state.mediaStudio?.saving || state.timeline?.editPending,
+      }),
+      repaint: () => {
+        if (!state.project?.sources?.A) return;
+        syncSecondaryPreview(previewPlaybackTime());
+        state.liveGrade?.repaint?.();
+      },
+      save: (row,picture) => {
+        const current = () => state.project?.id === row.project && state.projectViewToken === row.view;
+        return applyManualEdit("sequence_clip_picture", {slot:row.slot, clip_id:row.clip.id, picture}, {
+          strictRevision:true, isCurrent:current, admissionCurrent:() => current() && !previewUsesSourceTime(),
+        });
+      },
     });
   }
   if (typeof initClipSound === "function") {
@@ -6690,6 +6713,7 @@ function applyCompositionCrop(video, slot, layout, mixer, override = null, time 
   video.style.objectPosition = position;
   video.style.transformOrigin = position;
   video.style.transform = `scale(${crop.zoom})`;
+  return crop;
 }
 
 function previewExportDimensions() {
@@ -8292,6 +8316,8 @@ function publishPreviewPlayhead(time, editTime, rolling = false) {
       && elements.studioPanelFraming?.hidden !== false) return;
   state.preview.controlTime = state.preview.editCursor;
   state.mediaStudio?.rollCut?.refresh();
+  state.stabilizationStudio?.updateCursor?.(state.preview.editCursor);
+  state.clipPicture?.updateCursor?.(state.preview.editCursor);
   if (state.project?.editor_sequence && elements.studioPanelFraming?.hidden === false && !state.framingDraft && !state.manualEditBusy) {
     const slot = elements.cropSourceSelect?.value || "A", scope = framingScope(slot);
     const key = `${state.project.id}:${slot}:${scope?.start}:${scope?.end}`;
@@ -8558,13 +8584,15 @@ function syncSecondaryPreview(globalTime) {
         for (const [key, value] of Object.entries(geometry)) video.style[key] = `${value}%`;
         video.style.objectFit = "fill";
         video.style.transform = "none";
+        state.clipPicture?.paint(video, pointA?.clip, globalTime, {project, slot:"A", layout:layoutKey, embedded:true});
       }
     }
   } else {
     for (const slot of ["A", "B"]) {
       const video = slot === "A" ? elements.previewA : elements.previewB;
       for (const key of ["width", "height", "left", "top", "objectFit"]) video.style[key] = "";
-      applyCompositionCrop(video, slot, camera, mixer, null, globalTime);
+      const crop = applyCompositionCrop(video, slot, camera, mixer, null, globalTime);
+      state.clipPicture?.paint(video, (slot === "A" ? pointA : pointB)?.clip, globalTime, {project, slot, layout:layoutKey, crop});
     }
   }
 
@@ -8677,6 +8705,7 @@ function setPreviewMode(mode) {
   state.mediaStudio?.updateAudioSourceAvailability?.();
   renderPreviewAvailability();
   seekSourcePreview(editTime);
+  state.clipPicture?.sync();
   state.transcriptSectionsUI?.refresh?.();
 }
 
@@ -9236,9 +9265,10 @@ function openStudioTab(tab, { transcriptRecoveryOwner = null } = {}) {
 
 function openStabilizationTools() {
   const tool = state.stabilizationStudio;
+  const slot = state.clipPicture?.slot?.() || elements.cropSourceSelect?.value;
   if (!tool || !openStudioTab("media")) return false;
-  const slot = elements.cropSourceSelect?.value;
   if (state.project?.sources?.[slot]) tool.source.value = slot;
+  if (tool.scope) tool.scope.value = previewUsesSourceTime() || !state.project?.editor_sequence ? "source" : "clip";
   tool.node.open = true;
   tool.render();
   tool.node.scrollIntoView({block:"nearest",inline:"nearest"});
@@ -9422,6 +9452,7 @@ function selectEditTool(tool) {
   document.getElementById("editVideoEffects").hidden = !effects;
   $$('[data-edit-tool]').forEach(button => button.setAttribute('aria-pressed', String(button.dataset.editTool === tool)));
   if (effects) followChromaSelection();
+  state.clipPicture?.sync();
   elements.advancedPanel?.workspaceController?.setEditEffects(effects);
   document.getElementById('studioInspector').scrollTop = 0;
   if (window.matchMedia?.("(max-width: 899px), (max-height: 600px)").matches) {
@@ -9471,6 +9502,7 @@ function selectAdvancedTab(tab, {reveal=true} = {}) {
   });
   if (tab === "timeline") window.setTimeout(() => state.timeline.draw(), 20);
   if (tab === "timeline" || tab === "audio") state.clipSound?.sync();
+  state.clipPicture?.sync();
   if (tab === "transcript") renderTranscript();
   if(reveal)$(`.advanced-tabs button[data-tab="${tab}"]`)?.scrollIntoView({block:"nearest", inline:"nearest"});
   requestAnimationFrame(() => state.timeline?.scheduleDraw?.());
@@ -9708,7 +9740,7 @@ function applyFramingPreview() {
   applyCompositionCrop(preview, slot, currentCamera, mixer, crop);
   renderSourceCompositionPreview(mixer, { slot, crop });
   refreshEmbeddedCropControls(currentCamera);
-  if (currentCamera === "embedded_stack") syncSecondaryPreview(currentTime);
+  if (currentCamera === "embedded_stack" || preview?.hasAttribute?.("data-shot-moving")) syncSecondaryPreview(currentTime);
 }
 
 function aspectCss(aspect) {
@@ -10766,6 +10798,7 @@ function renderManualControls() {
   if (elements.clipDuplicate) elements.clipDuplicate.disabled = !sequence || !selectedTimelineClip() || busy;
   renderClipTrim();
   state.clipSound?.sync();
+  state.clipPicture?.sync();
   state.trackProtection?.render();
   const locked = state.trackProtection?.lockedNames(target) || [];
   if (locked.length) {
@@ -10884,6 +10917,10 @@ function timelineEditIdentity(project, action, detail = {}) {
     if(action==="media_transform")identity.output=JSON.stringify([project?.settings?.aspect,project?.settings?.resolution,project?.settings?.fps]);
     return identity;
   }
+  if (action === "sequence_clip_picture") return {selection:JSON.stringify([
+    project?.editor_sequence?.source_tracks?.[detail.slot], project?.sources?.[detail.slot]?.generation,
+    project?.manual?.track_locks?.[detail.slot],
+  ])};
   if (action === "sequence_ripple_delete") return { selection: JSON.stringify({
     sequence: project?.editor_sequence, media: project?.manual?.media_clips, text: project?.manual?.text_clips,
     captions: project?.editor_captions, overrides: project?.manual?.caption_overrides,
@@ -11006,7 +11043,7 @@ async function applyManualEdit(action, detail = {}, { isCurrent = () => true, st
   if (unlocking && (state.mediaStudio?.saving || state.textStudio?.saving || state.chromaStudio?.saving)) return null;
   if (!unlocking && (!action.startsWith("text_") || layerStructural) && state.textStudio && !(await state.textStudio.flush())) return null;
   if (state.project?.id !== displayedProjectId || state.manualEditBusy || foregroundBusy() || !isCurrent()) return null;
-  if (!unlocking && (action === "undo" || action === "redo" || action === "sequence_ripple_delete" || action === "sequence_clip_audio" || layerStructural) && state.mediaStudio && !(await state.mediaStudio.flush())) return null;
+  if (!unlocking && (action === "undo" || action === "redo" || action === "sequence_ripple_delete" || action === "sequence_clip_audio" || action === "sequence_clip_picture" || layerStructural) && state.mediaStudio && !(await state.mediaStudio.flush())) return null;
   if (state.project?.id !== displayedProjectId || state.manualEditBusy || foregroundBusy() || !isCurrent()) return null;
   state.timeline?.cancelPendingCut?.();
   const projectId = state.project.id, editViewToken = state.projectViewToken;
@@ -11014,7 +11051,7 @@ async function applyManualEdit(action, detail = {}, { isCurrent = () => true, st
   let preservedTime = previewTimelineTime();
   // Mixer and layer adjustments do not change the main playback clock. Keep
   // auditioning while their automatic saves run, without reloading the video.
-  const liveMediaAction = trackAudio || action === "sequence_clip_audio" || action === "media_update" || action === "set_audio_mixer" || action === "set_track_lock" || action === "layer_track_lock" || (action.startsWith("text_") && !layerStructural)
+  const liveMediaAction = trackAudio || action === "sequence_clip_audio" || action === "sequence_clip_picture" || action === "media_update" || action === "set_audio_mixer" || action === "set_track_lock" || action === "layer_track_lock" || (action.startsWith("text_") && !layerStructural)
     || action.startsWith("caption_");
   let finishManualEdit;
   const manualEditPromise = new Promise((resolve) => { finishManualEdit = resolve; });

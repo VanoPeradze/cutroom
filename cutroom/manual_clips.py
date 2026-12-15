@@ -109,6 +109,14 @@ def _window_rows(rows: Any, start: float, end: float, *, speed_key: str | None =
         piece = {key: value for key, value in row.items() if key not in {"id", "start", "end", "words", "origins"}}
         piece["start"], piece["end"] = left - start, right - start
         if source_fades is not None:
+            picture = piece.get("picture")
+            if picture and picture["motion"] != "still":
+                # Fingerprint the same affine ramp on the window clock even
+                # after a split creates two different clip-local phases.
+                origin = picture.get("from", 0.0)
+                rate = (picture.get("to", 1.0) - origin) / (row_end - row_start)
+                piece["picture"] = {**picture, "from": round(origin + (start - row_start) * rate, PRECISION),
+                                    "to": round(origin + (end - row_start) * rate, PRECISION)}
             # A saved range can begin halfway through a fade. Its phase depends
             # on the actual edge, even if that edge is outside the range. Keep
             # ramps separate so a neutral split still merges identical media.

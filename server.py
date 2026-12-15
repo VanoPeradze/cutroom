@@ -50,7 +50,7 @@ from cutroom.caption_alternatives import register as register_caption_alternativ
 from cutroom.composition import CHROMA_KEY_ACTION_FIELDS, chroma_background_asset, chroma_source, chroma_video_source, source_chroma_key
 from cutroom.effects import build_chroma_key_nodes, chroma_key_capability
 from cutroom.stabilization import StabilizationError, stabilization_capability
-from cutroom.stabilization_assets import pinned_stabilization_source, prepare_stabilized_asset
+from cutroom.stabilization_assets import pinned_stabilization_source, prepare_stabilized_asset, stabilization_clip
 from cutroom.track_locks import TrackLockedError, require_tracks_unlocked
 from cutroom.intelligence import story_ai_status
 from cutroom.cloud_ai import ConnectionStore, CloudAIError, enabled as cloud_enabled, require_connection
@@ -2279,22 +2279,30 @@ def create_app(settings: Settings | None = None) -> Flask:
                 else:
                     active_uploads.pop(project_id, None)
 
-    def require_stabilization_storage(source: dict[str, Any], source_path: Path) -> None:
+    def require_stabilization_storage(source: dict[str, Any], source_path: Path, clip=None) -> None:
         # Reserve room for the full-size copy, its intermediate output and editor
         # preview. CRF output varies, so this remains a conservative estimate.
-        duration = float(source.get("duration") or 0)
+        original_duration = float(source.get("duration") or 0)
+        duration = clip["duration"] if clip else original_duration
         pixels = max(1, int(source.get("width") or 0) * int(source.get("height") or 0))
         fps = max(30, float(source.get("fps") or 30))
         estimate = int(duration * pixels * fps * .15 / 8 * 2)
-        required = max(512 * 1024**2, source_path.stat().st_size * 3, estimate) + 1024**3
+        size = source_path.stat().st_size
+        if clip:
+            size = math.ceil(size * duration / original_duration)
+        required = max(512 * 1024**2, size * 3, estimate) + 1024**3
         if shutil.disk_usage(settings.data_dir).free < required:
             raise APIInputError("insufficient_storage", "There is not enough free space to make a stabilized copy.", 507)
 
     @app.post("/api/projects/<project_id>/stabilize")
     def stabilize_source(project_id: str):
         payload = _json_object()
-        _reject_unknown_fields(payload, {"slot", "expected_revision"})
+        _reject_unknown_fields(payload, {"slot", "expected_revision", "clip_id"})
         slot, revision = payload.get("slot"), payload.get("expected_revision")
+        if "clip_id" in payload:
+            clip_id = payload["clip_id"]
+            if not isinstance(clip_id, str) or not clip_id.strip() or len(clip_id) > 128:
+                raise APIInputError("invalid_field", "Choose a timeline clip to stabilize.")
         if not isinstance(slot, str) or slot not in {"A", "B"}:
             raise APIInputError("invalid_slot", "Choose source A or B.")
         if isinstance(revision, bool) or not isinstance(revision, int) or revision < 1:
@@ -2325,18 +2333,26 @@ def create_app(settings: Settings | None = None) -> Flask:
                 if source_path is None or not source_path.is_file():
                     raise APIInputError("source_unavailable", "The original source is unavailable. Import it again.", 409)
                 stat = source_path.stat()
-                require_stabilization_storage(source, source_path)
+                try:
+                    clip = stabilization_clip(current, slot, payload["clip_id"]) if "clip_id" in payload else None
+                except StabilizationError as exc:
+                    raise APIInputError("stabilization_clip_unavailable", str(exc), 409) from exc
+                require_stabilization_storage(source, source_path, clip)
                 asset_id = "asset_" + uuid.uuid4().hex
                 path = safe_asset_path(project_root, f"media/assets/{asset_id}/stabilized.mp4")
                 folder = path.parent
                 folder.mkdir(parents=True)
-                name = sanitize_filename(Path(source.get("name") or f"Source {slot}").stem)[:110] + " stabilized.mp4"
+                stem = sanitize_filename(Path(source.get("name") or f"Source {slot}").stem)[:110]
+                if clip:
+                    duration = clip["duration"]
+                    stem = f"{stem[:80]} {slot} {clip['start']:.3f}-{clip['start'] + duration:.3f}s"
                 asset = {
-                    "id": asset_id, "name": name, "kind": "video", "duration": duration,
+                    "id": asset_id, "name": stem + " stabilized.mp4", "kind": "video", "duration": duration,
                     "width": source["width"], "height": source["height"], "has_audio": bool(source.get("has_audio")),
                     "path": path.relative_to(project_root).as_posix(), "status": "preparing", "waveform": [],
                     "stabilized": True, "_stabilization": {
                         "slot": slot, "generation": source["generation"], "relative_path": source["relative_path"],
+                        **({"clip": clip} if clip else {}),
                         "fingerprint": {"size": stat.st_size, "mtime_ns": stat.st_mtime_ns},
                     },
                 }
@@ -2482,7 +2498,8 @@ def create_app(settings: Settings | None = None) -> Flask:
                     source_path = pinned_stabilization_source(store.project_dir(project_id), current, asset["_stabilization"])
                 except StabilizationError as exc:
                     raise APIInputError("stabilization_source_changed", str(exc), 409) from exc
-                require_stabilization_storage(current["sources"][asset["_stabilization"]["slot"]], source_path)
+                require_stabilization_storage(current["sources"][asset["_stabilization"]["slot"]], source_path,
+                                              asset["_stabilization"].get("clip"))
                 preparation = prepare_stabilized_asset
             current = store.update(project_id, lambda value: value["assets"][asset_id].update(status="preparing"))
             try:

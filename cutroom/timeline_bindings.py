@@ -18,7 +18,7 @@ from .source_tracks import SourceTrackError, _validated, validate_sequence_versi
 ID_ACTIONS = ("sequence_split", "sequence_trim", "sequence_speed", "sequence_clip_audio")
 _PROJECT_ID = re.compile(r"project_[0-9a-f]{12}\Z")
 _GENERATION = re.compile(r"[A-Za-z0-9_-]{1,128}\Z")
-_PRIMARY_FIELDS = frozenset({"start", "end", "source_start", "video_source_start", "video_speed", "crop", *SOURCE_SOUND_FIELDS})
+_PRIMARY_FIELDS = frozenset({"start", "end", "source_start", "video_source_start", "video_speed", "crop", "picture", *SOURCE_SOUND_FIELDS})
 _LIBRARY_FIELDS = frozenset(CLIP_FIELDS | {"video_source_start", "audio_only"})
 _LIBRARY_DEFAULTS = {"speed": 1, "volume_db": 0, "muted": False, "role": "music", "fade_in": 0, "fade_out": 0,
                      "x": 0, "y": 0, "w": 1, "h": 1, "fit": "cover", "motion": "none", "audio_enabled": False}

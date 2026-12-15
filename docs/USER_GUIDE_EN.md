@@ -1,5 +1,20 @@
 # Your first edit in CUTROOM
 
+## Adjust one shot in 1.7 Beta
+
+1. In **Edited video**, pause on the frame you want to change. Open **Edit**, then **Effects**. Under **Clip picture**, choose **Source A** or **Source B**. Check the clip number and times. The playhead determines the shot, even if a different range is selected.
+2. Choose a **Look** or adjust exposure, contrast, saturation and warmth. Drag to preview. Release to save. You can also focus a slider and use the arrow keys. **FX** marks the adjusted clip on the timeline.
+3. Choose **Push in**, **Pull out**, **Pan left** or **Pan right** and set **Amount**. Scrub through the shot. A larger pan crops more of the image. Splitting a shot keeps the movement continuous. Motion affects the recording before layout crops, so check both regions when your face camera is embedded in the same file.
+4. **Show before** temporarily bypasses this shot's adjustments on the monitor. **Show edited** restores them. Export uses saved settings. **Copy**, move to another shot, then **Paste** to reuse the settings. **Reset** clears that shot. Undo restores a saved change.
+
+Clip picture works on editable A/B tracks. Imported overlays have their own controls. **Whole edit · Color & motion** in output settings affects the composition as a whole. Monitor colors approximate the export, especially with looks and LUTs. Check a short export before finishing. Source files and audio stay intact.
+
+### Stabilize only the part you need
+
+Under **Edit**, choose **Effects**, then **Stabilize footage**. Check the footage and choose **Clip at playhead** or **Full recording**. Click **Create stabilized copy**. The result appears in the media pool. Add it where you want and check the crop. If the original audio is already playing, mute the extra copy to avoid doubling.
+
+The copy uses the original picture interval at normal speed, with matching source sound when available. It excludes the grade, layout, speed changes and final mix. Stabilization can crop the edges and uses additional disk space. The original cut stays in place.
+
 ## Check two-camera playback in 1.6 Beta
 
 Split a clip and play across the cut. If the second piece continues the same recording, the player can keep going without jumping to a new frame. The two pieces remain independent. Move or trim one and review the new cut.

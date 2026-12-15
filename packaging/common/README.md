@@ -1,4 +1,4 @@
-# CUTROOM 1.6 Beta — Windows, macOS and Linux source
+# CUTROOM 1.7 Beta — Windows, macOS and Linux source
 
 CUTROOM is a free, MIT-licensed video editor for YouTube, Shorts and Reels. It runs on your computer and opens its editing interface in your browser. Import footage, trim and move clips, add media and captions, mix audio, and export MP4 video. Manual editing needs no AI account or models.
 
@@ -32,7 +32,11 @@ Local transcription and Story AI need separate models chosen and confirmed in th
 
 Cloud AI requires your own compatible provider account, endpoint and API key. Selected audio/transcript context is sent after consent; provider quotas and charges are separate from CUTROOM. Manual editing and export remain local. Review transcripts and AI-selected cuts before sharing. [AI connections and privacy](docs/AI_CONNECTIONS.md) · [Model requirements](docs/MODELS.md).
 
-## Try the editor in 1.6 Beta
+## Try the editor in 1.7 Beta
+
+Save a version first. Select one clip on A or B, adjust its color or motion and play across the cut to compare it with the next shot.
+
+To smooth just one shot, pause **Edited video** on the clip. In **Media**, open **Stabilize footage**, choose A or B and set **Range** to **Clip at playhead**. Choose **Create stabilized copy** and review the result before adding it from the library. The copy uses the original frames and sound at normal speed. Stabilization can crop the edges and requires FFmpeg with vidstab. Your original stays in place.
 
 Split a clip and play across both pieces. The player can continue through a split in the same recording while you keep independent trim and mix controls. For heavy two-camera projects, choose **Proxy** for lighter playback or **Original** to check detail. Review sync in the exported file.
 

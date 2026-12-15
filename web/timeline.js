@@ -1868,7 +1868,7 @@ export class TimelineView {
           ctx.fillStyle = this.color("label", "#eef5f7"); ctx.font = this.font(10);
           const clipNumber = clipIndex + 1;
           const labelX = Math.max(x + 8, viewportLeft + this.labelInset(64)), labelY = top + (h > 40 ? 29 : 19);
-          const name = `${slot}${clipNumber}`;
+          const name = `${slot}${clipNumber}${clip.picture ? " · FX" : ""}`;
           const sound = clip.audio_enabled === false || clip.audio_gain === 0 ? " · Muted" :
             clip.audio_gain != null ? " · " + Math.round(clip.audio_gain * 100) + "%" : clip.audio_enabled === true ? " · Sound" : "";
           const prefix = sound && labelX + ctx.measureText(name + sound).width <= x + width - 6 ? name + sound : name;

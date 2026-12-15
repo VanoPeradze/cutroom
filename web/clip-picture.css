@@ -1,0 +1,80 @@
+/* Scoped to the shot inspector. Keep larger type and controls on touch screens. */
+#clipPicture {
+  min-width: 0;
+  padding: 12px;
+  border-radius: var(--radius-l);
+  background: var(--surface-panel);
+  margin-block: 0 16px;
+  color: var(--text-1);
+  container-type: inline-size;
+}
+#clipPicture [hidden] { display:none; }
+#clipPicture header, #clipPicture .shot-target, #clipPicture .shot-actions {
+  display:flex;
+  flex-wrap:wrap;
+  gap:8px;
+  align-items:center;
+  justify-content:space-between;
+}
+#clipPicture header { margin-bottom:8px; }
+#clipPicture h3 { font-size:17px; font-weight:650; color:inherit; margin:0; }
+#clipPicture label {
+  display:grid;
+  grid-template-columns: 78px minmax(0,1fr);
+  gap:8px;
+  align-items:center;
+  color:var(--paper-dim);
+  font:500 13px/1.35 var(--font);
+  min-width:0;
+  padding:0;
+  margin:0;
+}
+#clipPicture .shot-target label { flex:1 0 100%; }
+#clipPicture .shot-target strong { color:var(--cyan-text); font-size:13px; font-variant-numeric:tabular-nums; overflow-wrap:anywhere; }
+#clipPicture p { margin:4px 0 8px; color:var(--paper-dim); font:400 13px/1.45 var(--font); }
+#clipPicture fieldset { display:grid; gap:5px; padding:0; margin:0; min-width:0; border:0; }
+#clipPicture button, #clipPicture select {
+  min-height:36px;
+  min-width:0;
+  font:600 13px/1.3 var(--font);
+  background-color:var(--surface-raised);
+  color:var(--paper);
+  border:1px solid var(--control-line);
+  border-radius:var(--radius-m);
+  padding:6px 10px;
+  cursor:pointer;
+}
+#clipPicture select { width:100%; padding-inline-end:24px; }
+#clipPicture .shot-actions { margin-top:3px; }
+#clipPicture .shot-actions button { flex:1 0 auto; }
+#clipPicture button:enabled:hover, #clipPicture select:enabled:hover { background-color:var(--surface-hover); border-color:var(--focus-ring); }
+#clipPicture button[aria-pressed="true"] { color:var(--on-accent); background:var(--signal); }
+#clipPicture :is(button,select,input):focus-visible { outline:2px solid var(--focus-ring); outline-offset:2px; }
+#clipPicture :is(button,select,input):disabled { cursor:default; opacity:.56; }
+#clipPicture .shot-range { grid-template-columns:78px minmax(0,1fr) 44px; }
+#clipPicture .shot-range output { color:var(--signal-text); text-align:end; font-size:12px; font-variant-numeric:tabular-nums; }
+#clipPicture input[type="range"] { width:100%; min-width:0; margin:0; padding:0; height:30px; accent-color:var(--signal); }
+#previewStage[data-shot-before] #cameraBadge { display:none; }
+#previewStage[data-shot-before]::before {
+  content:attr(data-shot-before);
+  position:absolute;
+  inset:8px auto auto 8px;
+  z-index:14;
+  padding:6px 10px;
+  font-size:13px;
+  font-weight:600;
+  color:var(--on-accent);
+  background:var(--signal);
+  border-radius:var(--radius-m);
+  pointer-events:none;
+}
+@container (max-width: 245px) {
+  #clipPicture label { grid-template-columns:minmax(0,1fr); gap:4px; }
+  #clipPicture .shot-range { grid-template-columns:minmax(0,1fr) 44px; }
+  #clipPicture .shot-range input { grid-area:2/1/3/3; }
+  #clipPicture .shot-range output { grid-area:1/2; }
+}
+@media (pointer:coarse), (max-width:899px) {
+  #clipPicture fieldset { gap:8px; }
+  #clipPicture button, #clipPicture select, #clipPicture input[type="range"] { min-height:44px; }
+}

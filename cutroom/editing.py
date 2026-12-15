@@ -1224,7 +1224,7 @@ def _apply_manual_edit(project: dict[str, Any], payload: dict[str, Any], *, snap
     caption_edits = bool((project.get("manual") or {}).get("caption_overrides") or
                          (project.get("manual") or {}).get("caption_dormant_overrides"))
     preserve_caption_selection = (
-        action in {"sequence_crop", "sequence_podcast_frame", "sequence_clip_audio"}
+        action in {"sequence_crop", "sequence_podcast_frame", "sequence_clip_audio", "sequence_clip_picture"}
         and caption_alternative_status(project)["active_id"] != "original"
     )
     try:

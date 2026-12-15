@@ -9,6 +9,7 @@
 .stabilization-controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: end; }
 .stabilization-controls label { flex: 1 1 160px; min-width: 0; display: grid; gap: 4px; }
 .stabilization-controls select { width: 100%; min-width: 0; }
-.stabilization-controls button { flex: 1 0 auto; }
-.stabilization-download { display: inline-flex; margin-block: 4px 10px; font-weight: 600; }
+.stabilization-controls button { flex: 1 1 auto; min-width: 0; margin-block-start: 8px; white-space: normal; }
+.stabilization-tool [data-stabilize-span] { font-variant-numeric: tabular-nums; overflow-wrap:anywhere; margin-block-end:0; }
+.stabilization-download { display: inline-flex; max-width:100%; overflow-wrap:anywhere; margin-block: 4px 10px; font-weight: 600; }
 .stabilization-tool [hidden] { display: none; }

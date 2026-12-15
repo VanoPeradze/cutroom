@@ -97,13 +97,14 @@ export function initScopes({ document: doc = document, window: win = window, mou
     const visible = sources().filter(node => node && !node.hidden && (node.tagName !== "VIDEO" || node.readyState >= 2));
     if (!visible.length) return null;
     sampleContext.clearRect(0, 0, SAMPLE_W, SAMPLE_H);
-    sampleContext.filter = gradeFilter() || "none";
+    const grade = gradeFilter() || "none";
     const box = stage.getBoundingClientRect();
     for (const node of visible) {
       // Place each picture where it sits in the frame (A/B layouts).
       const rect = (node.parentElement || node).getBoundingClientRect();
       const x = box.width ? (rect.left - box.left) / box.width * SAMPLE_W : 0, y = box.height ? (rect.top - box.top) / box.height * SAMPLE_H : 0;
       const w = box.width ? rect.width / box.width * SAMPLE_W : SAMPLE_W, h = box.height ? rect.height / box.height * SAMPLE_H : SAMPLE_H;
+      sampleContext.filter = [node.style?.filter,grade].filter(v => v && v !== "none").join(" ") || "none";
       try { sampleContext.drawImage(node, x, y, w, h); } catch { return null; }
     }
     sampleContext.filter = "none";
