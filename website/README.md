@@ -13,6 +13,10 @@ The Edit and Clips links switch between two real December 12 screenshots. Each s
 
 The ZIP sizes describe the compressed downloads. First setup can install additional components. Local AI models are separate downloads.
 
+## 1.7 Beta
+
+The [before and after example](https://cutroom-studio.expo.app/#picture) shows the same frame in the editor with and without the effects on clip A2. The top camera keeps its color. Use the two radio buttons to compare, even with JavaScript disabled. The three images come from an isolated demo project in the packaged app.
+
 ## 1.6 Beta
 
 The [cut example](https://cutroom-studio.expo.app/#sync) pairs the monitor and timeline at frames 134 and 135 of a 30 fps two-source test edit. The four `sync16-*.png` images are direct captures of the 1.6 editor with synthetic footage. They show the camera change. Use the downloadable editor to check playback and sound on your own material. The comparison uses native radio controls and works without JavaScript.
