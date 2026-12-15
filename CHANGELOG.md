@@ -4,6 +4,7 @@
 
 - Set the level and fades on individual A/B clips, music and extra videos in **Audio**. A change on one cut leaves its neighbors alone. **Detach audio** on an imported video creates a separate sound clip using the same file.
 - **Projects** now keeps up to 12 named versions and the latest 8 automatic safety copies. Restore a previous edit without copying its recordings. Keep a separate backup of the project and the original media.
+- The offline [edit evaluator](docs/EDIT_EVALUATION.md) reports repeated time and target overruns. Strict suites flag missing evidence before a draft can pass.
 - With timed speech available, draft selection looks for pauses and sentence boundaries within the requested duration. A short gameplay request no longer has a hidden one-minute minimum.
 - **Export** can flag the first uncovered picture frame and the first stretch of at least half a second without an active audio clip. Click a warning to inspect the timeline. Intentional gaps are allowed.
 

@@ -23,6 +23,11 @@ def track_api(tmp_path, monkeypatch):
         "A": {"duration": 20.0, "has_audio": True, "relative_path": "media/source-A.mp4"},
         "B": {"duration": 12.0, "has_audio": True, "relative_path": "media/source-B.mp4"},
     }
+    # Timeline reset now saves a recoverable version of the previous edit.
+    # Use distinct source files so that the actual file identity check runs.
+    for slot, source in value["sources"].items():
+        original = store.project_dir(value["id"]) / source["relative_path"]
+        original.write_bytes(b"timeline source " + slot.encode())
     value["analysis"] = {"sync": {"offset": 0}}
     value["draft"] = {
         "cuts": [], "keep_ranges": [{"start": 0, "end": 20}],
@@ -53,6 +58,18 @@ def edit(track_api, action, **kwargs):
 
 def geometry(value, slot="B"):
     return [(clip["start"], clip["end"], clip["source_start"]) for clip in source_track_clips(value, slot)]
+
+
+def test_reset_preserves_independent_edit_if_an_original_disappears(track_api):
+    _, store, pid = track_api
+    assert post(track_api, {"action": "sequence_split", "slot": "B", "time": 4}).status_code == 200
+    before = store.state_path(pid).read_bytes()
+    (store.project_dir(pid) / "media/source-B.mp4").unlink()
+    reset = post(track_api, {"action": "sequence_reset"})
+    assert reset.status_code == 409
+    assert reset.get_json()["error"] == "project_version"
+    assert store.state_path(pid).read_bytes() == before
+    assert not store.versions(pid)["versions"]
 
 
 def test_route_declares_every_model_track_action():
@@ -205,6 +222,10 @@ def test_sequence_action_fields_are_accepted_and_reset_is_undoable(track_api, ac
     reset = post(track_api, {"action": "sequence_reset"})
     assert reset.status_code == 200, reset.get_json()
     assert reset.get_json()["project"]["editor_sequence"]["active"] is False
+    _, store, pid = track_api
+    snapshot, = store.versions(pid)["versions"]
+    assert snapshot["name"] == "Before timeline reset"
+    assert snapshot["revision"] == state["revision"]
     undo = post(track_api, {"action": "undo"})
     assert undo.status_code == 200
     restored = undo.get_json()["project"]
