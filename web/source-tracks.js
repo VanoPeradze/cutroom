@@ -21,9 +21,12 @@ export function trackClips(project, slot, syncOffset) {
 export function trackAt(project, slot, timelineTime, syncOffset) {
   const time = Number(timelineTime);
   if (!Number.isFinite(time)) return null;
-  const clip = trackClips(project, slot, syncOffset).find(item => time >= Number(item.start) && time < Number(item.end));
+  const fps = Number(project?.settings?.fps) || 30;
+  const frame = Math.round(time*fps)/fps;
+  const arrived = edge => time >= edge || (Math.abs(time-frame) <= 5.1e-10 && Math.abs(edge-frame) <= 5.1e-10);
+  const clip = trackClips(project, slot, syncOffset).find(item => arrived(item.start) && !arrived(item.end));
   if (!clip) return null;
-  const sourceTime = Number(clip.source_start) + time - Number(clip.start);
+  const sourceTime = Number(clip.source_start) + Math.max(0, time - Number(clip.start));
   const source = project.sources[slot];
   const limit = Number(source.duration) || 0;
   return sourceTime >= 0 && sourceTime < limit ? { clip, sourceTime } : null;

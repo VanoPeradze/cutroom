@@ -1,4 +1,4 @@
-import { layerTrackState } from './layer-tracks.js?v=20261116-track-levels2';
+import { layerTrackState } from './layer-tracks.js?v=20261116-track-levels2-detach1';
 
 const PREFIX = 'cutroom:editing-position:v1:';
 const MAX_RECORD = 262144, MAX_TOTAL = 2097152, MAX_RECORDS = 20;

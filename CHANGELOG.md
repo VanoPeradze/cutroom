@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-12-15 | 1.4 Beta
+
+- Set the level and fades on individual A/B clips, music and extra videos in **Audio**. A change on one cut leaves its neighbors alone. **Detach audio** on an imported video creates a separate sound clip using the same file.
+- **Projects** now keeps up to 12 named versions and the latest 8 automatic safety copies. Restore a previous edit without copying its recordings. Keep a separate backup of the project and the original media.
+- With timed speech available, draft selection looks for pauses and sentence boundaries within the requested duration. A short gameplay request no longer has a hidden one-minute minimum.
+- **Export** can flag the first uncovered picture frame and the first stretch of at least half a second without an active audio clip. Click a warning to inspect the timeline. Intentional gaps are allowed.
+
 ## 2026-12-14 · Mix individual clips and review cuts
 
 - In **Audio**, use **Sound at playhead** to mix A, B, added video and audio clips together or mute any one of them. Original controls the combined A/B level. Source clips follow the project default until you change them.

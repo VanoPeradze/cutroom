@@ -200,8 +200,9 @@ def _duplicate_layers(project, payload, arrays, selected, duration):
             else:
                 # Keep audio enumeration while ordering visual copies by actual
                 # compositing priority, independent of click/saved array order.
-                visuals = iter(sorted([row for row in copies if (project.get("assets") or {}).get(row.get("asset_id"),{}).get("kind") != "audio"], key=lambda row:ranks[row["track_id"]]))
-                copies = [row if (project.get("assets") or {}).get(row.get("asset_id"),{}).get("kind") == "audio" else next(visuals) for row in copies]
+                audio_tracks = {track["id"] for track in model["tracks"] if track["kind"] == "audio"}
+                visuals = iter(sorted([row for row in copies if row["track_id"] not in audio_tracks], key=lambda row:ranks[row["track_id"]]))
+                copies = [row if row["track_id"] in audio_tracks else next(visuals) for row in copies]
         sorted_sources = list(copies)
         copies = [row for row in rows if row["id"] in selected]
         added = []
@@ -300,7 +301,7 @@ def _match_frame(project,payload):
     tracks={t["id"]:t for t in (model or {}).get("tracks",[])}
     for id in ids:
         row=indexed[id];asset=project.get("assets",{}).get(row.get("asset_id"))
-        if not isinstance(asset,dict) or asset.get("status")!="ready" or asset.get("kind") not in ("video","image"):raise LayerSelectionError("Choose ready imported visuals")
+        if row.get("audio_only") or not isinstance(asset,dict) or asset.get("status")!="ready" or asset.get("kind") not in ("video","image"):raise LayerSelectionError("Choose ready imported visuals")
         frame=_frame_values(row)
         validate_media_clip(project,{**row,"fit":frame["fit"]},snapshot["duration"])
         if id!=ref and tracks.get(row.get("track_id"),{}).get("locked"):raise LayerSelectionError("Unlock every target")

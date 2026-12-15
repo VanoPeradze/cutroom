@@ -10,6 +10,7 @@ export function layerTrackKind(project, clip) {
   if (typeof clip?.id !== 'string') return null;
   if (clip.id.startsWith('text_')) return 'text';
   const kind = project?.assets?.[clip.asset_id]?.kind;
+  if (clip.audio_only && kind === 'video') return 'audio';
   return kind === 'audio' ? 'audio' : ['video', 'image'].includes(kind) ? 'visual' : null;
 }
 
@@ -303,7 +304,7 @@ function mutationIssue(project, action, payload, state) {
     if (action === 'layers_move' && payload.delta === 0) return '';
     return deny(lockedRows.find(row => payload.clip_ids?.includes(row.id)));
   }
-  if (/^(media|text)_(remove|split|trim|slip|move|set_enabled|set_opacity|transform)$/.test(action)) {
+  if (/^(media|text)_(remove|split|trim|slip|move|set_enabled|set_opacity|transform|detach_audio)$/.test(action)) {
     const row = lockedRows.find(row => row.id === payload.clip_id);
     if (!row) return '';
     if (action.endsWith('_move') && payload.start === row.start) return '';

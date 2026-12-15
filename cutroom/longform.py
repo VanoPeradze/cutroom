@@ -17,8 +17,8 @@ from .director import (
     _energy_levels,
     _finite_number,
     _moment_signals,
-    _snap_moment_to_speech,
 )
+from .speech_windows import SpeechWindows, speech_lines
 from .utils import invert_ranges, merge_ranges, range_duration
 from .visual_moments import DEAD_SCREENS, VisualTimeline
 
@@ -176,10 +176,14 @@ def condense_longform(
     levels = _energy_levels(waveform) if waveform else None
     if not levels:
         return None
-    segments = [row for row in segments or [] if isinstance(row, dict)]
+    segments = speech_lines(segments or [])
+    speech = SpeechWindows(segments)
     pace = pace if pace in _BLOCK_SECONDS else "balanced"
-    size = _BLOCK_SECONDS[pace]
-    target = max(60.0, min(duration, _finite_number(target_duration, 600.0)))
+    target = min(duration, max(8.0, _finite_number(target_duration, 600.0)))
+    # Short custom YouTube budgets still need enough adjacent blocks to form
+    # a continuous passage. Never quietly promote a 30 s request to a minute.
+    budget = target * 0.92
+    size = min(_BLOCK_SECONDS[pace], math.floor(budget * 1000 / (_MIN_STRETCH_BLOCKS[pace] + 1)) / 1000)
     blocks = _blocks(duration, size)
     scores: list[float] = []
     dead_blocks = 0
@@ -191,7 +195,6 @@ def condense_longform(
             scores.append(float(_moment_signals(start, end, waveform, segments, levels, visual)["score"]))
 
     chosen = [False] * len(blocks)
-    budget = target * 0.92
     used = 0.0
     for index in sorted(range(len(blocks)), key=lambda i: (-scores[i], i)):
         if scores[index] < 0:
@@ -242,13 +245,10 @@ def condense_longform(
                 keep[-1]["end"] = end
             else:
                 keep.append({"start": start, "end": end})
+    keep = speech.fit_ranges(keep, duration, target, minimum=size)
+    if not keep:
+        return None
     stretches_removed = sum(1 for row in invert_ranges(keep, duration) if row["end"] - row["start"] > 0.5)
-    snapped = []
-    for row in keep:
-        start, end = _snap_moment_to_speech(row["start"], row["end"], segments, duration)
-        if end - start >= size:
-            snapped.append({"start": round(start, 3), "end": round(end, 3)})
-    keep = merge_ranges(snapped, gap=0.0) if snapped else keep
 
     cuts = merge_ranges(invert_ranges(keep, duration), gap=0.0)
     dead_air = 0
@@ -256,7 +256,7 @@ def condense_longform(
         if item.get("reason") != "silence":
             continue
         start, end = _finite_number(item.get("start")), _finite_number(item.get("end"))
-        if end - start < _MIN_DEAD_AIR_SECONDS:
+        if end - start < _MIN_DEAD_AIR_SECONDS or speech.words.overlaps(start - 0.08, end + 0.08):
             continue
         if any(row["start"] <= start and end <= row["end"] for row in keep):
             cuts.append({"start": round(start, 3), "end": round(end, 3)})
@@ -280,11 +280,15 @@ def condense_longform(
     strongest = max(peaks, key=lambda item: item["energy"], default=None)
     cold_open = None
     if strongest and output >= 120:
-        cold_open = {"source_start": round(max(0.0, strongest["source_time"] - 3.0), 3),
-                     "source_end": round(min(duration, strongest["source_time"] + 3.0), 3),
-                     "output_time": strongest["output_time"]}
+        peak = strongest["source_time"]
+        start = min(duration - 6.0, max(0.0, peak - 3.0))
+        teaser = speech.fit(start, start + 6.0, duration, 6.0, anchor=peak)
+        if teaser and teaser[1] - teaser[0] >= 3.0:
+            cold_open = {"source_start": teaser[0], "source_end": teaser[1],
+                         "output_time": strongest["output_time"]}
+    length_label = f"{round(output)} seconds" if output < 60 else f"{round(output / 60)} minutes"
     summary = (
-        f"Condensed {round(duration / 60)} minutes of gameplay to {max(1, round(output / 60))} minutes, "
+        f"Condensed {round(duration / 60)} minutes of gameplay to {length_label}, "
         f"keeping the strongest stretches in their original order"
         + (" and dropping silent menus and loading screens" if dead_blocks else "")
         + ". Chosen from measured sound" + (" and on-screen action" if visual else "")

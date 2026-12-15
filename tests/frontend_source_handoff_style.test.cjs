@@ -26,6 +26,6 @@ test('repair remains a full-width form action and a narrow focused pane stacks t
 test('revalidated entry HTML discovers new app import and Source stylesheet together',()=>{
  const app=fs.readFileSync(path.join(__dirname,'../web/app.js'),'utf8');
  assert.match(html,/src="\/assets\/app\.js\?v=[^"]*-handoff1(?:-[a-z0-9]+)*"/);
- assert.match(app,/from "\.\/media-studio\.js\?v=[^"]*-handoff1-sound1"/);
+ assert.match(app,/from "\.\/media-studio\.js\?v=[^"]*-handoff1-sound1-mix2"/);
  assert.match(html,/source-view\.css\?v=20261120-handoff1/);
 });

@@ -18,8 +18,8 @@ from .director import (
     _energy_levels,
     _finite_number,
     _moment_signals,
-    _snap_window_to_speech,
 )
+from .speech_windows import SpeechWindows, excerpt, sentence_end, speech_lines
 from .visual_moments import VisualTimeline, apply_visual_overrides
 
 CLIP_LENGTHS = (15, 30, 45, 60)
@@ -163,8 +163,9 @@ def _content_scores(start: float, end: float, segments: list[dict[str, Any]]) ->
         hook += 10; notes.append("key words up front")
     hook_note = ", ".join(notes) if notes else "a plain first line"
 
-    starts_clean = _finite_number(first.get("start")) >= start - 0.3
-    ends_clean = _finite_number(last.get("end")) <= end + 0.3 and str(last.get("text") or "").rstrip().endswith((".", "?", "!", "…", "؟"))
+    starts_clean = not first.get("partial_start") and _finite_number(first.get("start")) >= start - 0.001
+    ends_clean = (not last.get("partial_end") and _finite_number(last.get("end")) <= end + 0.001
+                  and sentence_end(str(last.get("text") or "")))
     complete = (50 if starts_clean else 10) + (50 if ends_clean else 10)
     complete_note = ("starts and ends on whole sentences" if starts_clean and ends_clean else
                      "starts mid-sentence" if ends_clean else "ends mid-sentence" if starts_clean else "starts and ends mid-sentence")
@@ -237,7 +238,8 @@ def _edit_pieces(project: dict[str, Any]) -> tuple[dict[str, list[tuple[float, f
     return pieces, duration
 
 
-def _to_edit(rows: list[dict[str, Any]], pieces: list[tuple[float, float, float]]) -> list[dict[str, Any]]:
+def _to_edit(rows: list[dict[str, Any]], pieces: list[tuple[float, float, float]], *,
+             transcript: bool = False) -> list[dict[str, Any]]:
     """Place source-clock rows at every point of the edit that shows them."""
     mapped = []
     for start, end, source_start in pieces:
@@ -245,7 +247,11 @@ def _to_edit(rows: list[dict[str, Any]], pieces: list[tuple[float, float, float]
         for row in rows:
             left, right = max(source_start, _finite_number(row.get("start"))), min(source_end, _finite_number(row.get("end")))
             if right > left:
-                item = {key: value for key, value in row.items() if key != "words"}
+                item = dict(excerpt(row, left, right) if transcript else row)
+                if transcript and item.get("words"):
+                    item["words"] = [{**word, "start": start + max(left, word["start"]) - source_start,
+                                      "end": start + min(right, word["end"]) - source_start}
+                                     for word in item["words"]]
                 item["start"], item["end"] = start + left - source_start, start + right - source_start
                 mapped.append(item)
     return sorted(mapped, key=lambda row: (row["start"], row["end"]))
@@ -295,7 +301,7 @@ def build_clip_board(project: dict[str, Any], *, length: Any = DEFAULT_LENGTH, c
         return {**base, "available": False, "reason": "no_source"}
 
     waveform = _waveform(project)
-    segments = _segments(project)
+    segments = speech_lines(_segments(project))
     visual = _visual(project)
     events = _sound_events(project)
     a_pieces: list[tuple[float, float, float]] = []
@@ -316,7 +322,7 @@ def build_clip_board(project: dict[str, Any], *, length: Any = DEFAULT_LENGTH, c
             waveform = _to_edit(slot_waveform, pieces[slot])
         else:
             waveform = _to_edit(waveform, a_pieces)
-        segments = _to_edit(segments, a_pieces)
+        segments = _to_edit(segments, a_pieces, transcript=True)
         events = _to_edit(events, a_pieces)
         if visual:
             visual.windows = _to_edit(visual.windows, a_pieces)
@@ -333,16 +339,14 @@ def build_clip_board(project: dict[str, Any], *, length: Any = DEFAULT_LENGTH, c
     window = float(min(length, duration))
     step = max(1.0, window / 6.0)
     windows: list[tuple[float, float, dict[str, Any]]] = []
-    position = 0.0
-    while position + window <= duration + 1e-6:
-        signals = _moment_signals(position, position + window, waveform, segments, levels, visual)
-        bonus = sum(SOUND_EVENT_BONUS.get(kind, 0.0) for kind in _events_in(position, position + window, events))
+    for start, end in SpeechWindows(segments).suggestions(duration, window, step):
+        signals = _moment_signals(start, end, waveform, segments, levels, visual)
+        bonus = sum(SOUND_EVENT_BONUS.get(kind, 0.0) for kind in _events_in(start, end, events))
         if bonus:
             signals = {**signals, "score": min(100.0, float(signals["score"]) + bonus)}
-        windows.append((position, position + window, signals))
-        position += step
+        windows.append((start, end, signals))
     if not windows:
-        return {**base, "available": False, "reason": "too_short"}
+        return {**base, "available": False, "reason": "no_safe_window" if segments else "too_short"}
     scores = [signals["score"] for _, _, signals in windows]
 
     stride = max(1, math.ceil(len(windows) / MAX_HEAT_POINTS))
@@ -355,16 +359,14 @@ def build_clip_board(project: dict[str, Any], *, length: Any = DEFAULT_LENGTH, c
     for start, end, signals in sorted(windows, key=lambda row: (-row[2]["score"], row[0])):
         if len(chosen) >= count:
             break
-        snapped_start, snapped_end = _snap_window_to_speech(start, end, duration, segments)
-        if snapped_end - snapped_start < min(window, 5.0) * 0.6:
-            snapped_start, snapped_end = round(start, 3), round(min(duration, end), 3)
-        if any(snapped_start < other_end + MIN_GAP_SECONDS and snapped_end > other_start - MIN_GAP_SECONDS for other_start, other_end, _ in chosen):
+        if any(start < other_end + MIN_GAP_SECONDS and end > other_start - MIN_GAP_SECONDS for other_start, other_end, _ in chosen):
             continue
-        chosen.append((snapped_start, snapped_end, signals))
+        chosen.append((start, end, signals))
 
     clips = []
     for rank, (start, end, signals) in enumerate(chosen, start=1):
-        hook, excerpt, reactions = _clip_text(start, end, segments)
+        spoken = [excerpt(row, start, end) for row in segments if _overlaps(start, end, row)]
+        hook, text, reactions = _clip_text(start, end, spoken)
         strength = _percentile(signals["score"], scores)
         clips.append({
             "id": f"clip-{length}-{int(round(start * 1000))}",
@@ -376,9 +378,9 @@ def build_clip_board(project: dict[str, Any], *, length: Any = DEFAULT_LENGTH, c
             "score": int(signals["score"]),
             "strength": strength,
             "hook": hook,
-            "excerpt": excerpt,
-            "reasons": _reasons(signals, strength, reactions, bool(excerpt), _events_in(start, end, events)),
-            "content": _content_scores(start, end, segments),
+            "excerpt": text,
+            "reasons": _reasons(signals, strength, reactions, bool(text), _events_in(start, end, events)),
+            "content": _content_scores(start, end, spoken),
             "clock": base["source_clock"],
         })
         if scope == "edit":

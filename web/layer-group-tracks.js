@@ -1,5 +1,5 @@
-import { layerTrackState, layerTrackKind, layerTrackUpdateIssue } from './layer-tracks.js?v=20261116-track-levels2';
-import { planLayerGroupMove } from './layer-selection.js?v=20261116-track-levels2';
+import { layerTrackState, layerTrackKind, layerTrackUpdateIssue } from './layer-tracks.js?v=20261116-track-levels2-detach1';
+import { planLayerGroupMove } from './layer-selection.js?v=20261116-track-levels2-detach1';
 
 const groupTrackEqual=(a,b)=>a===b||Boolean(a&&b&&typeof a==='object'&&typeof b==='object'&&Array.isArray(a)===Array.isArray(b)&&Object.keys(a).length===Object.keys(b).length&&Object.keys(a).every(key=>Object.hasOwn(b,key)&&groupTrackEqual(a[key],b[key])));
 export function planLayerGroupRelocate(project,ids,anchorId,trackId,delta){

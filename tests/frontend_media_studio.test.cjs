@@ -496,6 +496,19 @@ test('repeated sync, pause and resume reuse one Web Audio connection per element
   assert.equal(first.element.removed,true);
 });
 
+test('one clip can fade to zero while a second recording stays boosted on the shared bus', () => {
+  const {studio,attempts}=audioGraphHarness();
+  studio.options.project = () => ({id:'levels',manual:{audio_mixer:{source_db:-6}}});
+  const a={slot:'A',url:'/a',point:{sourceTime:2},hasAudio:true,level:0};
+  const b={slot:'B',url:'/b',point:{sourceTime:8},hasAudio:true,level:1.5};
+  studio.sync(1,true,{originals:[a,b]});
+  assert.equal(studio.players.get('source').gain.gain.value,0);
+  assert.equal(studio.players.get('source:B').gain.gain.value,1.5 * 10 ** (-6/20));
+  studio.sync(1.1,true,{originals:[{...a,level:0.5},b]});
+  assert.equal(studio.players.get('source').gain.gain.value,0.5 * 10 ** (-6/20));
+  assert.equal(attempts.length,2);
+});
+
 test('two original clocks share a gain bus without restarting B or changing the added mix', async () => {
   const {studio,attempts}=audioGraphHarness();
   studio.options.project=()=>({id:'one',manual:{
@@ -797,4 +810,24 @@ test('exact-asset video and audio saved marks stay separate and never bleed from
  assert.deepEqual(JSON.parse(JSON.stringify(h.studio.dragSelection('b'))),{sourceStart:6,sourceEnd:8});
  h.studio.shotReview=null;assert.equal(h.studio.dragSelection('b'),null);
  h.p.assets.v.duration=11;assert.equal(h.studio.dragSelection('v'),null);h.p.id='new-project';assert.equal(h.studio.dragSelection('a'),null);
+});
+
+test('detached sound uses its own clock without displaying the original video', async () => {
+  const {studio,attempts}=audioGraphHarness();
+  const clip={id:'media_voice',asset_id:'take',audio_only:true,start:1,end:4,source_start:3,role:'voice'};
+  const p={id:'one',sources:{A:{duration:4}},manual:{media_clips:[clip]},assets:{
+    take:{name:'Take',url:'/take',kind:'video',status:'ready',duration:7,has_audio:true}
+  }};
+  studio.options.project=()=>p;
+  studio.sync(2,true);
+  assert.equal(attempts.length,1);
+  assert.equal(studio.players.get('a:media_voice').element.currentTime,4);
+  assert.equal(studio.players.has('v:media_voice'),false);
+  const {libraryVideoAt}=await import('../web/media-studio.js');
+  const {layerTrackKind}=await import('../web/layer-tracks.js');
+  const {timelineIndexEntries}=await import('../web/timeline.js');
+  assert.equal(libraryVideoAt(p,2),null);
+  assert.equal(layerTrackKind(p,clip),'audio');
+  assert.equal(timelineIndexEntries(p,()=>[]).find(item=>item.id===clip.id).kind,'audio');
+  assert.equal(p.assets.take.kind,'video');
 });

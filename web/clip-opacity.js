@@ -1,5 +1,5 @@
 // A compositing property of one occurrence, never an asset or audio gain.
-import {layerTrackState} from './layer-tracks.js?v=20261116-track-levels2-opacity1';
+import {layerTrackState} from './layer-tracks.js?v=20261116-track-levels2-opacity1-detach1';
 const valid=n=>Number.isInteger(n)&&n>=0&&n<=100,fail=issue=>({issue});
 const equal=(a,b)=>a===b||(a!==null&&b!==null&&typeof a==='object'&&typeof b==='object'&&Array.isArray(a)===Array.isArray(b)&&Object.keys(a).length===Object.keys(b).length&&Object.keys(a).every(k=>Object.hasOwn(b,k)&&equal(a[k],b[k])));
 const omit=(o,keys)=>Object.fromEntries(Object.entries(o||{}).filter(([k])=>!keys.includes(k)));
@@ -10,7 +10,7 @@ export function planClipOpacity(p,id,value){
   const rows=p.manual?.media_clips;if(!Array.isArray(rows))return fail('Select one imported video or image occurrence.');
   const matched=rows.filter(c=>c.id===id);if(matched.length!==1)return fail('Select one existing timeline occurrence.');
   const clip=matched[0],asset=p.assets?.[clip.asset_id];
-  if(!asset||asset.id!==clip.asset_id||asset.status!=='ready'||!['video','image'].includes(asset.kind))return fail('Opacity is for a ready imported video or image, not audio, original A/B or text.');
+  if(clip.audio_only||!asset||asset.id!==clip.asset_id||asset.status!=='ready'||!['video','image'].includes(asset.kind))return fail('Opacity is for a ready imported video or image, not audio, original A/B or text.');
   const tracks=layerTrackState(p);if(tracks.issue)return fail(tracks.issue);
   if(tracks.enabled){const t=tracks.tracks.find(t=>t.id===clip.track_id);if(!t||t.kind!=='visual')return fail('The selected occurrence has no valid visual track.');if(t.locked)return fail('Unlock '+t.name+' before changing opacity.');}
   const before=Object.hasOwn(clip,'opacity_percent')?clip.opacity_percent:100;

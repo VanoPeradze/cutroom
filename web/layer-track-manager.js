@@ -1,4 +1,4 @@
-import {layerTrackState, layerTrackKind, layerMutationIssue, createLayerMutationPlanner} from './layer-tracks.js?v=20261116-track-levels2';
+import {layerTrackState, layerTrackKind, layerMutationIssue, createLayerMutationPlanner} from './layer-tracks.js?v=20261116-track-levels2-detach1';
 
 // Presentation only: the host owns saved projects, admission, revisions and Undo.
 export function initLayerTrackManager(root, {snapshot, action, planMove, lockIssue}) {

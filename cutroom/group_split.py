@@ -81,7 +81,7 @@ def _pieces(project, row, seam, duration, right_id):
         left["fade_out"] = right["fade_in"] = 0
         if asset["kind"] != "image":
             right["source_start"] = _ns(row["source_start"] + before)
-        if asset["kind"] == "video":
+        if asset["kind"] == "video" and not row.get("audio_only"):
             right["video_source_start"] = _ns(row.get("video_source_start",row["source_start"]) + before * row["speed"])
         validate_media_clip(project,left,duration); validate_media_clip(project,right,duration)
     else:

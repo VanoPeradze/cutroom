@@ -1,6 +1,6 @@
 // A through edit is an existing cut whose two saved sides already describe
 // one continuous performance. Joining is never an arbitrary clip merge.
-import {layerTrackState} from './layer-tracks.js?v=20261116-track-levels2-opacity1';
+import {layerTrackState} from './layer-tracks.js?v=20261116-track-levels2-opacity1-detach1';
 
 const collections=[['media_clips','media_',200],['text_clips','text_',2000]];
 const ident=/^(media|text)_[0-9a-f]{32}$/, finite=Number.isFinite;
@@ -54,7 +54,8 @@ export function planGroupJoin(project,ids){
  const joined={...left,end:right.end};
  if(isMedia){
    if(left.asset_id!==right.asset_id)return refuse('These are different original files; matching names are not enough.');
-   const a=project.assets?.[left.asset_id];if(!a||typeof left.asset_id!=='string'||a.id!==left.asset_id||a.status!=='ready'||!['audio','image','video'].includes(a.kind))return refuse('Both pieces need the same ready original.');
+   if (Boolean(left.audio_only)!==Boolean(right.audio_only))return refuse('Select two audio clips or two pictures.');
+   const original=project.assets?.[left.asset_id],a=left.audio_only&&original?{...original,kind:'audio'}:original;if(!a||typeof left.asset_id!=='string'||a.id!==left.asset_id||a.status!=='ready'||!['audio','image','video'].includes(a.kind))return refuse('Both pieces need the same ready original.');
    if(left.motion!=='none'||right.motion!=='none')return refuse('Joining a pan or zoom could change its motion. Use static pieces instead.');
    if(![left.fade_in,left.fade_out,right.fade_in,right.fade_out,left.speed,right.speed,left.source_start,right.source_start].every(finite)||left.speed<=0||right.speed<=0)return refuse('A selected clip has invalid saved playback controls.');
    for(const row of [left,right]){

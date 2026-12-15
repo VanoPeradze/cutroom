@@ -2,22 +2,22 @@ import { initSourceFrameReview, projectFrameStep } from "./source-frame.js?v=202
 import { planTranscriptSections, captureSectionIntent, navigateSection as navigateTranscriptSection } from "./transcript-sections.js?v=20261117-transcript-sections1";
 import { createBatchProtocol, captureTranscriptBuffers, matchingCapturedBuffers, retainedDraftViews } from "./transcript-batch.js?v=20261117-transcript-batch1";
 import { planPublicBatch, verifyPublicBatch, classifySavedBatch } from "./transcript-batch-receipt.js?v=20261117-transcript-batch1";
-import { editingPositionIdentity, createEditingPositionStore } from "./editing-position.js?v=20261117-editing-context1";
-import { audioSourceRange, planAudioSourcePlacement, verifyAudioSourcePlacement, readAudioSourceMarks, saveAudioSourceMarks, clearAudioSourceMarks } from "./audio-source.js?v=20261117-audio-source1";
+import { editingPositionIdentity, createEditingPositionStore } from "./editing-position.js?v=20261117-editing-context1-detach1";
+import { audioSourceRange, planAudioSourcePlacement, verifyAudioSourcePlacement, readAudioSourceMarks, saveAudioSourceMarks, clearAudioSourceMarks } from "./audio-source.js?v=20261117-audio-source1-detach1";
 import { initAudioSourceReview } from "./audio-source-review.js?v=20261117-audio-source1-sourcedrag1";
 import { initPreviewRepairController } from "./preview-repair.js?v=20261116-preview-repair2";
-import { initTrackLevelControls } from "./track-level-controls.js?v=20261116-track-levels2-mixer1";
+import { initTrackLevelControls } from "./track-level-controls.js?v=20261116-track-levels2-mixer1-detach1";
 import { initProjectCopyController } from "./project-copy.js?v=20261116-project-copy2";
-import { layerTrackLevels, planLayerTrackAudio, verifyLayerTrackAudio, layerTrackSoundSummaries, layerTrackState, layerTrackRanks, layerTrackUpdateIssue, layerMutationIssue, layerAssetMutationIssue, createLayerMutationPlanner, planLayerTrackMove, planLibraryTrackPlacement, createLibraryPlacementPlanner } from "./layer-tracks.js?v=20261116-track-levels2-opacity1";
-import { initLayerTrackManager } from "./layer-track-manager.js?v=20261116-track-levels2";
-import { planLayerGroupMove, planLayerGroupRemove, planLayerGroupDuplicate, verifyLayerGroupDuplicate } from "./layer-selection.js?v=20261116-track-levels2";
-import { planLayerGroupFrame, verifyLayerGroupFrame } from "./layer-group-frame.js?v=20261117-match-frame3";
-import { planLayerGroupRelocate, verifyLayerGroupRelocate } from "./layer-group-tracks.js?v=20261116-track-levels2";
+import { layerTrackLevels, planLayerTrackAudio, verifyLayerTrackAudio, layerTrackSoundSummaries, layerTrackState, layerTrackRanks, layerTrackUpdateIssue, layerMutationIssue, layerAssetMutationIssue, createLayerMutationPlanner, planLayerTrackMove, planLibraryTrackPlacement, createLibraryPlacementPlanner } from "./layer-tracks.js?v=20261116-track-levels2-opacity1-detach1";
+import { initLayerTrackManager } from "./layer-track-manager.js?v=20261116-track-levels2-detach1";
+import { planLayerGroupMove, planLayerGroupRemove, planLayerGroupDuplicate, verifyLayerGroupDuplicate } from "./layer-selection.js?v=20261116-track-levels2-detach1";
+import { planLayerGroupFrame, verifyLayerGroupFrame } from "./layer-group-frame.js?v=20261117-match-frame3-detach1";
+import { planLayerGroupRelocate, verifyLayerGroupRelocate } from "./layer-group-tracks.js?v=20261116-track-levels2-detach1";
 import { applyTranslations, dictionaries } from "./i18n.js?v=1.2-beta";
-import { TimelineView, formatTime, editableClips, timelineDuration, sequenceBlocks, sequenceGaps, sequenceGapClosureIssue, rippleMoveStart } from "./timeline.js?v=20261117-editing-context1-markers1-precision1-codes1-sound1";
-import { MediaStudio, libraryInsertReadiness, libraryAssetUsage, readLibraryShotMarks } from "./media-studio.js?v=20261117-audio-source1-mixer1-roll1-slide1-take1-ow1-sourceview1-opacity1-ripplechapter1-matchseam1-sourcedrag1-frame1-voiceclean1-tech1-handoff1-sound1";
+import { TimelineView, formatTime, editableClips, timelineDuration, sequenceBlocks, sequenceGaps, sequenceGapClosureIssue, rippleMoveStart, sourceClipLevel } from "./timeline.js?v=20261117-editing-context1-markers1-precision1-codes1-sound1-mix2";
+import { MediaStudio, libraryInsertReadiness, libraryAssetUsage, readLibraryShotMarks } from "./media-studio.js?v=20261117-audio-source1-mixer1-roll1-slide1-take1-ow1-sourceview1-opacity1-ripplechapter1-matchseam1-sourcedrag1-frame1-voiceclean1-tech1-handoff1-sound1-mix2";
 import { initMediaFrameEditor } from "./viewer-transform.js?v=20261116-transform2";
-import { initTimelineMediaDrop } from "./timeline-media-drop.js?v=20261117-editing-context1-sourcedrag1";
+import { initTimelineMediaDrop } from "./timeline-media-drop.js?v=20261117-editing-context1-sourcedrag1-detach1";
 import { StabilizationStudio } from "./stabilization-studio.js?v=1.2-beta";
 import { ChromaStudio } from "./chroma-studio.js?v=20261116-layer-locks4";
 import { ChromaPreview } from "./chroma-preview.js?v=1.2-beta";
@@ -25,15 +25,15 @@ import { SourceReview } from "./source-review.js?v=20261117-editing-context1";
 import { initWorkspace } from "./workspace.js?v=20261116-workspace2-console1-firstrecording1";
 import { initRangeAudition } from "./range-audition.js?v=20261214-cut-review1";
 import { initReviewMarkers, reviewMarkerRows } from "./review-markers.js?v=20261117-1";
-import {planTrackOverwrite, describeTrackOverwrite, verifyTrackOverwrite} from "./track-overwrite.js?v=20261118-tracklift1";
-import {initTrackLift,planTrackLift,verifyTrackLift} from "./track-lift.js?v=20261118-lift1";
-import {initClipOpacity,planClipOpacity,verifyClipOpacity} from "./clip-opacity.js?v=20261118-opacity1";
+import {planTrackOverwrite, describeTrackOverwrite, verifyTrackOverwrite} from "./track-overwrite.js?v=20261118-tracklift1-detach1";
+import {initTrackLift,planTrackLift,verifyTrackLift} from "./track-lift.js?v=20261118-lift1-detach1";
+import {initClipOpacity,planClipOpacity,verifyClipOpacity} from "./clip-opacity.js?v=20261118-opacity1-detach1";
 import {initMarkedLayers,planMarkedLayers} from "./mark-selection.js?v=20261118-markrange1";
-import {planGroupSplit,groupSplitFrame,verifyGroupSplit} from "./group-split.js?v=20261118-split1";
-import {planGroupJoin,verifyGroupJoin} from "./group-join.js?v=20261118-join1-titleclock1";
-import {takeContext, planTake, verifyTake, initTakeReplacement} from "./replace-take.js?v=20261118-take1";
-import { rollPair, planRoll, verifyRoll, initRollingEdit } from "./rolling-edit.js?v=20261118-slide1";
-import { makeExportRangePlan, sameExportRangePlan, exportFrameTime, exportRangeLabel } from "./range-export.js?v=20261117-1";
+import {planGroupSplit,groupSplitFrame,verifyGroupSplit} from "./group-split.js?v=20261118-split1-detach1";
+import {planGroupJoin,verifyGroupJoin} from "./group-join.js?v=20261118-join1-titleclock1-detach1";
+import {takeContext, planTake, verifyTake, initTakeReplacement} from "./replace-take.js?v=20261118-take1-detach1";
+import { rollPair, planRoll, verifyRoll, initRollingEdit } from "./rolling-edit.js?v=20261118-slide1-detach1";
+import { makeExportRangePlan, sameExportRangePlan, exportFrameTime, exportRangeLabel, deliveryIssues } from "./range-export.js?v=20261215-checks1";
 import { initColorMotion } from "./color-motion.js?v=20261128-autozoom1-live1";
 import { initFirstRecordingGuide } from "./first-recording-guide.js?v=20261117-firstrecording1";
 import { KEYBOARD_PROFILES, resolveEditorShortcut, isEditorTransportSpace, shortcutRows } from "./keyboard.js?v=20261116-slip1-markers1-markrange1-shuttle1-review1";
@@ -41,13 +41,14 @@ import { AudioThresholdView } from "./audio-meter.js?v=20261112-workbench1";
 import { initWelcome, workflowSettings, cloudProviderName } from "./welcome.js?v=20261119-manual-entry1";
 import { initTranscriptionEngine } from "./transcription-engine.js?v=20261111";
 import { initLocalModels } from "./local-models.js?v=1.2-beta";
-import { trackClips, trackAt, hasSourceTracks, SourceTimelineClock } from "./source-tracks.js?v=1.2-beta";
+import { trackClips, trackAt, hasSourceTracks, SourceTimelineClock } from "./source-tracks.js?v=20261215-frame2";
 import { initTrackProtection } from "./track-protection.js?v=1.2-beta";
 import { TextStudio } from "./text-studio.js?v=20261116-caption-preview3";
 import { initNumericScrub } from "./numeric-scrub.js?v=20261116-move2";
 import { ReelProposalReview, supportsReelReview } from "./reel-proposals.js?v=20261022";
-import { ClipBoard } from "./clip-board.js?v=20261128-layout-manual2-sound1";
-import { initClipSound } from "./clip-sound.js?v=20261214-sound1";
+import { ClipBoard } from "./clip-board.js?v=20261128-layout-manual2-sound1-mix2";
+import { initClipSound } from "./clip-sound.js?v=20261215-mix2";
+import { initProjectVersions } from "./project-versions.js?v=20261215-history1";
 import { manualClipRows, editClock } from "./manual-clips.js?v=20261127-1";
 import { AiDraftReview } from "./ai-draft-review.js?v=20261214-ai-review3";
 import { CaptionAlternatives } from "./caption-alternatives.js?v=20261023";
@@ -226,7 +227,7 @@ function cacheElements() {
     "captionStyleSelect", "captionPositionSelect", "captionScale", "captionScaleOut", "captionWordsPerLine", "captionWordsPerLineOut", "spokenLanguageSelect", "performanceModeSelect", "visualAiSelect", "audioPresetChoices", "audioPresetNote",
     "silenceAction", "silenceMin", "silenceMinOut", "silenceKeep", "silenceKeepOut", "maxRemoveRatio", "maxRemoveOut",
     "quietAction", "quietGain", "quietGainOut", "loudAction", "loudGain", "loudGainOut", "normalizeAudio",
-    "modelStatus", "modelButton", "retryAIButton", "setupRuntimeDock", "studioRuntimeDock", "draftRebuildNotice", "draftRebuildTitle", "draftRebuildText", "rebuildDraftButton", "exportDialog", "closeExportDialog", "exportSummary", "exportReview",
+    "modelStatus", "modelButton", "retryAIButton", "setupRuntimeDock", "studioRuntimeDock", "draftRebuildNotice", "draftRebuildTitle", "draftRebuildText", "rebuildDraftButton", "exportDialog", "closeExportDialog", "exportSummary", "exportReview", "deliveryChecks",
     "activeJobBar", "activeJobLabel", "activeJobDetail", "globalCancelJobButton", "exportTitle", "exportDescription", "exportProgress", "exportActions", "cancelExport", "cancelExportJobButton", "confirmExport", "downloadExport", "downloadExportCaptions", "toastRegion", "cameraBadge",
     "sourceInsertForm", "sourceInsertTitle", "sourceInsertIn", "sourceInsertOut", "sourceInsertAt", "sourceInsertStatus", "sourceInsertCancel", "sourceInsertSlot", "sourceInsertMode", "sourceInsertZone", "sourceInsertApply", "clipDuplicate", "editorMoreButton", "editorMoreTools", "emptyTimeline", "emptyTimelineAdd",
   ].forEach((id) => { elements[id] = document.getElementById(id); });
@@ -529,6 +530,7 @@ function initializeMediaStudio() {
   tab.addEventListener("keydown", handleStudioTabKeydown);
   initializePreviewRepairs();
   state.mediaStudio = new MediaStudio(panel, elements.previewStage, {
+    clipMix: (clip, slot) => state.clipSound?.previewClip(clip, slot),
     libraryRoot: document.getElementById("studioShelfMedia"), saveStateChanged: () => {
       renderProjectSaveState();
       state.clipSound?.sync();
@@ -741,7 +743,9 @@ function updateMediaPreview() {
     const point = independent ? trackAt(project, slot, time, mixer.syncOffset)
       : {sourceTime: time - (slot === "B" ? mixer.syncOffset : 0)};
     if (previewOriginalTime(project, slot, point, defaultSlot) == null) continue;
-    originals.push({slot, point, url:sourceMediaUrl(project.sources[slot]), hasAudio:true});
+    const clip = state.clipSound?.previewClip?.(point.clip, slot) ?? point.clip;
+    const level = clip && (clip.audio_gain != null || clip.fade_in || clip.fade_out) ? sourceClipLevel(clip, time) : 1;
+    originals.push({slot, point, url:sourceMediaUrl(project.sources[slot]), hasAudio:true, level});
   }
   state.mediaStudio.sync(sourceMode ? time : sourceToOutputTime(time),state.preview.playing && !state.rangeAudition?.preparing,
     {sourceMode, originals});
@@ -1170,7 +1174,7 @@ function layerFramePlan(clipId, geometry) {
   if(state.captionDirty || state.captionContextSave)return blocked("Save or discard the caption text before framing a clip.");
   const clip=project?.manual?.media_clips?.find(row=>row.id===clipId),asset=project?.assets?.[clip?.asset_id];
   if(!project?.draft || !clip)return blocked("The selected media clip is no longer available. Select it again.");
-  if(!asset || asset.status!=="ready" || !["video","image"].includes(asset.kind))return blocked("Viewer framing is available for ready imported video and images only.");
+  if(clip.audio_only || !asset || asset.status!=="ready" || !["video","image"].includes(asset.kind))return blocked("Viewer framing is available for ready imported video and images only.");
   const keys=["x","y","w","h"];
   if(!geometry || typeof geometry!=="object" || Array.isArray(geometry) || Object.keys(geometry).length!==4
     || Object.keys(geometry).some(key=>!keys.includes(key)) || keys.some(key=>typeof geometry[key]!=="number" || !Number.isFinite(geometry[key])))return blocked("Choose a finite position and size for the frame.");
@@ -1227,7 +1231,7 @@ function layerStackPlan(clipId, position) {
   if (new Set(rows.map(row=>row.id)).size !== rows.length) return blocked("Timeline media identifiers must be unique before changing visual stacking.");
   if (rows.some(row=>!assets[row.asset_id] || !["video","image","audio"].includes(assets[row.asset_id].kind) || assets[row.asset_id].status!=="ready"))
     return blocked("Timeline media is missing or not ready. Prepare it before changing visual stacking.");
-  const visuals = rows.filter(row=>["video","image"].includes(assets[row.asset_id].kind)), index = visuals.findIndex(row=>row.id===clipId);
+  const visuals = rows.filter(row=>!row.audio_only && ["video","image"].includes(assets[row.asset_id].kind)), index = visuals.findIndex(row=>row.id===clipId);
   if (index<0) return blocked("Visual stacking is only for imported video and images, not audio or text.");
   const target = {backward:Math.max(0,index-1),forward:Math.min(visuals.length-1,index+1),back:0,front:visuals.length-1}[position];
   return {issue:"", patch:target===index ? {} : {position}, rank:index+1, count:visuals.length, destination:target+1};
@@ -1575,7 +1579,7 @@ function renderLayerGroupFrameControls(node,ids) {
   if(node.groupFrameContext!==context){
     node.groupFrameContext=context;node.groupFrameCache=null;node.groupFrameNotice=null;
     const rows=project?.manual?.media_clips;
-    const choices=Array.isArray(rows)?rows.filter(row=>ids.includes(row?.id) && ['image','video'].includes(project?.assets?.[row.asset_id]?.kind)):[];
+    const choices=Array.isArray(rows)?rows.filter(row=>!row?.audio_only && ids.includes(row?.id) && ['image','video'].includes(project?.assets?.[row.asset_id]?.kind)):[];
     node.groupFrameReference=choices.some(row=>row.id===state.timeline?.mediaSelection)?state.timeline.mediaSelection:choices[0]?.id || '';
   }
   const memo=node.groupFrameCache;
@@ -1586,7 +1590,7 @@ function renderLayerGroupFrameControls(node,ids) {
     const tracks=project?.manual?.layer_tracks?.tracks, names=new Map((Array.isArray(tracks)?tracks:[]).map(track=>[track.id,track.name]));
     const rows=project?.manual?.media_clips,options=[];
     for(const row of Array.isArray(rows)?rows:[]){
-      if(!ids.includes(row?.id) || !['image','video'].includes(project?.assets?.[row.asset_id]?.kind))continue;
+      if(row?.audio_only || !ids.includes(row?.id) || !['image','video'].includes(project?.assets?.[row.asset_id]?.kind))continue;
       const option=document.createElement('option');option.value=row.id;
       option.textContent=`${project.assets[row.asset_id].name || 'Imported visual'} | ${formatTime(row.start,true)} | ${names.get(row.track_id) || 'Automatic track'} | #${options.length+1} (${row.id.slice(-6)})`;
       options.push(option);
@@ -1945,7 +1949,7 @@ function layerSlipPlan(clipId, sourceStart) {
   if (Math.abs(delta) <= 1e-9) return {issue:"", patch:{}};
   if (sourceStart > 4 * 3600 || sourceStart + length > Number(asset.duration) + 1e-8) return blocked("The complete occurrence must fit inside the available source footage. Its timeline duration will not be shortened.");
   const patch = {source_start:sourceStart};
-  if (asset.kind === "video") {
+  if (!clip.audio_only && asset.kind === "video") {
     const pictureStart = Math.round((Number(clip.video_source_start ?? clip.source_start ?? 0) + delta * Number(clip.speed || 1)) * 1e9) / 1e9;
     if (pictureStart < 0) return blocked("No earlier picture frames are available here. The independent picture clock cannot be clamped.");
     if (pictureStart > 4 * 3600 * 4) return blocked("The independent picture clock exceeds the supported source-time limit.");
@@ -1994,7 +1998,7 @@ function layerTrimPlan(clipId, edge, time) {
     if (sourceStart < 0) return blocked("No earlier source footage is available at this trim point.");
     if (sourceStart + end - start > Number(asset.duration) + 1e-8) return blocked("The trim point exceeds the available source footage.");
     if (edge === "start") patch.source_start = Math.round(sourceStart * 1e9) / 1e9;
-    if (asset.kind === "video" && edge === "start") {
+    if (!clip.audio_only && asset.kind === "video" && edge === "start") {
       const pictureStart = Math.round((Number(clip.video_source_start ?? clip.source_start ?? 0) + delta * Number(clip.speed || 1)) * 1e9) / 1e9;
       if (pictureStart < 0) return blocked("No earlier picture frames are available here. The independent picture clock cannot be clamped.");
       if (pictureStart > 4 * 3600 * 4) return blocked("The independent picture clock exceeds the supported source-time limit.");
@@ -2469,7 +2473,7 @@ async function boot() {
   if (typeof initClipSound === "function") {
     state.clipSound = initClipSound({
       audio: document.getElementById("playheadSound"), edit: document.getElementById("selectionSound"),
-      format: formatSourceTime, notice: toast,
+      format: formatSourceTime, notice: toast, audition: updateMediaPreview,
       snapshot: () => ({
         project: state.project, view: state.projectViewToken, open: state.studio.open,
         time: state.timeline?.playhead ?? 0, selection: state.trimClip,
@@ -2557,6 +2561,16 @@ async function boot() {
 }
 
 function bindEvents() {
+  if (typeof initProjectVersions === "function") initProjectVersions({
+    document, api, flush: flushCurrentProjectSaves, pause: pauseAllMedia, notice: toast,
+    reopen: id => openProject(id, {skipFlush:true}), refresh: loadProjects,
+    snapshot: () => ({
+      project: state.project, view: state.projectViewToken,
+      busy: state.manualEditBusy || state.timeline?.editPending || projectCopyAdmissionBusy(state.project?.id) ||
+        projectCopyGestureActive() || projectCopySourceBusy() || Boolean(copyExplicitDraft()),
+      saved: projectSaveStatus().kind === "saved",
+    }),
+  });
   if(typeof initTrackLift==="function")state.trackLift=initTrackLift(document.getElementById("trackLift"),{snapshot:trackLiftSnapshot,commit:commitTrackLift});
   document.getElementById("applyAiDraftButton")?.addEventListener("click", openAiDraftConfirmation);
   elements.newProjectButton.addEventListener("click", () => state.welcome?.startWorkflow("manual"));
@@ -6549,14 +6563,16 @@ function sourceMixerSettings() {
   const explicitAudio = ["A", "B"].includes(requestedAudio);
   let audioSlot = explicitAudio ? requestedAudio : "A";
   const attachedB = state.project?.sources?.B?.parallel_a_generation;
-  const editedTracks = state.project?.editor_sequence || state.project?.manual?.source_tracks || state.project?.manual?.sequence;
-  if (!explicitAudio && !editedTracks && !state.project?.sources?.[audioSlot]?.has_audio && !(attachedB && attachedB === state.project.sources?.A?.generation)) {
-    audioSlot = state.project?.sources?.A?.has_audio ? "A" : state.project?.sources?.B?.has_audio ? "B" : "A";
-  }
+  const editedTracks = state.project?.editor_sequence?.active || state.project?.manual?.sequence ||
+    ["A","B"].some(key => Object.hasOwn(state.project?.manual?.source_tracks || {},key));
   const automaticOffset = Number(state.project?.analysis?.sync?.offset || 0);
   const manualOffset = raw.sync_offset == null ? NaN : Number(raw.sync_offset);
   const hasManualSync = Number.isFinite(manualOffset) && Math.abs(manualOffset) <= 600;
   const syncOffset = hasManualSync ? manualOffset : Number.isFinite(automaticOffset) ? automaticOffset : 0;
+  const sources = state.project?.sources;
+  const overlap = Math.min(sources?.A?.duration, syncOffset + Number(sources?.B?.duration)) - Math.max(0,syncOffset);
+  if (!explicitAudio && !editedTracks && !sources?.A?.has_audio && sources?.B?.has_audio &&
+      (overlap > .005 || !state.project?.draft) && !(attachedB && attachedB === sources?.A?.generation)) audioSlot = "B";
   const allowedLayouts = ["auto", "screen", "camera", "stacked", "side_by_side", "pip"];
   const rawDefaultLayout = String(raw.default_layout || "").toLowerCase();
   const defaultLayoutExplicit = Object.hasOwn(raw, "default_layout") && allowedLayouts.includes(rawDefaultLayout);
@@ -8489,6 +8505,11 @@ function syncSecondaryPreview(globalTime) {
   // mute state here too, since switching projects/layouts can leave stale media.
   elements.previewA.muted = mixerOwnsAudio || audioFromB;
   elements.previewB.muted = mixerOwnsAudio || !audioFromB;
+  if (!mixerOwnsAudio) {
+    const edited = independent && !previewUsesSourceTime();
+    elements.previewA.volume = edited ? Math.min(1, sourceClipLevel(pointA?.clip, globalTime)) : 1;
+    elements.previewB.volume = edited ? Math.min(1, sourceClipLevel(pointB?.clip, globalTime)) : 1;
+  }
   if (independent) {
     const fullSource = previewUsesSourceTime();
     const nativeMuted = (slot, point) => mixerOwnsAudio || (fullSource
@@ -9773,7 +9794,7 @@ async function selectTimelineMedia(id) {
     const asset = state.project?.assets?.[media.asset_id];
     // This edits only the selected clip's volume_db/fades. The Audio tab's
     // Original/Music/Voiceover/Effects strips intentionally remain group gains.
-    if (asset?.kind === "audio") {
+    if (media.audio_only || asset?.kind === "audio") {
       const audio = root?.querySelector(".media-clip-audio"); if (audio) audio.open = true;
     }
     const inspector = root?.querySelector(".media-inspector");
@@ -10782,7 +10803,7 @@ function timelineEditIdentity(project, action, detail = {}) {
     assets: (project?.manual?.media_clips || []).map(row=>project?.assets?.[row.asset_id]),
     duration: project?.editor_sequence?.duration ?? project?.draft?.output_duration,
   }) };
-  if (["media_split", "text_split", "media_trim", "text_trim", "media_slip", "media_duplicate", "text_duplicate", "media_move", "text_move", "media_set_enabled", "text_set_enabled", "media_transform"].includes(action)) {
+  if (["media_detach_audio", "media_split", "text_split", "media_trim", "text_trim", "media_slip", "media_duplicate", "text_duplicate", "media_move", "text_move", "media_set_enabled", "text_set_enabled", "media_transform"].includes(action)) {
     const key = action.startsWith("text_") ? "text_clips" : "media_clips", clip = project?.manual?.[key]?.find(row => row.id === detail.clip_id);
     const identity = { selection: JSON.stringify({ clip, asset: clip?.asset_id ? project?.assets?.[clip.asset_id] : null, duration: project?.editor_sequence?.duration ?? project?.draft?.output_duration }) };
     if(action==="media_transform")identity.output=JSON.stringify([project?.settings?.aspect,project?.settings?.resolution,project?.settings?.fps]);
@@ -10834,8 +10855,9 @@ async function applyManualEdit(action, detail = {}, { isCurrent = () => true, st
   const trackOverwrite = action === "media_track_overwrite", trackLift = action === "media_track_lift", layerOpacity = action === "media_set_opacity";
   const replaceTake = action === "media_replace_take";
   const layerRoll = action === "media_roll" || action === "media_slide";
+  const detachAudio = action === "media_detach_audio";
   const layerSplit = action === "media_split" || action === "text_split";
-  const layerTrim = action === "media_trim" || action === "text_trim", layerSlip = action === "media_slip", layerDuplicate = action === "media_duplicate" || action === "text_duplicate", layerMove = action === "media_move" || action === "text_move", layerReorder = action === "media_reorder", layerEnabled = action === "media_set_enabled" || action === "text_set_enabled", layerFrame = action === "media_transform", groupMove = action === "layers_move", groupRemove = action === "layers_remove", groupDuplicate = action === "layers_duplicate", groupRelocate = action === "layers_relocate", layerStructural = trackOverwrite || trackLift || layerOpacity || replaceTake || layerRoll || trackMove || trackAction || groupMove || groupRemove || groupDuplicate || groupRelocate || layerSplit || layerTrim || layerSlip || layerDuplicate || layerMove || layerReorder || layerEnabled || layerFrame;
+  const layerTrim = action === "media_trim" || action === "text_trim", layerSlip = action === "media_slip", layerDuplicate = action === "media_duplicate" || action === "text_duplicate", layerMove = action === "media_move" || action === "text_move", layerReorder = action === "media_reorder", layerEnabled = action === "media_set_enabled" || action === "text_set_enabled", layerFrame = action === "media_transform", groupMove = action === "layers_move", groupRemove = action === "layers_remove", groupDuplicate = action === "layers_duplicate", groupRelocate = action === "layers_relocate", layerStructural = detachAudio || trackOverwrite || trackLift || layerOpacity || replaceTake || layerRoll || trackMove || trackAction || groupMove || groupRemove || groupDuplicate || groupRelocate || layerSplit || layerTrim || layerSlip || layerDuplicate || layerMove || layerReorder || layerEnabled || layerFrame;
   if(trackMove){const plan=layerTrackMovePlan(detail.clip_id,detail.start,detail.track_id);if(plan.issue){toast(plan.issue);return null;}if(!Object.keys(plan.patch||{}).length)return state.project;detail={clip_id:detail.clip_id,start:plan.patch.start,track_id:plan.patch.track_id};}
   if (layerSplit || layerTrim) detail = { ...detail, time: layerSplitTime(detail.time) };
   if (["apply_reel_candidate", "apply_review_candidate", "apply_ai_draft"].includes(action) && state.draftDirtyReasons.size) {
@@ -10897,7 +10919,7 @@ async function applyManualEdit(action, detail = {}, { isCurrent = () => true, st
     detail = {...detail, start:plan.patch.start};
   }
   const splitKey = action.startsWith("text_") || trackMove && String(detail.clip_id).startsWith("text_") ? "text_clips" : "media_clips";
-  const splitIds = layerSplit || layerDuplicate ? new Set((state.project?.manual?.[splitKey] || []).map(row => row.id)) : null;
+  const splitIds = layerSplit || layerDuplicate || detachAudio ? new Set((state.project?.manual?.[splitKey] || []).map(row => row.id)) : null;
   let displayedIdentity;
   try { displayedIdentity = timelineEditIdentity(state.project, action, detail); }
   catch (error) { toast(error.message); return null; }
@@ -11178,11 +11200,12 @@ async function applyManualEdit(action, detail = {}, { isCurrent = () => true, st
     }
     if (layerStructural) {
       renderDraft();
-      const resultClip = trackMove || layerTrim || layerSlip || layerMove || layerReorder || layerEnabled || layerFrame ? state.project.manual?.[splitKey]?.find(row => row.id === detail.clip_id)
+      const resultClip = detachAudio ? state.project.manual?.media_clips?.find(row => row.audio_only && !splitIds.has(row.id))
+        : trackMove || layerTrim || layerSlip || layerMove || layerReorder || layerEnabled || layerFrame ? state.project.manual?.[splitKey]?.find(row => row.id === detail.clip_id)
         : (state.project.manual?.[splitKey] || []).filter(row => !splitIds.has(row.id) && Math.abs(row.start - (layerDuplicate ? detail.start : detail.time)) < 1e-6).at(-1);
       state.timeline?.clearSelection();
       if (resultClip) splitResult = { id: resultClip.id, projectId, revision: state.project.revision };
-      seekSourcePreview(trackMove || layerTrim || layerSlip || layerMove || layerReorder || layerEnabled || layerFrame ? preservedTime : layerDuplicate ? detail.start : detail.time);
+      seekSourcePreview(detachAudio || trackMove || layerTrim || layerSlip || layerMove || layerReorder || layerEnabled || layerFrame ? preservedTime : layerDuplicate ? detail.start : detail.time);
       renderManualControls();
       return state.project;
     }
@@ -12394,6 +12417,8 @@ function openProjectsDialog() {
 
 function renderProjectDialog() {
   if (!elements.dialogProjects) return;
+  const versionsButton = document.getElementById?.("projectVersions");
+  if (versionsButton) versionsButton.hidden = !state.project?.draft;
   initProjectLibrary();
   const focus = projectLibraryFocus();
   elements.dialogProjects.innerHTML = "";
@@ -12843,7 +12868,10 @@ function refreshExportScope({ reset=false, choose=false, progress=false }={}) {
   if (!control || typeof makeExportRangePlan !== "function") return;
   if (reset) { control.value = "whole"; state.markedExportIntent = null; }
   elements.exportScopeField.hidden = progress;
-  if (progress) return;
+  if (progress) {
+    if (elements.deliveryChecks) elements.deliveryChecks.hidden = true;
+    return;
+  }
   const plan = currentExportRangePlan(), selected = control.value === "selection";
   const whole = control.querySelector('option[value="whole"]'), marked = control.querySelector('option[value="selection"]');
   elements.exportScopeLabel.textContent = uiCopy("טווח ייצוא", "Export range");
@@ -12859,6 +12887,33 @@ function refreshExportScope({ reset=false, choose=false, progress=false }={}) {
   else if (plan) help = uiCopy("ייצוא מלא. אפשר לבחור במקום זאת את הטווח המסומן.", "Exports the whole edit. Choose Marked range to export only your selection.");
   else help = uiCopy("ייצוא מלא. כדי לייצא חלק, סמנו טווח בתצוגת הווידאו הערוך.", "Exports the whole edit. For an excerpt, mark a range in the edited timeline first.");
   elements.exportScopeHelp.textContent = help;
+  if (elements.deliveryChecks) {
+    const fps = Number(elements.exportFpsSelect?.value) || 30;
+    const issues = selected && !valid ? [] : deliveryIssues(state.project, sourceMixerSettings().audioSlot, fps, valid ? plan.range : null);
+    const box = elements.deliveryChecks;
+    box.replaceChildren();
+    box.hidden = !issues.length;
+    if (issues.length) {
+      const heading = document.createElement("strong");
+      heading.textContent = "Check before export";
+      box.append(heading);
+      for (const issue of issues) {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.textContent = issue.label + " · " + exportFrameTime(issue.frame,fps);
+        button.title = "Go to this frame in the edit";
+        button.addEventListener("click", () => {
+          elements.exportDialog.close();
+          pauseAllMedia();
+          if (previewUsesSourceTime()) setPreviewMode("edit");
+          seekPreview(issue.frame / fps);
+          if (issue.kind === "sound") selectAdvancedTab("audio");
+          elements.timelineCanvas?.focus?.({preventScroll:true});
+        });
+        box.append(button);
+      }
+    }
+  }
   const cell = elements.exportSummary?.lastElementChild;
   if (cell) {
     const label = cell.querySelector("small"), value = cell.querySelector("b");
@@ -13053,7 +13108,7 @@ function clipTimelineRange(clip) {
 function clipComposition(clip, range = clipTimelineRange(clip)) {
   const project = editorProject();
   if (!range || !project?.sources?.A || project.__timelineUnavailable) return null;
-  if (!project.sources.B && clip?.clock !== "edit" && !project.manual?.source_tracks?.A?.some(row => row.audio_enabled != null)) return null;
+  if (!project.sources.B && clip?.clock !== "edit" && !project.manual?.source_tracks?.A?.some(row => row.audio_enabled != null || row.audio_gain != null || row.fade_in || row.fade_out)) return null;
   const mixer = sourceMixerSettings();
   const [width, height] = previewExportDimensions();
   const pip = width > 0 && height > 0 ? creatorPipGeometry(width, height, mixer) : null;
@@ -13085,7 +13140,13 @@ function clipComposition(clip, range = clipTimelineRange(clip)) {
         A: muted ? null : previewOriginalTime(project, "A", pointA, mixer.audioSlot),
         B: muted || (!independent && b == null) ? null : previewOriginalTime(project, "B", pointB, mixer.audioSlot),
       };
-      return { camera, A: a, B: b, audio };
+      const frame = { camera, A: a, B: b, audio };
+      const bus = project.manual?.audio_mixer;
+      const busGain = 10 ** ((Number(bus?.source_db || 0) + Number(bus?.master_db || 0)) / 20);
+      if (busGain !== 1 || [pointA,pointB].some(p => p?.clip && (p.clip.audio_gain != null || p.clip.fade_in || p.clip.fade_out))) {
+        frame.levels = {A:busGain * sourceClipLevel(pointA?.clip,time), B:busGain * sourceClipLevel(pointB?.clip,time)};
+      }
+      return frame;
     },
   };
 }

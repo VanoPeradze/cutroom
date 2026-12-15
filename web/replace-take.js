@@ -1,5 +1,5 @@
 // One occurrence, one different imported file. Never relink a shared original.
-import {layerTrackState} from './layer-tracks.js?v=20261116-track-levels2';
+import {layerTrackState} from './layer-tracks.js?v=20261116-track-levels2-detach1';
 
 const assetId=s=>typeof s==='string' && /^asset_[0-9a-f]{32}$/.test(s);
 const clipId=s=>typeof s==='string' && /^media_[0-9a-f]{32}$/.test(s);
@@ -19,6 +19,7 @@ export function takeContext(project, selected) {
   const model=layerTrackState(project);if(model.issue)return fail(model.issue);
   const rows=project.manual.media_clips.filter(r=>r?.id===selected),clip=rows.length===1?rows[0]:null;
   const old=project.assets?.[clip?.asset_id],duration=project.editor_sequence?.duration??project.manual?.sequence?.duration??project.draft.output_duration;
+  if(clip?.audio_only)return fail('Replace a video or an imported audio file. Detached audio keeps its original file.');
   if(!clip || !valid(old) || old.id!==clip.asset_id)return fail('The selected clip needs a ready original project file.');
   if(![clip.start,clip.end,duration,clip.speed].every(Number.isFinite) || clip.start<0 || clip.end-clip.start<.08-1e-9
      || clip.end>duration || clip.speed<.25 || clip.speed>4 || old.kind!=='video'&&clip.speed!==1)

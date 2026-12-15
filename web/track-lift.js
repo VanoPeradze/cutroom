@@ -1,7 +1,7 @@
 // Lift removes only the chosen occurrence spans. It never inserts a new source,
 // shortens the edit or guesses a destination from the currently visible picture.
-import {layerTrackState} from './layer-tracks.js?v=20261116-track-levels2';
-import {cutVisualTrackWindow,verifyVisualTrackWindow} from './track-overwrite.js?v=20261118-tracklift1';
+import {layerTrackState} from './layer-tracks.js?v=20261116-track-levels2-detach1';
+import {cutVisualTrackWindow,verifyVisualTrackWindow} from './track-overwrite.js?v=20261118-tracklift1-detach1';
 const fail=issue=>({issue}), ns=x=>Math.round(x*1e9)/1e9, rates=[24,25,30,50,60];
 const duration=p=>p?.editor_sequence?.duration??p?.manual?.sequence?.duration??p?.draft?.output_duration;
 const clock=(f,r)=>[Math.floor(f/(r*3600)),Math.floor(f/(r*60))%60,Math.floor(f/r)%60,f%r].map(v=>String(v).padStart(2,'0')).join(':');

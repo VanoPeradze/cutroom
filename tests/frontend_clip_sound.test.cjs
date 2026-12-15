@@ -2,6 +2,27 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const load = () => import('../web/clip-sound.js');
 
+test('mix changes target a single occurrence without forcing Auto on or off', async () => {
+  const {clipSoundRows,clipMixChange,soundLimits} = await load();
+  const p = setup();
+  Object.assign(p.editor_sequence.source_tracks.A[0], {audio_gain:0,fade_in:1,fade_out:2.5});
+  const [a,b,m] = clipSoundRows(p,2,'A',[{id:'m',asset_id:'music',start:0,end:4,volume_db:-8,fade_out:2.5}]);
+  assert.equal(a.level,0);
+  assert.equal(a.on,true);
+  assert.equal(b.level,100);
+  assert.deepEqual(clipMixChange(a,'level',75),{slot:'A',clip_id:'a1',audio_gain:.75});
+  assert.deepEqual(clipMixChange(b,'fade_in',.2),{slot:'B',clip_id:'b1',fade_in:.2});
+  assert.deepEqual(clipMixChange(m,'level',-4),{volume_db:-4});
+  assert.deepEqual(soundLimits(m,'fade_in'),[0,1.5]);
+  assert.deepEqual(soundLimits(a,'fade_in'),[0,4]);
+  assert.equal(clipMixChange(a,'fade_in',1),null);
+  assert.equal(clipMixChange(m,'fade_in',1.51),null);
+  for (const n of [-1,201,NaN,Infinity,'6']) assert.equal(clipMixChange(a,'level',n),null);
+  for (const patch of [{on:false},{issue:'Track locked'}]) assert.equal(clipMixChange({...a,...patch},'level',150),null);
+  assert.equal(clipMixChange(a,'start',1),null);
+  assert.equal(clipSoundRows(p,5,'A')[0].level,100);
+});
+
 function setup() {
   const source = {name:'source.mp4', kind:'video', has_audio:true};
   return {

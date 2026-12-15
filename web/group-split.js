@@ -1,5 +1,5 @@
 // Plan a single, frame-accurate split of all selected occurrences, never A/B.
-import {layerTrackState} from './layer-tracks.js?v=20261116-track-levels2-opacity1';
+import {layerTrackState} from './layer-tracks.js?v=20261116-track-levels2-opacity1-detach1';
 const idPattern=/^(media|text)_[0-9a-f]{32}$/,ns=n=>Math.round(n*1e9)/1e9,fail=issue=>({issue});
 const arrays=[['media_clips','media_',200],['text_clips','text_',2000]];
 function counts(manual){if(!manual||typeof manual!=='object'||Array.isArray(manual))return null;
@@ -37,7 +37,7 @@ export function planGroupSplit(project,ids,frame){
        if(elapsed<old.fade_in-1e-9||remaining<old.fade_out-1e-9)return fail('The playhead is inside a selected audio fade. Move outside the fade or deselect that clip.');
        left.fade_out=0;right.fade_in=0;
        if(asset.kind!=='image')right.source_start=ns(old.source_start+elapsed);
-       if(asset.kind==='video'){const origin=old.video_source_start??old.source_start;if(!Number.isFinite(origin))return fail('A selected picture has invalid source timing.');right.video_source_start=ns(origin+elapsed*old.speed);}
+       if(!old.audio_only && asset.kind==='video'){const origin=old.video_source_start??old.source_start;if(!Number.isFinite(origin))return fail('A selected picture has invalid source timing.');right.video_source_start=ns(origin+elapsed*old.speed);}
      }else if(old.template==='chapter')return fail('A Chapter title would restart its built-in fade. Choose a static title or deselect it.');
      pieces.push({id:old.id,left,right});
    }

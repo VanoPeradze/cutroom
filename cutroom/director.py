@@ -28,6 +28,7 @@ from .media_library import validate_media_bounds
 from .text_clips import validate_text_bounds
 from .projects import ProjectStore, apply_draft_name
 from .source_tracks import has_sequence, source_sync_offset
+from .speech_windows import SpeechWindows, excerpt, speech_lines
 from .story_budget import (
     BUDGET_TOLERANCE_SECONDS, POLICY_VERSION, StoryBudgetError, compact_story_pauses_to_target,
     framed_story_duration, segment_speech_ranges, story_duration_cost,
@@ -1550,48 +1551,12 @@ def _gameplay_moments_route(
     return profile if profile["is_gameplay"] else None
 
 
-def _spoken_phrases(segments: list[dict[str, Any]], max_gap: float = 0.7,
-                    longest_unworded: float = 12.0) -> list[tuple[float, float]]:
-    """Spans where words are actually spoken, from word timings when present.
-
-    Whisper can stretch one segment over a long pause ("See ... you in one
-    piece" across 28 seconds). Words closer than ``max_gap`` form one phrase.
-    A long segment without word timings is not trusted as continuous speech.
-    """
-    phrases: list[tuple[float, float]] = []
-    for segment in segments:
-        words = [word for word in (segment.get("words") or [])
-                 if _finite_number(word.get("end")) > _finite_number(word.get("start"))]
-        if words:
-            left, right = _finite_number(words[0].get("start")), _finite_number(words[0].get("end"))
-            for word in words[1:]:
-                word_start, word_end = _finite_number(word.get("start")), _finite_number(word.get("end"))
-                if word_start - right > max_gap:
-                    phrases.append((left, right))
-                    left = word_start
-                right = max(right, word_end)
-            phrases.append((left, right))
-            continue
-        left, right = _finite_number(segment.get("start")), _finite_number(segment.get("end"))
-        if 0.0 < right - left <= longest_unworded:
-            phrases.append((left, right))
-    return phrases
-
-
 def _snap_moment_to_speech(start: float, end: float, segments: list[dict[str, Any]], duration: float,
-                           reach: float = 2.5) -> tuple[float, float]:
-    """Do not start or end a moment in the middle of a spoken phrase.
-
-    A boundary inside a phrase moves outward when the phrase ends within
-    ``reach`` seconds, otherwise inward to the phrase's edge, so the clip never
-    opens or closes on half a sentence.
-    """
-    for left, right in _spoken_phrases(segments):
-        if left < start < right:
-            start = left if start - left <= reach else right
-        if left < end < right:
-            end = right if right - end <= reach else left
-    return max(0.0, start), min(duration, end)
+                           reach: float = 2.5, *, speech: SpeechWindows | None = None,
+                           peak: float | None = None) -> tuple[float, float] | None:
+    """A game moment may use nearby setup and reaction time before budgeting."""
+    bounds = speech or SpeechWindows(speech_lines(segments))
+    return bounds.fit(start, end, duration, duration, reach=reach, anchor=peak)
 
 
 def _select_gameplay_moments(
@@ -1679,6 +1644,7 @@ def _select_gameplay_moments(
 
     used = [False] * len(waveform)
     moments: list[dict[str, float]] = []
+    speech = SpeechWindows(speech_lines(segments or []))
     for index in sorted(range(len(smoothed)), key=lambda value: (-smoothed[value], value)):
         if smoothed[index] < best * (0.25 if target_mode else 0.45):
             break
@@ -1710,8 +1676,10 @@ def _select_gameplay_moments(
             continue
         score = (sum(core) / len(core)) * 0.6 + smoothed[index] * 0.4
         peak_time = (_finite_number(waveform[index].get("start")) + _finite_number(waveform[index].get("end"))) / 2.0
-        start, end = _snap_moment_to_speech(max(0.0, start - before), min(duration, end + after), segments or [], duration)
-        if end - start >= 2.0:
+        snapped = _snap_moment_to_speech(max(0.0, start - before), min(duration, end + after),
+                                          segments or [], duration, speech=speech, peak=peak_time)
+        if snapped and snapped[1] - snapped[0] >= 2.0:
+            start, end = snapped
             moments.append({"start": start, "end": end, "score": score, "peak": peak_time})
     if not moments:
         return []
@@ -1733,15 +1701,15 @@ def _select_gameplay_moments(
         if remaining < min(shortest, target) * 0.75:
             break
         start, end = moment["start"], moment["end"]
-        if any(start < row["end"] + 1.0 and end > row["start"] - 1.0 for row in chosen):
-            continue
         if end - start > remaining:
             # Keep the peak: centre the shortened moment on it.
             start = max(start, min(end - remaining, moment["peak"] - remaining / 2.0))
-            start, end = _snap_moment_to_speech(start, start + remaining, segments or [], duration)
-            end = min(end, start + remaining)
-            if end - start < min(shortest, remaining) * 0.75:
+            fitted = speech.fit(start, start + remaining, duration, remaining, anchor=moment["peak"])
+            if not fitted or fitted[1] - fitted[0] < min(shortest, remaining) * 0.75:
                 continue
+            start, end = fitted
+        if any(start < row["end"] + 1.0 and end > row["start"] - 1.0 for row in chosen):
+            continue
         chosen.append({"start": round(start, 3), "end": round(end, 3)})
         pool.keep(start, end)
         total += end - start
@@ -2980,7 +2948,7 @@ def _moment_signals(
     for item in segments:
         if _finite_number(item.get("end")) <= start or _finite_number(item.get("start")) >= end:
             continue
-        text = str(item.get("text") or "")
+        text = str(excerpt(item, start, end).get("text") or "")
         if "!" in text or _REACTION_CUE.search(text):
             reactions += 1
     minutes = max(0.25, (end - start) / 60.0)
@@ -3047,17 +3015,15 @@ def _window_signals(
     segments: list[dict[str, Any]],
     levels: dict[str, float] | None,
     visual: VisualTimeline | None = None,
+    *,
+    speech: SpeechWindows,
 ) -> list[tuple[float, float, dict[str, Any]]]:
-    """Signals for every window of the requested length across the recording."""
+    """Score the actual clip, excluding any reaction lost when its edges move."""
     if not levels or duration <= target:
         return []
     step = max(2.0, target / 6.0)
-    windows: list[tuple[float, float, dict[str, Any]]] = []
-    position = 0.0
-    while position + target <= duration + 1e-6:
-        windows.append((position, position + target, _moment_signals(position, position + target, waveform, segments, levels, visual)))
-        position += step
-    return windows
+    return [(start, end, _moment_signals(start, end, waveform, segments, levels, visual))
+            for start, end in speech.suggestions(duration, target, step)]
 
 
 def _relative_energy(signals: dict[str, Any], window_scores: list[int]) -> dict[str, Any]:
@@ -3073,53 +3039,25 @@ def _relative_energy(signals: dict[str, Any], window_scores: list[int]) -> dict[
 
 def _most_intense_window(
     windows: list[tuple[float, float, dict[str, Any]]],
-    duration: float,
-    segments: list[dict[str, Any]],
 ) -> tuple[float, float, dict[str, Any]] | None:
-    """The continuous window with the strongest measured action and reactions,
-    snapped so it does not cut a sentence."""
-    if not windows:
-        return None
-    start, end, signals = max(windows, key=lambda row: (row[2]["score"], -row[0]))
-    start, end = _snap_window_to_speech(start, end, duration, segments)
-    return start, end, signals
-
-
-def _snap_window_to_speech(
-    start: float,
-    end: float,
-    duration: float,
-    segments: list[dict[str, Any]],
-) -> tuple[float, float]:
-    for item in segments:
-        item_start, item_end = _finite_number(item.get("start")), _finite_number(item.get("end"))
-        if item_start < start < item_end and start - item_start <= 3.0:
-            start = item_start
-        if item_start < end < item_end:
-            end = item_end if item_end - end <= 3.0 else item_start
-    return round(max(0.0, start), 3), round(min(duration, end), 3)
+    """The continuous window with the strongest measured action and reactions."""
+    return max(windows, key=lambda row: (row[2]["score"], -row[0]), default=None)
 
 
 def _best_action_window(
     windows: list[tuple[float, float, dict[str, Any]]],
-    duration: float,
-    segments: list[dict[str, Any]],
 ) -> tuple[float, float, dict[str, Any]] | None:
     """The window where the gameplay vision pass saw the most action."""
     seen = [row for row in windows if (row[2].get("visual") or {}).get("action", 0) >= 50]
-    if not seen:
-        return None
-    start, end, signals = max(seen, key=lambda row: (row[2]["visual"]["action"], row[2]["score"], -row[0]))
-    start, end = _snap_window_to_speech(start, end, duration, segments)
-    return start, end, signals
+    return max(seen, key=lambda row: (row[2]["visual"]["action"], row[2]["score"], -row[0]), default=None)
 
 
 def _reel_candidate_window(
     anchor: dict[str, Any],
-    segments: list[dict[str, Any]],
+    speech: SpeechWindows,
     duration: float,
     target_duration: float,
-) -> tuple[float, float]:
+) -> tuple[float, float] | None:
     """Build one speech-boundary-aware source window around a strong story beat."""
 
     target = min(duration, max(8.0, target_duration))
@@ -3133,22 +3071,7 @@ def _reel_candidate_window(
     start = max(0.0, min(duration - target, anchor_center - target * before_ratio))
     end = min(duration, start + target)
 
-    ordered = sorted(
-        (item for item in segments if _finite_number(item.get("end")) > _finite_number(item.get("start"))),
-        key=lambda item: (_finite_number(item.get("start")), _finite_number(item.get("end"))),
-    )
-    # Avoid starting or ending in the middle of a sentence. Only snap inward so
-    # a candidate never silently exceeds the requested duration.
-    starts = [_finite_number(item.get("start")) for item in ordered if start <= _finite_number(item.get("start")) <= start + 3.0]
-    ends = [_finite_number(item.get("end")) for item in ordered if end - 3.0 <= _finite_number(item.get("end")) <= end]
-    if starts:
-        start = min(starts)
-    if ends:
-        end = max(ends)
-    if end - start < 8.0:
-        start = max(0.0, min(duration - target, anchor_center - target / 2.0))
-        end = min(duration, start + target)
-    return round(start, 3), round(end, 3)
+    return speech.fit(start, end, duration, target, reach=3.0, anchor=anchor_center)
 
 
 def _build_reel_candidates(
@@ -3178,10 +3101,12 @@ def _build_reel_candidates(
 
     waveform = [row for row in (audio_profile or {}).get("waveform") or [] if isinstance(row, dict)]
     levels = _energy_levels(waveform) if waveform else None
-    windows = _window_signals(duration, target, waveform, segments, levels, visual)
+    lines = speech_lines(segments)
+    speech = SpeechWindows(lines)
+    windows = _window_signals(duration, target, waveform, lines, levels, visual, speech=speech)
     window_scores = [signals["score"] for _, _, signals in windows]
     primary_ranges = copy.deepcopy(draft.get("keep_ranges") or [])
-    primary_signals = _relative_energy(_ranges_signals(primary_ranges, waveform, segments, levels, visual), window_scores)
+    primary_signals = _relative_energy(_ranges_signals(primary_ranges, waveform, lines, levels, visual), window_scores)
     primary = {
         "id": "director_pick",
         "kind": "director_pick",
@@ -3205,7 +3130,7 @@ def _build_reel_candidates(
     overrides = (project.get("manual") or {}).get("camera_overrides") or []
     chosen_centers: list[float] = []
 
-    def add_candidate(start: float, end: float, kind: str, preview: str, protected: tuple[float, float] | None = None) -> bool:
+    def add_candidate(start: float, end: float, kind: str, protected: tuple[float, float] | None = None) -> bool:
         center = (start + end) / 2.0
         if any(abs(center - other) < target * 0.42 for other in chosen_centers):
             return False
@@ -3225,7 +3150,9 @@ def _build_reel_candidates(
             obvious_retry = bool(item.get("false_start")) or _finite_number(item.get("repeat_score")) >= 0.88
             empty_filler = _finite_number(item.get("filler_ratio")) >= 0.72 and _finite_number(item.get("editorial_score"), 1.0) < 0.34
             if obvious_retry or empty_filler:
-                cleanup.append({"start": max(start, item_start), "end": min(end, item_end)})
+                # Do not remove half of a sentence continued by another ASR row.
+                if speech.phrases.can_cut(item_start) and speech.phrases.can_cut(item_end):
+                    cleanup.append({"start": max(start, item_start), "end": min(end, item_end)})
         cuts = apply_timeline_overrides(
             merge_ranges([*outside, *cleanup], gap=0.05), project.get("manual"),
         )
@@ -3237,6 +3164,9 @@ def _build_reel_candidates(
             output_duration = range_duration(keep_ranges)
         signature = tuple((round(float(item["start"]), 2), round(float(item["end"]), 2)) for item in keep_ranges)
         if not signature or signature in signatures:
+            return False
+        if protected and not any(row["start"] < protected[1] and row["end"] > protected[0] for row in keep_ranges):
+            # A manual deletion can remove the very beat this option promised.
             return False
         ai_plan, _ = _camera_plan_for_layout(
             keep_ranges,
@@ -3252,7 +3182,14 @@ def _build_reel_candidates(
             overrides if isinstance(overrides, list) else [],
             has_b=has_b,
         )
-        signals = _relative_energy(_ranges_signals(keep_ranges, waveform, segments, levels, visual), window_scores)
+        signals = _relative_energy(_ranges_signals(keep_ranges, waveform, lines, levels, visual), window_scores)
+        # Describe the result *after* retake cleanup and manual overrides. A
+        # restored intro or deleted reaction must not leave a stale quote here.
+        spoken = " ".join(excerpt(line, row["start"], row["end"])["text"]
+                          for row in keep_ranges for line in lines
+                          if line["start"] < row["end"] and line["end"] > row["start"])
+        event = str((signals.get("visual") or {}).get("event") or "").strip().rstrip(".!? ")
+        preview = f"{event}. {spoken}".strip() if event else spoken
         candidates.append({
             "id": f"reel_{len(candidates) + 1}",
             "kind": kind,
@@ -3270,26 +3207,16 @@ def _build_reel_candidates(
         chosen_centers.append(center)
         return True
 
-    def window_preview(start: float, end: float, signals: dict[str, Any]) -> str:
-        lines = [str(item.get("text") or "").strip() for item in segments
-                 if _finite_number(item.get("start")) < end and _finite_number(item.get("end")) > start]
-        spoken = " ".join(line for line in lines if line)
-        event = str((signals.get("visual") or {}).get("event") or "").strip().rstrip(".!? ")
-        # Name what is on screen first: in gameplay the dialogue is often an NPC.
-        return f"{event}. {spoken}".strip() if event else spoken
-
     # Gameplay and streams: the strongest continuous stretch of action and
     # reactions, which a transcript-led story can miss entirely.
-    intense = _most_intense_window(windows, duration, segments)
+    intense = _most_intense_window(windows)
     if intense:
-        start, end, signals = intense
-        add_candidate(start, end, "intense_moment", window_preview(start, end, signals))
+        add_candidate(intense[0], intense[1], "intense_moment")
     # With gameplay vision, also offer where the most visible action is. It can
     # differ from the loudest stretch (a quiet sniper fight, a loud cutscene).
-    action = _best_action_window(windows, duration, segments)
+    action = _best_action_window(windows)
     if action:
-        start, end, signals = action
-        add_candidate(start, end, "action_moment", window_preview(start, end, signals))
+        add_candidate(action[0], action[1], "action_moment")
 
     candidate_limit = 4 if any(item["kind"] == "action_moment" for item in candidates) else 3
     anchors = [item for item in story_beats if isinstance(item, dict)]
@@ -3308,10 +3235,12 @@ def _build_reel_candidates(
     for anchor in anchors:
         if len(candidates) >= candidate_limit:
             break
-        start, end = _reel_candidate_window(anchor, segments, duration, target)
+        window = _reel_candidate_window(anchor, speech, duration, target)
+        if not window:
+            continue
+        start, end = window
         kind = "focused_moment" if not any(item["kind"] == "focused_moment" for item in candidates) else "alternate_highlight"
-        add_candidate(start, end, kind, str(anchor.get("text") or ""),
-                      (_finite_number(anchor.get("start")), _finite_number(anchor.get("end"))))
+        add_candidate(start, end, kind, (_finite_number(anchor.get("start")), _finite_number(anchor.get("end"))))
     return candidates if len(candidates) > 1 else []
 
 
@@ -4455,19 +4384,8 @@ def analyze_project(
         selection_segments = _with_visual_evidence(
             normalized_editorial_transcript["segments"] if protected_selection else segments, visual_timeline,
         )
-        story_keep = (
-            _select_audio_highlight_ranges(
-                sound_profile,
-                duration,
-                target_duration,
-                scenes_a,
-                selection_seed=selection_seed,
-                pace=pace,
-                selection_policy=selection_policy,
-                visual=visual_timeline,
-            )
-            if nonverbal_highlights and not required_extractive
-            else _select_short_story_ranges(
+        if required_extractive or not (gameplay_route or nonverbal_highlights):
+            story_keep = _select_short_story_ranges(
                 selection_segments,
                 decision,
                 duration,
@@ -4479,27 +4397,24 @@ def analyze_project(
                 story_beats=story_beats,
                 fps=project_export_fps(project),
             )
-            if not gameplay_route or required_extractive
-            else _select_gameplay_moments(
-                sound_profile,
-                duration,
-                target_duration,
-                visual_timeline,
-                segments,
-                pace=pace,
-                selection_seed=selection_seed,
-                selection_policy={**selection_policy, "duration_mode": brief.get("duration_mode")},
-            ) or _select_audio_highlight_ranges(
-                sound_profile,
-                duration,
-                target_duration,
-                scenes_a,
-                selection_seed=selection_seed,
-                pace=pace,
-                selection_policy=selection_policy,
-                visual=visual_timeline,
-            )
-        )
+        else:
+            story_keep = []
+            if gameplay_route:
+                story_keep = _select_gameplay_moments(
+                    sound_profile, duration, target_duration, visual_timeline, segments,
+                    pace=pace, selection_seed=selection_seed,
+                    selection_policy={**selection_policy, "duration_mode": brief.get("duration_mode")},
+                )
+            if not story_keep:
+                story_keep = _select_audio_highlight_ranges(
+                    sound_profile, duration, target_duration, scenes_a,
+                    selection_seed=selection_seed, pace=pace,
+                    selection_policy=selection_policy, visual=visual_timeline,
+                )
+                if gameplay_route and segments:
+                    # Even a fallback based on audio peaks must protect dialogue.
+                    speech = SpeechWindows(speech_lines(segments))
+                    story_keep = speech.fit_ranges(story_keep, duration, target_duration, minimum=2.0)
         if gameplay_route and not required_extractive:
             gameplay_review = _gameplay_moment_review(story_keep, visual_timeline)
             notes = _gameplay_moment_notes(story_keep, visual_timeline)
@@ -4887,7 +4802,14 @@ def analyze_project(
 
     # After this boundary a late cancellation must not hide a Draft that was
     # successfully saved. The UI will receive a completed authoritative job.
-    saved_project = store.update(project_id, commit_analysis)
+    # A separate suggestion is already non-destructive. Only a direct change
+    # to an existing draft needs a checkpoint before publishing its replacement.
+    replace_draft = (project.get("draft") and not preserve_current_edit and not has_sequence(project)
+                     and not (normalized_selection_variant > 0 and not variation_changed))
+    if replace_draft:
+        saved_project = store.update(project_id, commit_analysis, safety_version="Before AI rebuild")
+    else:
+        saved_project = store.update(project_id, commit_analysis)
     timeline_preserved = has_sequence(saved_project) or bool(preserve_current_edit and isinstance(project.get("draft"), dict))
     message = "Your first edit is ready"
     if normalized_selection_variant > 0 and not variation_changed:

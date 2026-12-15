@@ -8,12 +8,13 @@ from .caption_items import (CAPTION_ACTION_FIELDS, CaptionError, anchor_caption_
                             prepare_caption_edit, remap_caption_overrides)
 from .caption_alternatives import prepare_selection as prepare_caption_selection, status as caption_alternative_status, geometry as caption_geometry
 from .composition import CHROMA_KEY_ACTION_FIELDS, build_manual_embedded_candidate, prepare_chroma_key_edit
-from .source_tracks import TRACK_ACTIONS, SourceTrackError, prepare_source_track_edit, validate_source_track_sync, validate_sequence_version
+from .source_tracks import (TRACK_ACTIONS, SourceTrackError, has_sequence, has_source_tracks,
+                           prepare_source_track_edit, validate_source_track_sync, validate_sequence_version)
 from .sequence import SEQUENCE_ACTIONS, prepare_sequence_edit
 from .media_library import MEDIA_ACTION_FIELDS, MediaLibraryError, prepare_media_edit, validate_media_bounds
 from .layer_tracks import LayerTrackError, validate_layer_tracks, assign_new_layer_tracks, explicit_media_destination, validate_locked_layer_changes, restore_current_layer_locks, set_layer_track_lock
 from .layer_selection import LAYER_ACTION_FIELDS, LayerSelectionError, prepare_layer_selection_edit
-from .render import caption_context, project_caption_items
+from .render import _effective_audio_slot, caption_context, project_caption_items
 from .text_clips import TEXT_ACTION_FIELDS, TextClipError, prepare_text_edit, public_text_clips, validate_text_bounds
 from .track_locks import locked_tracks, require_tracks_unlocked, validate_locked_track_changes
 from .utils import clamp, invert_ranges, merge_ranges, now_iso, range_duration
@@ -1190,6 +1191,17 @@ def _apply_manual_edit_protected(project: dict[str, Any], payload: dict[str, Any
     return _apply_manual_edit(project, payload)
 
 
+def _retain_legacy_audio(project: dict[str, Any]) -> None:
+    """Carry automatic B narration onto the independent clock exactly once."""
+    if has_sequence(project) or has_source_tracks(project):
+        return  # Includes B attached to an existing A edit, silent by design.
+    manual = project.setdefault("manual", {})
+    mixer = manual.get("source_mixer") or {}
+    selected = mixer.get("audio_slot") or (project.get("settings") or {}).get("audio_source")
+    if str(selected).upper() not in {"A", "B"} and _effective_audio_slot(project) == "B":
+        manual["source_mixer"] = {**mixer, "audio_slot": "B"}
+
+
 def _apply_manual_edit(project: dict[str, Any], payload: dict[str, Any], *, snapshot_override=None) -> dict[str, Any]:
     """Apply one bounded, undoable manual correction to an existing draft."""
     if not isinstance(payload, dict):
@@ -1314,6 +1326,9 @@ def _apply_manual_edit(project: dict[str, Any], payload: dict[str, Any], *, snap
             raise ManualEditError("Generate a draft before editing the timeline")
         before = snapshot_override if snapshot_override is not None else _timeline_snapshot(project)
         before_captions = project_caption_items(project, aligned=False) if caption_edits else []
+        if ((sequence_edit and "sequence" in sequence_edit)
+                or (media_edit and "sequence" in media_edit) or tracks):
+            _retain_legacy_audio(project)
         if action in LAYER_ACTION_FIELDS:
             project.setdefault("manual", {}).update(layer_edit)
             project["draft"]["edited_at"] = now_iso()

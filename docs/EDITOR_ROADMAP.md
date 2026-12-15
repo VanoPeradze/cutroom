@@ -1,5 +1,24 @@
 # CUTROOM editor roadmap
 
+## Working toward 2.0
+
+The 1.4 beta adds per-clip levels and fades, independent sound from imported video, local version history, delivery gap checks and speech-aware cut boundaries. These are the next release decisions, in priority order. They describe work still to qualify.
+
+| Milestone | What an editor should be able to do | How to check it |
+| --- | --- | --- |
+| 1.5 | Review alternate cuts and keep a preferred version | Blind-review Hebrew, English and mixed speech, tutorials and gameplay. Record clipped words, missing context, repeated material and manual corrections against the previous build. |
+| 1.6 | Keep editing long recordings on modest hardware | Measure seek time, dropped frames, peak memory and sound drift on long sessions. Exercise proxy rebuilds, missing media, interrupted saves and relinking. |
+| 1.7 | Polish a shot without touching neighboring cuts | Test motion, color and stabilization on a duplicate edit. Check crops, frame edges, undo and export against preview. |
+| 1.8 | Finish a full project with keyboard or pointer | Have editors import, assemble, mix, caption and export from a clean start. Track confusing steps and accessibility blockers. |
+| 1.9 | Reopen older projects and move between supported machines | Verify clean install and upgrade on Windows, Intel Mac and Apple silicon, including offline manual work, cancel, restart and recover. |
+| 2.0 | Deliver the verified edit | Publish reproducible results for the actual download. Resolve data loss, timing, unexpected output and install blockers before declaring stability. |
+
+### What the checks can tell you
+
+Timeline gap warnings inspect clip coverage. A black recording and a silent recording still occupy their tracks. Version history depends on intact project metadata and media. Synthetic audio and frame tests show timing, while human review is needed to judge a story.
+
+## Earlier research and implementation notes
+
 Research date: 27 September 2026; implementation status updated 28 September. Baseline inspected: `d0c215f`; delivered additions include precision snapping, persistent A/B protection, project management and custom text/caption layers. The six rounds below separate implemented scope from remaining work. This is a staged development plan, not a claim of feature parity with DaVinci Resolve or Adobe Premiere. Each completed increment needs its own verification and publication on GitHub, in the downloadable ZIP and on Expo.
 
 ## Direction and evidence

@@ -310,9 +310,24 @@ def test_implicit_clip_can_enable_audio_and_reset_to_project_after_reload(bindin
         assert public["editor_sequence"]["source_tracks"]["A"] == before["editor_sequence"]["source_tracks"]["A"]
 
 
+def test_partial_gain_and_fade_updates_survive_reload_and_track_alias_projection(bindings_api):
+    expected = {"audio_gain": 1.5, "fade_in": 0.5, "fade_out": 1.2}
+    for key, value in expected.items():
+        payload = alias_payload(bindings_api, "sequence_clip_audio", slot="A")
+        del payload["audio_enabled"]
+        response = post_edit(bindings_api, {**payload, key: value})
+        assert response.status_code == 200, response.get_json()
+    _, public = get_project(bindings_api)
+    projected, = public["editor_sequence"]["source_tracks"]["A"]
+    bound = next(row["state"] for row in public["timeline_bindings"]["clips"] if row["id"] == payload["clip_id"])
+    for clip in (projected, bound):
+        assert expected.items() <= clip.items()
+        assert "audio_enabled" not in clip
+
+
 @pytest.mark.parametrize("invalid", [
     {"clip_id": "stale"}, {"clip_id": "library-one"}, {"audio_enabled": 1}, {"audio_enabled": "false"},
-    {"audio_enabled": []}, {},
+    {"audio_enabled": []}, {"audio_gain": "2"}, {"audio_gain": -1}, {"fade_in": 3.01}, {"fade_out": False}, {},
 ])
 def test_invalid_clip_audio_requests_do_not_materialize_or_consume_history(bindings_api, invalid):
     _, _, store, project_id = bindings_api

@@ -1,4 +1,4 @@
-import { layerTrackState } from './layer-tracks.js?v=20261116-track-levels2';
+import { layerTrackState } from './layer-tracks.js?v=20261116-track-levels2-detach1';
 
 const record = value => value !== null && typeof value === 'object' && !Array.isArray(value);
 const equal = (a,b) => a===b || Boolean(record(a)||Array.isArray(a)) && Boolean(record(b)||Array.isArray(b)) && Array.isArray(a)===Array.isArray(b) && Object.keys(a).length===Object.keys(b).length && Object.keys(a).every(key=>Object.hasOwn(b,key)&&equal(a[key],b[key]));
@@ -18,7 +18,7 @@ function frameOf(row) {
   return ['cover','contain'].includes(fit)?{x:row.x,y:row.y,w:row.w,h:row.h,fit}:null;
 }
 function selectedRowIssue(row,asset,duration) {
-  if(!record(asset)||asset.status!=='ready'||!['image','video'].includes(asset.kind))return 'Choose ready imported images or videos only.';
+  if(row.audio_only||!record(asset)||asset.status!=='ready'||!['image','video'].includes(asset.kind))return 'Choose ready imported images or videos only.';
   const bounds={start:[0,duration],end:[0,duration],source_start:[0,14400],speed:[.25,4],volume_db:[-60,12],fade_in:[0,duration],fade_out:[0,duration]};
   if(Object.entries(bounds).some(([key,[low,high]])=>!finite(row[key],low,high)))return 'A selected visual has invalid saved timing, sound or source values.';
   // Validate detached values only; never write rounded clocks or defaults back.

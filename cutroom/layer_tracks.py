@@ -68,6 +68,12 @@ def _rows(project):
                 asset_kind = asset.get("kind") if isinstance(asset,dict) else None
                 if asset_kind not in {"video","image","audio"}:
                     raise LayerTrackError("A layer has no known imported asset kind; restore its asset before using tracks")
+                if "audio_only" in row:
+                    from .media_library import occurrence_asset, MediaLibraryError
+                    try:
+                        asset_kind = occurrence_asset(row, asset)["kind"]
+                    except MediaLibraryError as error:
+                        raise LayerTrackError(str(error)) from error
                 kind = "audio" if asset_kind == "audio" else "visual"
             rows.append((row,kind))
     return rows
@@ -189,8 +195,9 @@ def assign_new_layer_tracks(before, after, action="", *, pinned_ids=frozenset(),
         predecessors=[(p,k) for p,k in rows[:next(i for i,(p,k) in enumerate(rows) if p is row)] if p["id"] in old_ids or "track_id" in p]
         lane=row.get("track_id")
         is_free=lane and not next((t.get("locked",False) for t in model["tracks"] if t["id"]==lane),False) and not any(p.get("track_id")==lane and _overlap(p,row) for p,k in existing)
-        if not is_free or action in {"media_duplicate","text_duplicate","layers_duplicate"}:
-            audio=track_audio_settings(before,(source_track_ids or {}).get(row["id"],lane)) if action in {"media_duplicate","text_duplicate","layers_duplicate"} else None
+        inherit_level = action in {"media_duplicate","text_duplicate","layers_duplicate","media_detach_audio"}
+        if not is_free or inherit_level:
+            audio=track_audio_settings(before,(source_track_ids or {}).get(row["id"],lane)) if inherit_level else None
             _assign(after,row,kind,predecessors+[(p,k) for p,k in existing if p not in [v for v,_ in predecessors]],model,audio=audio)
         existing.append((row,kind))
     validate_layer_tracks(after)

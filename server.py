@@ -32,13 +32,14 @@ from cutroom.director import analyze_project, refine_project
 from cutroom.edit_styles import UnknownEditStyle, get_edit_style, public_edit_styles, public_style_families
 from cutroom.editing import ManualEditError, apply_manual_edit, apply_source_review_edit, strip_private_edit_history
 from cutroom.reel_proposals import reel_proposal
+from cutroom.project_versions import VersionError
 from cutroom.grading import LUT_MAX_BYTES, GradingError, lut_path, normalize_color, normalize_keyframes, save_lut
 from cutroom.posting_kit import PostingKitError, PostingKitUnavailable, ai_posting_kit, build_posting_kit
 from cutroom.auto_style import recommend_style
 from cutroom.clip_board import ClipBoardError, build_clip_board, DEFAULT_COUNT as DEFAULT_CLIP_COUNT, DEFAULT_LENGTH as DEFAULT_CLIP_LENGTH
 from cutroom.ai_draft_proposals import ai_draft_proposal, ai_draft_review_status
 from cutroom.review_candidates import media_identity as source_review_media_identity, checked_source_candidate
-from cutroom.sequence import SEQUENCE_ACTION_FIELDS, editor_sequence_snapshot
+from cutroom.sequence import SEQUENCE_ACTION_FIELDS, SOURCE_SOUND_FIELDS, editor_sequence_snapshot
 from cutroom.source_b_attachment import reviewed_a_generation
 from cutroom.source_tracks import SourceTrackError, TimelineVersionError, validate_sequence_version
 from cutroom.timeline_bindings import (
@@ -114,6 +115,9 @@ JSON_BODY_ENDPOINTS = {
     "review_ai_draft",
     "retained_edit_resume",
     "create_project_copy",
+    "save_project_version",
+    "delete_project_version",
+    "restore_project_version",
     "cancel_project_copy",
     "repair_asset_preview",
     "create_project",
@@ -779,6 +783,49 @@ def create_app(settings: Settings | None = None) -> Flask:
     @app.errorhandler(ProjectCopyError)
     def handle_project_copy(error):
         return jsonify({"error": error.code, "message": str(error)}), error.status
+
+    @app.errorhandler(VersionError)
+    def handle_version_error(error):
+        return jsonify({"error": "project_version", "message": str(error)}), error.status
+
+    @app.get("/api/projects/<project_id>/versions")
+    def list_project_versions(project_id):
+        return jsonify(store.versions(project_id))
+
+    def require_version_write(project_id, payload, *, confirm=False):
+        _reject_unknown_fields(payload, {"expected_revision", "confirm" if confirm else "name"})
+        revision = payload.get("expected_revision")
+        if type(revision) is not int or revision < 1:
+            raise APIInputError("invalid_field", "Use the revision of the open project.")
+        if confirm and payload.get("confirm") is not True:
+            raise APIInputError("invalid_field", "Confirm this version change.")
+        if project_import_active(project_id) or jobs.active(project_id=project_id):
+            raise APIInputError("project_busy", "Finish importing or processing before changing versions.", 409)
+        return revision
+
+    @app.post("/api/projects/<project_id>/versions")
+    def save_project_version(project_id):
+        payload = _json_object()
+        with project_job_gate:
+            revision = require_version_write(project_id, payload)
+            if not isinstance(payload.get("name"), str):
+                raise APIInputError("invalid_field", "Give this version a name.")
+            return jsonify(store.versions(project_id, expected_revision=revision, name=payload["name"])), 201
+
+    @app.delete("/api/projects/<project_id>/versions/<version_id>")
+    def delete_project_version(project_id, version_id):
+        payload = _json_object()
+        with project_job_gate:
+            revision = require_version_write(project_id, payload, confirm=True)
+            return jsonify(store.versions(project_id, expected_revision=revision, delete_id=version_id))
+
+    @app.post("/api/projects/<project_id>/versions/<version_id>/restore")
+    def restore_project_version(project_id, version_id):
+        payload = _json_object()
+        with project_job_gate:
+            revision = require_version_write(project_id, payload, confirm=True)
+            project = store.restore_version(project_id, version_id, revision)
+            return jsonify({"project_id": project_id, "revision": project["revision"]})
 
     @app.post("/api/projects/<project_id>/copies")
     def create_project_copy(project_id):
@@ -1752,6 +1799,10 @@ def create_app(settings: Settings | None = None) -> Flask:
                 optional.add("slot")
             if action == "set_chroma_key":
                 optional.update({"background_asset_id", "background_mode"})
+            if action == "sequence_clip_audio":
+                optional.update(SOURCE_SOUND_FIELDS)
+                if SOURCE_SOUND_FIELDS.isdisjoint(payload):
+                    raise APIInputError("invalid_field", "Choose a sound, level or fade setting for this clip.")
             missing = sorted(track_fields - optional - payload.keys())
             if missing:
                 raise APIInputError("invalid_field", f"Required source track field: {missing[0]}")
@@ -1865,8 +1916,12 @@ def create_app(settings: Settings | None = None) -> Flask:
                                         raise FileNotFoundError()
                             except (OSError, TypeError, ValueError) as error:
                                 raise APIInputError("asset_unavailable", "An original or prepared preview is missing. Restore or repair it before replacing this take.", 409) from error
-                    if action in {"media_roll", "media_slide"}:
-                        ids = [payload.get(key) for key in (("left_id", "clip_id", "right_id") if action == "media_slide" else ("left_id", "right_id"))]
+                    if action in {"media_roll", "media_slide", "media_detach_audio"}:
+                        ids = [payload.get(key) for key in {
+                            "media_detach_audio": ("clip_id",),
+                            "media_slide": ("left_id", "clip_id", "right_id"),
+                            "media_roll": ("left_id", "right_id"),
+                        }[action]]
                         for row in (current.get("manual") or {}).get("media_clips") or []:
                             if row.get("id") not in ids:
                                 continue
@@ -1921,6 +1976,9 @@ def create_app(settings: Settings | None = None) -> Flask:
                     project_id,
                     apply_requested_edit,
                     expected_revision=expected_revision,
+                    safety_version=("Before AI draft" if reviewed_ai else "Before timeline reset"
+                                    if action == "sequence_reset" else "Before Reel replacement"
+                                    if action == "apply_reel_candidate" else None),
                 )
         except UnchangedLayerSelection as unchanged:
             project = unchanged.project

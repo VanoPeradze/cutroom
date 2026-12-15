@@ -80,6 +80,17 @@ def test_edl_is_cmx3600_with_notes():
     assert "FCM" in build_edl({}, {}, None)
 
 
+def test_handoff_keeps_zero_gain_silent_and_discloses_mix_limits():
+    snapshot, project = copy.deepcopy(SNAPSHOT), copy.deepcopy(PROJECT)
+    project["manual"]["source_tracks"] = snapshot["source_tracks"]
+    snapshot["source_tracks"]["A"][0]["audio_gain"] = 0
+    snapshot["source_tracks"]["A"][1].update(fade_in=1, audio_gain=0.5)
+    audio, = [event for event in edit_events(snapshot, "A", 30) if event["track"] == "A"]
+    assert audio["rec_in"] == 150
+    for result in (build_edl(project, snapshot, "A"), build_fcpxml(project, snapshot, "A", {})):
+        assert "source clip levels and audio fades" in result
+
+
 def test_fcpxml_is_valid_xml_with_connected_clips(tmp_path):
     source = tmp_path / "cam a.mp4"
     source.write_bytes(b"x")

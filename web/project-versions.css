@@ -1,0 +1,42 @@
+#projectVersions { align-self: flex-start; }
+dialog.version-dialog {
+  width: min(600px, calc(100vw - 24px));
+  background: var(--surface-panel);
+  color: var(--paper);
+  overflow-wrap: anywhere;
+}
+dialog.version-dialog .dialog-shell > header { background: var(--surface-panel); }
+.version-dialog .dialog-shell > strong { display: block; margin-block: 10px; }
+.version-dialog p, .version-dialog small {
+  display: block;
+  margin-block: 6px;
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--paper-dim);
+}
+.version-dialog p.project-action-error { color: var(--danger); }
+.version-dialog form, .version-dialog article, .version-dialog .version-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-block: 12px;
+}
+.version-dialog form { align-items: end; gap: 12px; }
+.version-dialog form label, .version-dialog article > div { flex: 1 1 210px; min-width: 0; }
+.version-dialog form label { font-size: 13px; font-weight: 600; }
+.version-dialog input {
+  display: block;
+  margin-top: 6px;
+  padding-inline: 12px;
+  width: 100%;
+  color: var(--paper);
+  background: var(--surface-inset);
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+  font-size: 16px;
+}
+.version-dialog article { background: var(--surface-inset); border-radius: 10px; padding: 14px; }
+.version-dialog .version-actions { justify-content: flex-end; }
+.version-dialog .button, .version-dialog input { min-height: 44px; }
+.version-dialog :focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
