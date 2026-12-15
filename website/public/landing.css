@@ -50,11 +50,19 @@ html[dir=rtl] .cutting-room .hero h1 {letter-spacing:-.035em;line-height:1.12}
 .draft-picks bdi {font-variant-numeric:tabular-nums;font-size:14px;justify-self:start;direction:ltr}
 .draft-example {grid-area:image;min-width:0}
 .draft-view {margin:0;display:none}
-.draft-view a {display:block;cursor:zoom-in;border-radius:13px}
-.draft-view img {width:100%;height:auto;display:block;border-radius:inherit}
+.draft-example a {display:block;cursor:zoom-in;border-radius:13px}
+.draft-example img {width:100%;height:auto;display:block;border-radius:inherit}
 .draft-view figcaption {margin-block-start:14px;max-width:none;font-size:15px;min-height:4.75em}
-.sync-tour .draft-picks {grid-template-columns:repeat(2,minmax(0,1fr))}
+.picture-tour .draft-picks,.sync-tour .draft-picks {grid-template-columns:repeat(2,minmax(0,1fr))}
+.picture-tour {grid-template-rows:auto auto auto;align-content:center}
+.picture-tour .draft-picks label {min-height:50px;justify-items:center}
+.picture-tour .draft-example {
+  display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.11fr);gap:clamp(8px,1vw,16px);
+  width:min(100%,520px);justify-self:center;align-items:center;
+}
 .sync-tour .draft-view a + a {margin-block-start:8px}
+.picture-tour:has([value="original"]:checked) [data-cut="original"],
+.picture-tour:has([value="graded"]:checked) [data-cut="graded"],
 .sync-tour:has([value="before"]:checked) [data-cut="before"],
 .sync-tour:has([value="after"]:checked) [data-cut="after"],
 .draft-tour:has([value="draft"]:checked) [data-cut="draft"],
@@ -64,6 +72,7 @@ html[dir=rtl] .cutting-room .hero h1 {letter-spacing:-.035em;line-height:1.12}
 @supports not selector(:has(*)) {
   .draft-picks {display:none}
   .draft-view {display:block}
+  .picture-tour .draft-example > a {grid-column:span 2;width:50%;justify-self:center}
 }
 @media (forced-colors:active) {
   .draft-picks label:has(:checked) {outline:2px solid Highlight;outline-offset:-5px}
