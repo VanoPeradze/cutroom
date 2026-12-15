@@ -8,6 +8,12 @@
 
 Gameplay highlights and suggested clips now use speech timing, where available, to help avoid cutting through a phrase. Check both edges with **Shift+P**. Suggestions can still miss context.
 
+### If two cameras stutter
+
+Choose **Proxy** in the playback controls. If **Make proxy** appears, select it. You can keep editing while the lighter preview is prepared. Check again for the second source. If preparation fails, choose **Retry proxy** or return to **Original**.
+
+Allow extra disk space. In one Windows test, two ten-minute 1080p recordings used about 396 MB for their 720p editing copies together. File size and speed depend on your footage and hardware. Switch to **Original** to judge fine detail. Keep both original files available for export.
+
 ### Roll a cut without moving the rest of the edit
 
 Pause **Edited video** and select an imported clip on a saved visual or audio track. In its Media inspector, open **Roll a shared cut**. Choose its Start (previous neighbor) or End (next neighbor). Check the two filenames, track name and cut timecode, then choose **1 frame earlier**, **1 frame later**, or **Roll to playhead**. One clip gets longer by exactly as much as the other gets shorter. The two outside edges, edit duration and all other tracks stay put. One Undo restores both sides. Attached sound follows the cut without changing playback speed; picture keeps its own speed and source position.

@@ -7,7 +7,9 @@
   const error = root.querySelector('#mixError');
   const keys = ['a', 'b', 'music'];
   const buttons = keys.map(key => root.querySelector('[data-mix-track="' + key + '"]'));
-  if (![play, reset, time, clock, error, ...buttons].every(Boolean)) return;
+  const levels = keys.map(key => root.querySelector('[data-mix-level="' + key + '"]'));
+  const values = keys.map(key => root.querySelector('[data-mix-value="' + key + '"]'));
+  if (![play, reset, time, clock, error, ...buttons, ...levels, ...values].every(Boolean)) return;
 
   const Audio = window.AudioContext || window.webkitAudioContext;
   const duration = 8, rate = 24000, tau = 2 * Math.PI;
@@ -108,10 +110,18 @@
       ? ['השמעת המיקס', 'השהיית המיקס', 'השמעת המיקס מחדש']
       : ['Play mix', 'Pause mix', 'Replay mix'])[mode]);
   }
-  function toggle(i, on) {
-    enabled[i] = on;
-    buttons[i].setAttribute('aria-pressed', String(on));
-    if (voices[i]) voices[i].gain.gain.setTargetAtTime(Number(on), context.currentTime, .005);
+  // Keep the fader independent of mute, including while paused or seeking.
+  const gainFor = i => enabled[i] ? Number(levels[i].value) / 100 : 0;
+  function describeLevel(i) {
+    const value = levels[i].value + '%';
+    values[i].textContent = value;
+    levels[i].setAttribute('aria-valuetext', value + (enabled[i] ? '' : hebrew() ? ', מושתק' : ', muted'));
+  }
+  function updateLane(i) {
+    buttons[i].setAttribute('aria-pressed', String(enabled[i]));
+    describeLevel(i);
+    // Ramp the existing voice rather than restarting or stepping its gain.
+    if (voices[i]) voices[i].gain.gain.setTargetAtTime(gainFor(i), context.currentTime, .005);
   }
   function stopVoices() {
     cancelAnimationFrame(frame);
@@ -144,7 +154,7 @@
       const source = context.createBufferSource(), gain = context.createGain();
       source.buffer = buffer;
       gain.gain.value = 0;
-      gain.gain.setTargetAtTime(Number(enabled[i]), start, .003);
+      gain.gain.setTargetAtTime(gainFor(i), start, .003);
       source.connect(gain);
       gain.connect(context.destination);
       source.start(start, position);
@@ -183,10 +193,17 @@
     } else display(position);
     label();
   });
-  buttons.forEach((button, i) => button.addEventListener('click', () => toggle(i, !enabled[i])));
+  buttons.forEach((button, i) => {
+    button.addEventListener('click', () => { enabled[i] = !enabled[i]; updateLane(i); });
+    levels[i].addEventListener('input', () => updateLane(i));
+  });
   function initial() {
     pause(0);
-    buttons.forEach((_, i) => toggle(i, i !== 1));
+    levels.forEach((input, i) => {
+      input.value = input.defaultValue;
+      enabled[i] = i !== 1;
+      updateLane(i);
+    });
     error.hidden = Boolean(Audio);
   }
   reset.addEventListener('click', initial);
@@ -208,7 +225,7 @@
     window.addEventListener('scroll', check, {passive:true});
     window.addEventListener('resize', check);
   }
-  new MutationObserver(() => { label(); display(current()); })
+  new MutationObserver(() => { label(); display(current()); keys.forEach((_, i) => describeLevel(i)); })
     .observe(document.documentElement, {attributes:true, attributeFilter:['lang']});
   play.disabled = !Audio;
   keys.forEach((key, i) => {
