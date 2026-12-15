@@ -19,8 +19,8 @@
 
 <p align="center">
   <a href="https://cutroom-studio.expo.app/"><strong>Website</strong></a> ·
-  <a href="https://github.com/VanoPeradze/cutroom/releases/download/v1.4-beta-20261215-studio1/CUTROOM-1.4-Beta-Windows-92f0ac3.zip"><strong>Windows ZIP</strong></a> ·
-  <a href="https://github.com/VanoPeradze/cutroom/releases/download/v1.4-beta-20261215-studio1/CUTROOM-1.4-Beta-combined-92f0ac3.zip"><strong>Mac ZIP</strong></a> ·
+  <a href="https://github.com/VanoPeradze/cutroom/releases/download/v1.5-beta-20261215-drafts1/CUTROOM-1.5-Beta-Windows-952e9de.zip"><strong>Windows ZIP</strong></a> ·
+  <a href="https://github.com/VanoPeradze/cutroom/releases/download/v1.5-beta-20261215-drafts1/CUTROOM-1.5-Beta-combined-952e9de.zip"><strong>Mac ZIP</strong></a> ·
   <a href="docs/USER_GUIDE_EN.md">User guide</a> ·
   <a href="docs/README_HE.md">Hebrew README</a>
 </p>
@@ -33,7 +33,7 @@
 
 ## What's new
 
-**1.5 Beta** lets you hear what a saved draft would leave out. Open the draft review, choose **Left out** or **New**, then **Play all**. Return to **Draft** to hear the proposed passages. These are source A previews. Your current edit stays in place until you apply the draft.
+**1.5 Beta** lets you hear what a saved draft would leave out. Open the draft review, choose **Left out** or **New**, then **Play all**. Return to **Draft** to hear the proposed passages. These previews use source A in recording order. Your current edit stays in place until you apply the draft. [See the same recording in all three views](https://cutroom-studio.expo.app/#compare).
 
 **Audio** lets you level a quiet mic without changing the next cut. In **Audio**, set a clip's level and fades, or detach the sound from an added video to trim it separately. **Export** flags gaps you can jump to before rendering.
 
@@ -41,7 +41,7 @@ Before you try another cut, save a named version from **Projects**. Restoring a 
 
 **Choose what you hear.** Open **Audio** and look under **Sound at playhead**. Keep your mic on A, bring in B for a single highlight, or mute an added video while the music continues. **Auto** restores the default for that source clip.
 
-**Check the cut.** Press **Shift+P** to play across the nearest cut and return to it. Use **Previous** and **Next** in **Clip tools** to review the sequence. Saved AI proposals show matching transcript excerpts from source A. [15 December beta and checks](https://github.com/VanoPeradze/cutroom/releases/tag/v1.4-beta-20261215-studio1).
+**Check the cut.** Press **Shift+P** to play across the nearest cut and return to it. Use **Previous** and **Next** in **Clip tools** to review the sequence. Saved AI proposals show matching transcript excerpts from source A. [15 December beta and checks](https://github.com/VanoPeradze/cutroom/releases/tag/v1.5-beta-20261215-drafts1).
 
 **December 2026 Pro editor beta.** Switch between lightweight editing proxies and original footage, link media in place, and tailor the workspace with saved panel layouts. Roll and Slide are available on the Pro timeline. Preview LUTs live and check color with scopes.
 
@@ -136,8 +136,8 @@ These ten views show the main editing windows. [Open the original Clips screensh
 
 | Platform | Download | Launcher |
 | --- | --- | --- |
-| **Windows** | [Windows ZIP](https://github.com/VanoPeradze/cutroom/releases/download/v1.4-beta-20261215-studio1/CUTROOM-1.4-Beta-Windows-92f0ac3.zip) | **START CUTROOM.bat** |
-| **macOS** | [Mac ZIP](https://github.com/VanoPeradze/cutroom/releases/download/v1.4-beta-20261215-studio1/CUTROOM-1.4-Beta-combined-92f0ac3.zip) | **START CUTROOM.command** |
+| **Windows** | [Windows ZIP](https://github.com/VanoPeradze/cutroom/releases/download/v1.5-beta-20261215-drafts1/CUTROOM-1.5-Beta-Windows-952e9de.zip) | **START CUTROOM.bat** |
+| **macOS** | [Mac ZIP](https://github.com/VanoPeradze/cutroom/releases/download/v1.5-beta-20261215-drafts1/CUTROOM-1.5-Beta-combined-952e9de.zip) | **START CUTROOM.command** |
 
 1. Extract the entire ZIP into a fresh folder. Keep **App**, **START HERE.html** and the launcher together.
 2. Open the launcher beside **App** and let setup finish. In a combined ZIP, open **windows** or **mac** first.
