@@ -14,14 +14,14 @@ import { planLayerGroupMove, planLayerGroupRemove, planLayerGroupDuplicate, veri
 import { planLayerGroupFrame, verifyLayerGroupFrame } from "./layer-group-frame.js?v=20261117-match-frame3-detach1";
 import { planLayerGroupRelocate, verifyLayerGroupRelocate } from "./layer-group-tracks.js?v=20261116-track-levels2-detach1";
 import { applyTranslations, dictionaries } from "./i18n.js?v=1.2-beta";
-import { TimelineView, formatTime, editableClips, timelineDuration, sequenceBlocks, sequenceGaps, sequenceGapClosureIssue, rippleMoveStart, sourceClipLevel } from "./timeline.js?v=20261117-editing-context1-markers1-precision1-codes1-sound1-mix2-playback16-shot17";
+import { TimelineView, formatTime, editableClips, timelineDuration, sequenceBlocks, sequenceGaps, sequenceGapClosureIssue, rippleMoveStart, sourceClipLevel } from "./timeline.js?v=20261117-editing-context1-markers1-precision1-codes1-sound1-mix2-playback16-shot17-flow18";
 import { MediaStudio, libraryInsertReadiness, libraryAssetUsage, readLibraryShotMarks } from "./media-studio.js?v=20261117-audio-source1-mixer1-roll1-slide1-take1-ow1-sourceview1-opacity1-ripplechapter1-matchseam1-sourcedrag1-frame1-voiceclean1-tech1-handoff1-sound1-mix2-playback16";
 import { initMediaFrameEditor } from "./viewer-transform.js?v=20261116-transform2";
-import { initTimelineMediaDrop } from "./timeline-media-drop.js?v=20261117-editing-context1-sourcedrag1-detach1-playback16";
+import { initTimelineMediaDrop } from "./timeline-media-drop.js?v=20261117-editing-context1-sourcedrag1-detach1-playback16-flow18";
 import { StabilizationStudio } from "./stabilization-studio.js?v=20261215-shot17";
 import { ChromaStudio } from "./chroma-studio.js?v=20261116-layer-locks4";
 import { ChromaPreview } from "./chroma-preview.js?v=1.2-beta";
-import { SourceReview } from "./source-review.js?v=20261117-editing-context1-playback16";
+import { SourceReview } from "./source-review.js?v=20261117-editing-context1-playback16-flow18";
 import { initWorkspace } from "./workspace.js?v=20261116-workspace2-console1-firstrecording1";
 import { initRangeAudition } from "./range-audition.js?v=20261214-cut-review1";
 import { initReviewMarkers, reviewMarkerRows } from "./review-markers.js?v=20261117-1";
@@ -36,7 +36,7 @@ import { rollPair, planRoll, verifyRoll, initRollingEdit } from "./rolling-edit.
 import { makeExportRangePlan, sameExportRangePlan, exportFrameTime, exportRangeLabel, deliveryIssues } from "./range-export.js?v=20261215-checks1";
 import { initColorMotion } from "./color-motion.js?v=20261128-autozoom1-live1";
 import { initFirstRecordingGuide } from "./first-recording-guide.js?v=20261117-firstrecording1";
-import { KEYBOARD_PROFILES, resolveEditorShortcut, isEditorTransportSpace, shortcutRows } from "./keyboard.js?v=20261116-slip1-markers1-markrange1-shuttle1-review1";
+import { KEYBOARD_PROFILES, resolveEditorShortcut, isEditorTransportSpace, shortcutRows } from "./keyboard.js?v=20261116-slip1-markers1-markrange1-shuttle1-review1-flow18";
 import { AudioThresholdView } from "./audio-meter.js?v=20261112-workbench1";
 import { initWelcome, workflowSettings, cloudProviderName } from "./welcome.js?v=20261119-manual-entry1";
 import { initTranscriptionEngine } from "./transcription-engine.js?v=20261111";
@@ -58,6 +58,7 @@ import { reviewEditingRequest } from "./request-review.js?v=20261116-settings1";
 import { initEditProxies } from "./edit-proxy.js?v=20261204-proxy1";
 import { initLocalImport } from "./local-browser.js?v=20261204-local2";
 import { initWorkspaceLayouts } from "./workspace-layouts.js?v=20261204-layout1";
+import { initTimelineOverview } from "./timeline-overview.js?v=20261215-flow18";
 import { initTimelinePro } from "./timeline-pro.js?v=20261204-pro1";
 import { initLiveGrade } from "./live-grade.js?v=20261204-grade1-shot17";
 import { initScopes } from "./scopes.js?v=20261204-scopes1-shot17";
@@ -737,7 +738,9 @@ function updateMediaPreview(frameTime) {
   // update between two reads of the clock can otherwise straddle a cut.
   const sampled = Number.isFinite(frameTime);
   updateChromaPlayback();
-  updateTextPreview(sampled && state.preview.playing, frameTime);
+  // A seek changes the visible text, not the saved clip list. Replacing the
+  // timeline project for every pointer move also invalidates the drawing cache.
+  updateTextPreview(sampled && (state.preview.playing || state.preview.seeking), frameTime);
   state.colorMotion?.sync(sampled ? sourceToOutputTime(frameTime) : colorMotionOutputTime());
   if (!state.mediaStudio || !state.project?.draft) return;
   const project = playbackProject(), time = sampled ? frameTime : previewPlaybackTime(), sourceMode = previewUsesSourceTime();
@@ -2441,7 +2444,7 @@ async function boot() {
     busy: () => state.manualEditBusy || foregroundBusy(),
     change: (slot, locked) => applyManualEdit("set_track_lock", { slot, locked }) });
   state.timeline = new TimelineView(elements.timelineCanvas, elements.timelineScroll,
-    (time) => { pauseAllMedia(); seekSourcePreview(time); }, setManualSelection, handleTimelineEdit,
+    time => scrubPreview(time, state.timeline?.scrubbing ? state.timeline.gesture : null, true), setManualSelection, handleTimelineEdit,
     { onToolStateChange: () => { renderTimelineToolStatus(); renderLayerGroupControls(); renderLayerTrackControls(); state.rangeAudition?.sync(); state.mediaStudio?.clipOpacity?.refresh(); state.markedLayers?.sync(); }, canEdit: canEditTimeline,
       onLayoutSelect: openTimelineLayout, getTrackClips: trackClips, getAudioSlot: () => sourceMixerSettings().audioSlot,
       onTargetChange: (target) => setEditTarget(target, true),
@@ -2468,6 +2471,8 @@ async function boot() {
       onCaptionEdit: (id, times) => runCaptionAction("caption_update", { caption_id: id, ...times }),
       onCaptionAction: (action, detail) => runCaptionAction(action, detail),
       onCaptionOpen: id => { void selectCaptionItem(id, { seek: true, focus: true }); } });
+  state.timeline.onScrubEnd = () => finishPreviewScrub(state.timeline.gesture);
+  state.timeline.onScrubCancel = () => cancelPreviewScrub(state.timeline.gesture);
   if (typeof initTimelineMediaDrop === "function") {
     state.timeline.libraryDrop = initTimelineMediaDrop(state.timeline, {
       place: (assetId, time, options, context) => state.mediaStudio?.place(assetId, time, options, context),
@@ -2545,6 +2550,11 @@ async function boot() {
   if (typeof initReviewMarkers === "function") state.timeline.reviewMarkers = initReviewMarkers(state.timeline.navigation?.bar,
     document.getElementById("timelineMarkersDialog"), {snapshot:reviewMarkerSnapshot,write:writeReviewMarker,
       pause:pauseAllMedia,seek:t=>seekPreview(t),notify:toast});
+  if (typeof initTimelineOverview === "function") {
+    state.timeline.overview = initTimelineOverview(state.timeline, document, () => {
+      if (state.preview.playing || state.preview.reverse) pauseAllMedia();
+    });
+  }
   if (typeof initTimelinePro === "function") state.timelinePro = initTimelinePro({ document, window, getTimeline: () => state.timeline });
   initializeEditingPositions();
   initializeKeyboardProfile();
@@ -2779,12 +2789,23 @@ function bindEvents() {
   elements.previewA.addEventListener("play", () => setPreviewPlaying(true));
   elements.previewA.addEventListener("pause", stopPreviewPlayback);
   elements.previewA.addEventListener("ended", stopPreviewPlayback);
+  let seekPointer = null;
+  elements.previewSeek.addEventListener("pointerdown", event => {
+    if (event.button === 0) seekPointer = { id:event.pointerId };
+  });
+  const finishSlider = event => {
+    if (!seekPointer || (event.pointerId != null && event.pointerId !== seekPointer.id)) return;
+    finishPreviewScrub(seekPointer);
+    seekPointer = null;
+  };
+  for (const type of ["change", "pointerup", "pointercancel", "lostpointercapture", "blur"]) {
+    elements.previewSeek.addEventListener(type, finishSlider);
+  }
   elements.previewSeek.addEventListener("input", () => {
     if (!state.project) return;
-    pauseAllMedia();
     const duration = previewUsesSourceTime() ? Number(state.project.sources?.A?.duration || 0) : editDuration();
     const targetTime = (Number(elements.previewSeek.value) / 1000) * duration;
-    seekPreview(previewUsesSourceTime() ? targetTime : outputToSourceTime(targetTime));
+    scrubPreview(previewUsesSourceTime() ? targetTime : outputToSourceTime(targetTime), seekPointer, false);
   });
 
   initColorMotionPanel();
@@ -8096,6 +8117,7 @@ function togglePreview() {
 }
 
 async function playPreview() {
+  finishPreviewScrub(state.preview.scrub?.owner);
   state.mediaStudio?.pauseSourceMonitor?.();
   state.sourceReview?.pausePreview?.();
   state.mediaStudio?.resumeAudio();
@@ -8189,6 +8211,7 @@ function startReverseShuttle(rate) {
 }
 
 function pauseAllMedia(except = null) {
+  cancelPreviewScrub();
   stopReverseShuttle();
   if (state.preview.shuttle && state.preview.shuttle !== 1) setShuttle(1);
   state.rangeAudition?.clear();
@@ -8201,7 +8224,8 @@ function pauseAllMedia(except = null) {
     if(media===except)return;
     try { media.pause(); } catch (_error) { /* A detached preview should not block navigation. */ }
   });
-  setPreviewPlaying(false);
+  // A paused seek will sync the mixer and text at the destination immediately.
+  if (!state.preview.seeking || state.preview.playing) setPreviewPlaying(false);
 }
 
 function releaseMediaHandles() {
@@ -8236,7 +8260,9 @@ function setPreviewPlaying(playing) {
     state.mediaStudio?.rollCut?.refresh();
     state.mediaStudio?.updateLibraryAvailability?.(state.preview.editCursor);
   }
-  updateMediaPreview();
+  // A scrub has already paused the players and will sync them at its new
+  // position. Seeking the old position first can cancel an in-flight decode.
+  if (!state.preview.seeking) updateMediaPreview();
   elements.previewStage.classList.toggle("playing", playing);
   elements.playButton.textContent = playing ? "❚❚" : "▶";
   elements.previewPlay.querySelector("span").textContent = playing ? "❚❚" : "▶";
@@ -8247,7 +8273,9 @@ function setPreviewPlaying(playing) {
 
 function onPreviewTimeUpdate() {
   const project = playbackProject();
-  if (!project || state.preview.seeking) return;
+  // A native timeupdate from the previous seek must not move the slider
+  // backwards while its next value is waiting for the display frame.
+  if (!project || state.preview.seeking || state.preview.scrub?.frame != null) return;
   if (previewUsesIndependentTracks()) return;
   let time = elements.previewA.currentTime;
   // A paused seek also emits timeupdate. Never turn an editor click or frame
@@ -8517,7 +8545,7 @@ function syncSecondaryPreview(globalTime) {
   const stage = elements.previewStage;
   const primarySlot = mixer.primaryRole === "camera" ? mixer.cameraSlot : mixer.screenSlot;
   const layoutKey = [camera, mixer.primaryRole, mixer.screenSlot, mixer.firstSlot, primarySlot, mixer.stackFit].join(":");
-  const layoutChanged = !state.preview.playing || stage.dataset?.playbackLayout !== layoutKey;
+  const layoutChanged = (!state.preview.playing && !state.preview.seeking) || stage.dataset?.playbackLayout !== layoutKey;
   if (layoutChanged) {
     if (stage.dataset) stage.dataset.playbackLayout = layoutKey;
     stage.classList.remove(
@@ -8674,7 +8702,60 @@ function refreshEmbeddedCropControls(camera) {
     : "Use the embedded camera and Main screen focus controls above.";
 }
 
-function seekPreview(time, editTime, rangeWrap = false) {
+// Sample only continuous pointer drags. A click, keyboard step and the first
+// position in a drag stay synchronous. The last position is flushed on release
+// even if the browser has not delivered another animation frame.
+function cancelPreviewScrub(owner) {
+  const task = state.preview.scrub;
+  if (owner && task?.owner !== owner) return;
+  if (task?.frame != null) cancelAnimationFrame(task.frame);
+  state.preview.scrub = null;
+}
+
+function flushPreviewScrub(task) {
+  if (state.preview.scrub !== task) return;
+  if (task.frame != null) cancelAnimationFrame(task.frame);
+  task.frame = null;
+  if (task.project !== state.project || task.revision !== state.project?.revision ||
+      task.view !== state.projectViewToken || task.mode !== state.preview.mode ||
+      state.preview.playing || (task.timeline && task.owner !== state.timeline?.gesture)) {
+    cancelPreviewScrub();
+    return;
+  }
+  if (task.timeline) seekSourcePreview(task.time, task);
+  else seekPreview(task.time, undefined, false, task);
+}
+
+function finishPreviewScrub(owner) {
+  const task = state.preview.scrub;
+  if (!task || task.owner !== owner) return;
+  if (task.frame != null) flushPreviewScrub(task);
+  cancelPreviewScrub(owner);
+}
+
+function scrubPreview(time, owner, timeline) {
+  const task = state.preview.scrub;
+  if (owner && task?.owner === owner) {
+    task.time = time;
+    if (task.frame == null) task.frame = requestAnimationFrame(() => flushPreviewScrub(task));
+    return;
+  }
+  state.preview.seeking = true;
+  try { pauseAllMedia(); }
+  finally { state.preview.seeking = false; }
+  if (!owner) {
+    if (timeline) seekSourcePreview(time);
+    else seekPreview(time);
+    return;
+  }
+  const drag = { owner, timeline, time, frame:null, project:state.project, revision:state.project?.revision,
+    view:state.projectViewToken, mode:state.preview.mode };
+  state.preview.scrub = drag;
+  flushPreviewScrub(drag);
+}
+
+function seekPreview(time, editTime, rangeWrap = false, scrub = null) {
+  if (state.preview.scrub !== scrub) cancelPreviewScrub();
   if (!rangeWrap) state.rangeAudition?.clear();
   invalidateEditingPositionReturn();
   const project = playbackProject();
@@ -8685,10 +8766,11 @@ function seekPreview(time, editTime, rangeWrap = false) {
     ? { projectId: state.project.id, sourceTime: value, editTime } : null;
   if (!Number.isFinite(editTime)) state.preview.sourceUnmapped = false;
   state.preview.seeking = true;
-  if (previewUsesIndependentTracks()) independentPreviewClock().seek(value);
-  else elements.previewA.currentTime = value;
-  syncSecondaryPreview(value);
-  state.preview.seeking = false;
+  try {
+    if (previewUsesIndependentTracks()) independentPreviewClock().seek(value);
+    else elements.previewA.currentTime = value;
+    syncSecondaryPreview(value);
+  } finally { state.preview.seeking = false; }
   updatePreviewUI(value);
   publishPreviewPlayhead(value, editTime);
 }
@@ -8709,10 +8791,10 @@ function setPreviewMode(mode) {
   state.transcriptSectionsUI?.refresh?.();
 }
 
-function seekSourcePreview(time) {
+function seekSourcePreview(time, scrub = null) {
   // The timeline always uses the edit clock. Full source is a separate original
   // A auditioner; map an edit click through its clip without switching modes.
-  if (!previewUsesSourceTime() || !state.project?.editor_sequence) { seekPreview(time); return; }
+  if (!previewUsesSourceTime() || !state.project?.editor_sequence) { seekPreview(time, undefined, false, scrub); return; }
   const project = editorProject();
   const editTime = Math.max(0, Math.min(timelineDuration(project), Number(time) || 0));
   const clips = trackClips(project, "A");
@@ -8720,7 +8802,7 @@ function seekSourcePreview(time) {
     || (editTime === timelineDuration(project) ? clips.findLast(item => Math.abs(Number(item.end) - editTime) < .00001) : null);
   const sourceTime = clip ? Number(clip.source_start) + editTime - Number(clip.start) : previewPlaybackTime();
   state.preview.sourceUnmapped = !clip;
-  seekPreview(sourceTime, editTime);
+  seekPreview(sourceTime, editTime, false, scrub);
 }
 
 function nextKeptTime(time) {
@@ -10333,7 +10415,7 @@ function renderKeyboardHelp() {
     ["Playback & navigation", ["toggle_play", "stop", "play_forward", "play_reverse", "frame_back", "frame_forward", "previous_edit", "next_edit", "review_cut", "jump_start", "jump_end", "review_marker"]],
     ["Tools & cuts", ["tool_select", "tool_range", "tool_blade", "tool_remove_between", "split", "delete_selection", "restore_selection"]],
     ["Selection & trimming", ["mark_in", "mark_out", "select_clip", "mark_selected_layers", "clear_selection", "trim_start", "trim_end"]],
-    ["Timeline view", ["toggle_snapping", "zoom_in", "zoom_out", "fit"]],
+    ["Timeline view", ["focus_view", "go_time", "toggle_snapping", "zoom_in", "zoom_out", "fit"]],
     ["Undo & redo", ["undo", "redo"]],
   ];
   const renderRow = (row) => `<div class="shortcut-row"><span>${escapeHtml(row.label)}</span><div class="shortcut-bindings">${row.bindings.map((binding) => `<div><kbd>${escapeHtml(binding.keys)}</kbd>${binding.custom ? '<small class="shortcut-adaptation">CUTROOM adaptation</small>' : ''}${binding.note ? `<small>${escapeHtml(binding.note)}</small>` : ''}</div>`).join("")}</div></div>`;
@@ -10450,6 +10532,7 @@ function handleEditorShortcutKeyUp(event) {
 }
 
 function handleEditorShortcut(event) {
+  if (event.target?.id === "timelineOverviewRail" && ["Home","End","ArrowLeft","ArrowRight"].includes(event.key)) return;
   if (!state.studio.open || !state.project?.draft || document.querySelector("dialog[open]")) return;
   if (isEditorTransportSpace(event)) {
     event.preventDefault();
@@ -10468,6 +10551,15 @@ function handleEditorShortcut(event) {
     return;
   }
   const action = resolveEditorShortcut(event, state.keyboardProfile);
+  if (action === "focus_view" || action === "go_time") {
+    const view = state.timeline?.overview;
+    if (view && !event.repeat && !foregroundBusy() && !state.transcriptSaving &&
+        (action === "focus_view" ? view.toggle() : view.goToTime())) {
+      event.preventDefault();
+      event.stopPropagation?.();
+    }
+    return;
+  }
   if (action === "review_cut") {
     if (!event.repeat && state.rangeAudition?.reviewCut?.()) { event.preventDefault(); event.stopPropagation?.(); }
     return;
@@ -10551,7 +10643,8 @@ function handleEditorShortcut(event) {
   if (!action || foregroundBusy() || state.transcriptSaving) return;
   const selection = state.manualSelection;
   const time = previewTimelineTime();
-  const clips = targetEditableClips();
+  const clips = ["trim_start", "trim_end", "split", "select_clip", "previous_edit", "next_edit"].includes(action)
+    ? targetEditableClips() : [];
   const clip = clips.find((item) => time >= item.start && time < item.end);
   if (action === "delete_selection" && !selection) return;
   if (action === "restore_selection" && !selection && !state.project?.editor_sequence) return;

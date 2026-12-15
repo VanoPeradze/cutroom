@@ -1,6 +1,8 @@
 # Beta status and limitations
 
-## 1.7 Beta | December 2026
+## 1.8 Beta | December 2026
+
+**Timeline navigation.** Focus and Back affect the visible window only. Fit or a new zoom level replaces the saved view. The rail includes space for extending the sequence. Time jumps use the output frame rate and stay within the actual edit. [Timeline guide](USER_GUIDE_EN.md#navigate-the-timeline-in-18-beta).
 
 **Per-shot effects.** Color and motion apply to editable A/B clips before layout crops. Check embedded camera framing and compare a short export against the monitor. CSS color previews approximate FFmpeg. A stabilized copy is a separate, normal-speed asset that uses extra space. Check its framing, especially around abrupt cuts. [Shot guide](USER_GUIDE_EN.md#adjust-one-shot-in-17-beta).
 

@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-12-15 | 1.8 Beta
+
+- Focus a selection or clip and return to the previous timeline view with Shift+F. Pan a zoomed timeline without moving the playhead.
+- Press G for absolute time or a relative frame or time jump. The shortcut guide includes both controls in each profile.
+- Reuse the visible canvas while scrubbing, skip offscreen timeline work and coalesce repeated A/B and mixer seeks within each display frame. Releasing the pointer still applies the final position.
+- Keep editing controls and navigation in separate rows when the combined toolbar would crowd the tracks.
+
 ## 2026-12-15 | 1.7 Beta
 
 - Adjust color and animate a single A/B shot. Compare the saved change, copy it, or reset it. Splits and trims preserve the visible part of the movement.

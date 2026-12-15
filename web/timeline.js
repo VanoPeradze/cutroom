@@ -97,6 +97,22 @@ export function parseTimelineTimecode(input, fps = 30) {
   return (parts.length === 3 ? numbers[0] * 3600 + numbers[1] * 60 : numbers[0] * 60) + seconds;
 }
 
+// Only the navigation field accepts relative offsets. Trim and export times
+// keep their existing absolute-only grammar.
+export function timelineDestination(input, fps, origin) {
+  const value = String(input ?? "").trim();
+  if (!/^[+-]/.test(value)) return parseTimelineTimecode(value, fps);
+  if (!Number.isFinite(origin) || origin < 0) return null;
+  const frames = /^([+-]\d+)f$/i.exec(value);
+  if (frames) {
+    const frame = Math.round(origin * fps) + Number(frames[1]);
+    return Number.isSafeInteger(frame) && fps > 0 ? frame / fps : null;
+  }
+  if (!/^[+-]\d+(?:\.\d+)?s?$/i.test(value)) return null;
+  const time = origin + Number(value.replace(/s$/i, ""));
+  return Number.isFinite(time) ? time : null;
+}
+
 // Persistent imported-media/custom-text tracks are opt-in. Read-only consumers
 // never materialize legacy rows or pretend an unknown schema is the old model.
 export function timelineLayerTrackState(project) {
@@ -228,13 +244,16 @@ export function editableClips(project) {
     .filter((range) => Number.isFinite(range.start) && Number.isFinite(range.end) && range.end - range.start >= minimum)
     .sort((a, b) => a.start - b.start || a.end - b.end);
   const clips = [];
-  let coveredUntil = 0;
+  let coveredUntil = 0, pointIndex = 0;
   for (const range of ranges) {
     const start = Math.max(range.start, coveredUntil);
     if (range.end - start < minimum) continue;
     const boundaries = [start];
-    for (const point of points) {
-      if (point >= boundaries[boundaries.length - 1] + minimum && point <= range.end - minimum) boundaries.push(point);
+    // The accepted ranges never overlap. Visit each sorted cut just once,
+    // even for imports with thousands of separate keep ranges.
+    while (pointIndex < points.length && points[pointIndex] <= range.end - minimum) {
+      const point = points[pointIndex++];
+      if (point >= boundaries[boundaries.length - 1] + minimum) boundaries.push(point);
     }
     boundaries.push(range.end);
     for (let index = 0; index < boundaries.length - 1; index++) {
@@ -671,9 +690,11 @@ export class TimelineView {
     this.clearMediaSlipHover();
     this.clearMediaMoveHover();
     this.project = project;
+    this.blockSnapshot = null;
     const currentIds = new Set([...(project?.manual?.media_clips || []), ...(project?.manual?.text_clips || [])].map(clip=>clip.id));
     this.setMediaSelection(previousProjectId===project?.id ? selectedIds.filter(id=>currentIds.has(id)) : [], primary);
     if (previousProjectId !== project?.id) {
+      this.overview?.clear();
       this.trackLockPending = null;
       this.mediaSelectionPending = null;
       if(this.mediaTrackMovePending){this.mediaTrackMovePending=null;this.editPending=false;}
@@ -729,9 +750,26 @@ export class TimelineView {
   }
 
   targetClips() {
-    return this.editTarget === "edit"
-      ? this.project?.manual?.sequence ? sequenceBlocks(this.project, this.getTrackClips) : editableClips(this.project)
-      : (this.getTrackClips?.(this.project, this.editTarget) || []);
+    if (this.editTarget !== "edit") return this.getTrackClips?.(this.project, this.editTarget) || [];
+    if (!this.project?.manual?.sequence) return editableClips(this.project);
+    // Hover, trim-handle checks and paint share Together boundaries. Compare
+    // only their inputs. A local preview may move edges without a new revision.
+    const project = this.project, duration = timelineDuration(project);
+    const rows = slot => project.sources?.[slot] ? this.getTrackClips?.(project, slot) || [] : [];
+    const a = rows("A"), b = rows("B"), cached = this.blockSnapshot;
+    const matches = (clips, edges) => {
+      if (clips.length * 2 !== edges.length) return false;
+      for (let i = 0; i < clips.length; i++) {
+        if (clips[i].start !== edges[2*i] || clips[i].end !== edges[2*i+1]) return false;
+      }
+      return true;
+    };
+    if (cached?.project === project && cached.duration === duration &&
+        matches(a, cached.a) && matches(b, cached.b)) return cached.blocks;
+    const blocks = sequenceBlocks(project, (_, slot) => slot === "A" ? a : b);
+    const edges = clips => clips.flatMap(clip => [clip.start, clip.end]);
+    this.blockSnapshot = {project, duration, a:edges(a), b:edges(b), blocks};
+    return blocks;
   }
 
   canNavigate() {
@@ -876,7 +914,7 @@ export class TimelineView {
     if (this.sourceReview || !this.project?.id || this.project.__timelineUnavailable
       || !Number.isInteger(this.project.revision) || this.project.revision < 1
       || this.gesture || this.scrubbing || this.selecting || this.libraryDragActive || this.editPending
-      || this.mediaSelectionPending || this.mediaSourceOpening || this.trackLockPending || this.zoomFocusPending || this.afterDraw != null
+      || this.mediaSelectionPending || this.mediaSourceOpening || this.trackLockPending || this.zoomFocusPending || this.overview?.applying || this.afterDraw != null
       || typeof this.zoom !== "number" || !Number.isFinite(this.zoom) || this.zoom < 1 || this.zoom > 16
       || this.canvas?.isConnected === false || this.scroll?.isConnected === false
       || this.canvas?.parentElement !== this.scroll) return null;
@@ -907,7 +945,7 @@ export class TimelineView {
       const maxLeft=Math.max(0,geometry.width-viewport), maxTop=Math.max(0,layout.height-viewportHeight);
       if (left < -1 || left > maxLeft+1 || top < -1 || top > maxTop+1) return null;
       return {project:this.project,revision:this.project.revision,model:this.project.manual?.layer_tracks,
-        zoom:this.zoom,geometry,layout,viewportHeight,nativeLeft,nativeTop,
+        zoom:this.zoom,geometry,layout,viewportHeight,nativeLeft,nativeTop,railHeight:this.overview?.railHeight || 0,
         left:Math.max(0,Math.min(maxLeft,left)),top:Math.max(0,Math.min(maxTop,top)),
         signature:JSON.stringify([layout.height,layout.rows.map(row=>[row.trackId ?? null,row.type,row.top,row.height])])};
     } catch { return null; }
@@ -949,7 +987,7 @@ export class TimelineView {
     const owned=()=>this.project===previous.project && this.project?.revision===previous.revision
       && this.project?.manual?.layer_tracks===previous.model;
     const compatible=measured=>measured && owned() && measured.signature===previous.signature
-      && measured.geometry.viewport===previous.geometry.viewport && measured.viewportHeight===previous.viewportHeight;
+      && measured.geometry.viewport===previous.geometry.viewport && measured.viewportHeight + measured.railHeight === previous.viewportHeight + previous.railHeight;
     const rollback=()=>{
       if (!owned()) return;
       this.zoom=previous.zoom;this.zoomFocusPending=false;
@@ -961,6 +999,10 @@ export class TimelineView {
       this.zoom=plan.zoom;this.zoomFocusPending=false;this.draw();
       let measured=this.editingViewportMeasurement();
       if (!compatible(measured) || Math.abs(measured.geometry.width-plan.width)>1) {rollback();return false;}
+      if (previous.railHeight !== measured.railHeight && plan.vertical) {
+        const row = measured.layout.rows.find(item => item.trackId === plan.vertical.trackId);
+        plan.top = Math.min(Math.max(0, measured.layout.height - measured.viewportHeight), row.top + plan.vertical.offset);
+      }
       this.scroll.scrollLeft=measured.nativeLeft+plan.left-measured.left;
       this.scroll.scrollTop=measured.nativeTop+plan.top-measured.top;
       measured=this.editingViewportMeasurement();
@@ -969,11 +1011,13 @@ export class TimelineView {
       // Paint the final viewport without taking the existing RAF/afterDraw slot.
       this.draw();measured=this.editingViewportMeasurement();
       if (!compatible(measured) || Math.abs(measured.left-plan.left)>1 || Math.abs(measured.top-plan.top)>1) {rollback();return false;}
+      this.overview?.clear();
       return true;
     } catch {rollback();return false;}
   }
 
   setZoom(value) {
+    this.overview?.clear();
     const oldZoom = this.zoom;
     this.zoom = Math.max(1, Math.min(16, Number(value) || 1));
     if (Math.abs(oldZoom - this.zoom) < .001) return;
@@ -986,6 +1030,7 @@ export class TimelineView {
   }
 
   fit() {
+    this.overview?.clear();
     this.zoomFocusPending = false;
     this.afterDraw = null;
     this.zoom = 1;
@@ -998,6 +1043,7 @@ export class TimelineView {
     const duration = timelineDuration(this.project);
     const span = this.selection.end - this.selection.start;
     if (!Number.isFinite(duration) || duration <= 0 || span < selectionMinimum(this.project)) return false;
+    this.overview?.clear();
     this.zoomFocusPending = false;
     this.zoom = Math.max(1, Math.min(16, this.geometry().duration / (span * 1.2)));
     const center = (this.selection.start + this.selection.end) / 2;
@@ -1016,7 +1062,7 @@ export class TimelineView {
     }
     this.updateAccessiblePlayhead();
     this.followPlayhead();
-    this.scheduleDraw(null, playback);
+    this.scheduleDraw(null, this.scrubbing && this.gesture?.kind === "scrub" ? "pointer" : playback);
   }
 
   updateAccessiblePlayhead() {
@@ -1135,13 +1181,16 @@ export class TimelineView {
       // Text remains above imported pictures; source A/B and automatic captions
       // keep their explicitly separate semantics. Empty tracks are real rows.
       const ordered = ["text", "visual", "audio"].flatMap(kind => state.tracks.filter(track => track.kind === kind).slice().reverse());
+      const byTrack = new Map(ordered.map(track => [track.id, []]));
       const rows = ordered.map(track => ({trackId:track.id, group:track.id, type:track.kind,
-        label:track.name, locked:track.locked === true, clips:clips.filter(clip => clip.track_id === track.id)}));
-      const known = new Set(state.tracks.map(track => track.id));
+        label:track.name, locked:track.locked === true, clips:byTrack.get(track.id)}));
       // Corrupt/unknown membership stays visible for recovery, but is never a
       // target or silently interpreted as a new legacy auto-packed track.
-      for (const clip of clips.filter(clip => !known.has(clip.track_id))) rows.push({trackId:null,
-        group:`unassigned-${clip.id}`,type:timelineLayerKind(this.project,clip) || "visual",label:"Unassigned track",clips:[clip]});
+      for (const clip of clips) {
+        const row = byTrack.get(clip.track_id);
+        if (row) row.push(clip);
+        else rows.push({trackId:null, group:`unassigned-${clip.id}`, type:timelineLayerKind(this.project,clip) || "visual", label:"Unassigned track", clips:[clip]});
+      }
       let top = this.baseHeight();
       return rows.map(row => {const height=this.trackRowHeight(row.type),
         lane={...row,height,top,bottom:top+height};top=lane.bottom;return lane;});
@@ -1152,12 +1201,14 @@ export class TimelineView {
       const asset = timelineAsset(this.project,clip); if (!asset && !text) continue;
       if (!Number.isFinite(clip.start) || !Number.isFinite(clip.end) || clip.end <= clip.start) continue;
       const group = text ? clip.kind : asset.kind === 'audio' ? (clip.role || 'music') : 'visual';
-      let row = rows.find(row => row.group === group && row.clips.every(item => item.end <= clip.start || item.start >= clip.end));
-      if (!row) { row = {group,type:text ? 'text' : asset.kind === 'audio' ? 'audio' : 'visual',clips:[]}; rows.push(row); }
+      let row = rows.find(row => row.group === group && (row.lastEnd <= clip.start ||
+        row.clips.every(item => item.end <= clip.start || item.start >= clip.end)));
+      if (!row) { row = {group,type:text ? 'text' : asset.kind === 'audio' ? 'audio' : 'visual',clips:[],lastEnd:clip.end}; rows.push(row); }
       row.clips.push(clip);
+      row.lastEnd = Math.max(row.lastEnd, clip.end);
     }
     let top = this.baseHeight();
-    return rows.map(row => {
+    return rows.map(({lastEnd, ...row}) => {
       const height = this.trackRowHeight(row.type);
       const kinds = row.type === 'visual' ? new Set(row.clips.map(clip => this.project.assets[clip.asset_id].kind)) : null;
       const label = row.type === 'visual' ? kinds.size === 1 ? [...kinds][0].toUpperCase() : 'VIDEO / IMAGE'
@@ -1175,7 +1226,8 @@ export class TimelineView {
     const enabled = (this.project?.settings?.burn_captions !== false || this.project?.settings?.captions)
       && (items ? items.length : this.project?.analysis?.transcript?.segments?.length);
     // Overlapping captions (a lengthened one, or speech used twice) stack in rows.
-    const lines = items ? Math.max(1, ...this.captionPlacement(items).map(entry => entry.row + 1)) : 1;
+    if (items) this.captionPlacement(items);
+    const lines = items ? this.captionPlacementCache.lines : 1;
     const height = 4 + lines * CAPTION_ROW_HEIGHT;
     const caption = enabled ? {top,bottom:top+height,height,label:'CAPTIONS'} : null;
     return {rows,caption,height:caption?.bottom ?? top};
@@ -1197,7 +1249,7 @@ export class TimelineView {
       ends[row] = Number(item.end);
       return {item,row};
     });
-    this.captionPlacementCache = {items,placement};
+    this.captionPlacementCache = {items,placement,lines:Math.max(1, ends.length)};
     return placement;
   }
 
@@ -1292,6 +1344,7 @@ export class TimelineView {
 
   mediaRowAtEvent(event) {
     const y = event.clientY-this.canvas.getBoundingClientRect().top;
+    if (y < this.baseHeight()) return null;
     return this.mediaRows().find(row => y >= row.top && y < row.bottom) || null;
   }
 
@@ -1654,6 +1707,7 @@ export class TimelineView {
     // A full repaint always wins, even when a playback tick comes last.
     if (this.raf !== null) {
       if (!playback) this.playbackFrame = false;
+      else if (this.playbackFrame && playback === "pointer") this.playbackFrame = "pointer";
       return;
     }
     this.playbackFrame = playback;
@@ -1666,28 +1720,42 @@ export class TimelineView {
     });
   }
 
-  // During playback only the playhead moves. Keep the pixels underneath it
-  // in a narrow canvas instead of cloning a potentially 16-megapixel surface.
-  // All edits and view changes use the regular full paint path.
-  savePlayheadStrip(x, dpr, view) {
+  // Store a few small, device-pixel-aligned patches beneath the cursors.
+  // Never allocate another copy of the full, potentially 16MP timeline.
+  savePatch(key, x, y, width, height, dpr) {
     const canvas = this.canvas;
-    const margin = Math.ceil(7 * dpr) + 1;
-    const left = Math.max(0, Math.floor(x * dpr) - margin);
-    const width = Math.min(canvas.width - left, 2 * margin + 1);
-    if (width <= 0 || !canvas.ownerDocument?.createElement) return;
-    if (!this.stripContext) {
+    const left = Math.max(0, Math.floor(x*dpr)-1), top = Math.max(0, Math.floor(y*dpr)-1);
+    const w = Math.min(canvas.width, Math.ceil((x+width)*dpr)+1)-left;
+    const h = Math.min(canvas.height, Math.ceil((y+height)*dpr)+1)-top;
+    if (w <= 0 || h <= 0 || !canvas.ownerDocument?.createElement) return;
+    if (!this[key]) {
       const buffer = canvas.ownerDocument.createElement("canvas");
-      this.stripContext = buffer.getContext?.("2d", {alpha:false});
+      this[key] = buffer.getContext?.("2d", {alpha:false});
       buffer.addEventListener?.("contextrestored", () => this.scheduleDraw());
     }
-    const ctx = this.stripContext;
+    const ctx = this[key];
     if (!ctx || ctx.isContextLost?.()) return;
     const buffer = ctx.canvas;
-    if (buffer.width !== width) buffer.width = width;
-    if (buffer.height !== canvas.height) buffer.height = canvas.height;
+    if (buffer.width !== w) buffer.width = w;
+    if (buffer.height !== h) buffer.height = h;
     ctx.imageSmoothingEnabled = false;
-    ctx.drawImage(canvas, left, 0, width, canvas.height, 0, 0, width, canvas.height);
-    this.playheadStrip = { left, view };
+    ctx.drawImage(canvas, left, top, w, h, 0, 0, w, h);
+    return {ctx, left, top};
+  }
+
+  drawCursors(ctx, px, height, dpr, view, pointer) {
+    const patches = [];
+    // Save all patches before either cursor paints. Their pixels can overlap
+    // each other or the timecode badge at either edge of the viewport.
+    const remember = () => patches.push(this.savePatch("stripContext", this.playhead*px-7, 0, 14, height, dpr));
+    if (view && pointer) remember();
+    if (this.hoverTime != null) this.drawHover(ctx, this.hoverTime, px, height, view && pointer ? (x, left, top, w) => {
+      patches.push(this.savePatch("hoverContext", x-1, 30, 2, height-30, dpr),
+        this.savePatch("stampContext", left, top, w, 20, dpr));
+    } : null);
+    if (view && !pointer) remember();
+    if (view && patches.every(Boolean)) this.playheadStrip = {patches, view};
+    this.drawPlayhead(ctx, px, height);
   }
 
   draw(playback = false) {
@@ -1709,13 +1777,15 @@ export class TimelineView {
     const targetHeight = Math.floor(cssHeight * dpr);
     const previous = this.playheadStrip;
     this.playheadStrip = null;
+    const pointer = playback === "pointer";
     const cursorOnly = playback && sequence && !this.sourceReview && !this.themeDirty &&
-      !this.zoomFocusPending && !this.gesture && !this.scrubbing && !this.snapGuide && !this.libraryDragActive &&
+      !this.zoomFocusPending && !this.snapGuide && !this.libraryDragActive &&
+      (pointer ? this.cutAnchor == null && (!this.gesture || this.gesture.kind === "scrub") : !this.gesture && !this.scrubbing) &&
       this.canvas.width === targetWidth && this.canvas.height === targetHeight && !ctx.isContextLost?.();
     const view = cursorOnly ? [this.project, this.project.revision, width, cssHeight, px, dpr, viewport,
       this.scroll.scrollLeft, this.scroll.scrollTop, this.compact, this.headersActive,
-      this.editTarget, this.waveformDefaultSlot(), this.selection, this.hoverTime, this.cutAnchor,
-      this.mediaSelection, this.captionSelection] : null;
+      this.editTarget, this.waveformDefaultSlot(), this.selection, pointer ? null : this.hoverTime, this.cutAnchor,
+      this.mediaSelection, this.captionSelection, pointer, this.tool, this.trackScale, this.mediaSelectionSet] : null;
     if (this.canvas.width !== targetWidth) this.canvas.width = targetWidth;
     if (this.canvas.height !== targetHeight) this.canvas.height = targetHeight;
     if (this.zoomFocusPending) {
@@ -1723,15 +1793,16 @@ export class TimelineView {
       this.scroll.scrollLeft = Math.max(0, Math.min(width - viewport, time * px - viewport / 2));
       this.zoomFocusPending = false;
     }
+    this.overview?.sync(duration, viewport);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    if (view && previous && view.every((value, i) => value === previous.view[i]) && !this.stripContext.isContextLost?.()) {
+    if (view && previous && view.every((value, i) => value === previous.view[i]) &&
+        previous.patches.every(patch => !patch.ctx.isContextLost?.())) {
       ctx.save();
       ctx.setTransform(1, 0, 0, 1, 0, 0);
       ctx.imageSmoothingEnabled = false;
-      ctx.drawImage(this.stripContext.canvas, previous.left, 0);
+      for (const patch of previous.patches) ctx.drawImage(patch.ctx.canvas, patch.left, patch.top);
       ctx.restore();
-      this.savePlayheadStrip(this.playhead * px, dpr, view);
-      this.drawPlayhead(ctx, px, cssHeight);
+      this.drawCursors(ctx, px, cssHeight, dpr, view, pointer);
       return;
     }
     ctx.clearRect(0, 0, width, cssHeight);
@@ -1754,9 +1825,7 @@ export class TimelineView {
     if (this.selection) this.drawSelection(ctx, this.selection, px, cssHeight);
     if (this.cutAnchor != null) this.drawPendingCut(ctx, px, cssHeight);
     if (!this.headersActive) this.drawLabels(ctx,mediaLayout);
-    if (this.hoverTime != null) this.drawHover(ctx, this.hoverTime, px, cssHeight);
-    if (view) this.savePlayheadStrip(this.playhead * px, dpr, view);
-    this.drawPlayhead(ctx, px, cssHeight);
+    this.drawCursors(ctx, px, cssHeight, dpr, view, pointer);
     if (this.snapGuide) this.drawSnapGuide(ctx, px, cssHeight);
     this.libraryDrop?.draw(ctx, px, width, cssHeight);
   }
@@ -1841,16 +1910,22 @@ export class TimelineView {
       const hasFrames = frames?.some(Boolean);
       // Draw the same independently selectable cuts that hit testing uses.
       // A cut on B must not leave A looking like one unbroken recording.
-      let cursor = 0;
-      const visibleClips = blocks ? blocks.flatMap((block) => {
-        while (cursor < sourceClips.length && sourceClips[cursor].end <= block.start) cursor++;
-        const clip = sourceClips[cursor];
-        return clip && clip.start <= block.start && clip.end >= block.end
-          ? [{ ...clip, start: block.start, end: block.end, source_start: clip.source_start + block.start - clip.start }] : [];
-      }) : sourceClips;
-      for (const [clipIndex, clip] of visibleClips.entries()) {
-        const x = clip.start * px, width = (clip.end - clip.start) * px;
+      let cursor = 0, clipNumber = 0;
+      for (const span of blocks || sourceClips) {
+        let clip = span;
+        if (blocks) {
+          if (span.start * px > viewportRight + 2) break;
+          while (cursor < sourceClips.length && sourceClips[cursor].end <= span.start) cursor++;
+          clip = sourceClips[cursor];
+          if (!clip || clip.start > span.start || clip.end < span.end) continue;
+        }
+        // Count offscreen blocks for stable numbering, but materialize only
+        // the visible intersections of the two source tracks.
+        clipNumber++;
+        const x = span.start * px, width = (span.end - span.start) * px;
         if (x + width < viewportLeft - 2 || x > viewportRight + 2) continue;
+        if (blocks) clip = { ...clip, start:span.start, end:span.end,
+          source_start:clip.source_start + span.start - clip.start };
         ctx.fillStyle = slot === "A" ? this.color("clip", "#23616d") : this.color("clip-b", "#5e4580");
         ctx.fillRect(x + 1, top + 2, Math.max(1, width - 2), h - 4);
         if(hasFrames) {
@@ -1866,7 +1941,6 @@ export class TimelineView {
         if (width > 65) {
           ctx.save(); ctx.beginPath(); ctx.rect(x + 3, top, width - 6, h); ctx.clip();
           ctx.fillStyle = this.color("label", "#eef5f7"); ctx.font = this.font(10);
-          const clipNumber = clipIndex + 1;
           const labelX = Math.max(x + 8, viewportLeft + this.labelInset(64)), labelY = top + (h > 40 ? 29 : 19);
           const name = `${slot}${clipNumber}${clip.picture ? " · FX" : ""}`;
           const sound = clip.audio_enabled === false || clip.audio_gain === 0 ? " · Muted" :
@@ -1988,28 +2062,44 @@ export class TimelineView {
   }
 
   layoutSegments() {
-    const kept = [];
+    const scenes = this.layoutScenes();
+    if (!scenes.length) return [];
+    const kept = [], segments = [], minimum = selectionMinimum(this.project);
     for (const clip of editableClips(this.project)) {
       const previous = kept.at(-1);
       if (previous && Math.abs(previous.end - clip.start) < .001) previous.end = clip.end;
       else kept.push({ start: clip.start, end: clip.end });
     }
-    return this.layoutScenes().flatMap((scene) => kept.map((range) => ({
-      ...scene, start: Math.max(range.start, scene.start), end: Math.min(range.end, scene.end),
-    })).filter((item) => item.end - item.start >= selectionMinimum(this.project)));
+    // Kept ranges are ordered and disjoint. Scenes may overlap or arrive
+    // out of order, so seek each independently and retain their paint order.
+    for (const scene of scenes) {
+      let i = 0, high = kept.length;
+      while (i < high) {
+        const mid = (i + high) >>> 1;
+        if (kept[mid].end <= scene.start) i = mid + 1;
+        else high = mid;
+      }
+      for (; i < kept.length && kept[i].start < scene.end; i++) {
+        const start = Math.max(kept[i].start, scene.start), end = Math.min(kept[i].end, scene.end);
+        if (end - start >= minimum) segments.push({...scene, start, end});
+      }
+    }
+    return segments;
   }
 
   drawLayouts(ctx, px) {
     const y = this.project?.manual?.sequence ? (this.project.sources?.B ? 152 : 96) : this.compact ? 108 : 184;
     const labels = { A: "Source A", B: "Source B", screen: "Screen", camera: "Camera", stacked: "Stacked", embedded_stack: "Stacked", side_by_side: "Side by side", pip: "PiP", auto: "Auto" };
+    const left = this.scroll.scrollLeft || 0, right = left + (this.scroll.clientWidth || this.geometry().width);
     for (const item of this.layoutSegments()) {
       const x = item.start * px;
       const width = Math.max(1, (item.end - item.start) * px);
+      if (x + width < left || x > right) continue;
       const camera = item.camera;
       ctx.fillStyle = ["A", "screen"].includes(camera) ? this.color("clip", "#44b9c6") : ["B", "camera"].includes(camera) ? this.color("clip-b", "#9676bd") : this.color("layout", "#c9b62c");
       ctx.globalAlpha = .82; ctx.fillRect(x, y, width, 22); ctx.globalAlpha = 1;
       // Clip labels to their own scene, especially on long/zoomed-out sources.
-      const labelX = Math.max(x + 6, (this.scroll.scrollLeft || 0) + this.labelInset(70));
+      const labelX = Math.max(x + 6, left + this.labelInset(70));
       if (width > 38 && labelX < x + width - 12) {
         ctx.save(); ctx.beginPath(); ctx.rect(x + 2, y, Math.max(0, width - 4), 22); ctx.clip();
         ctx.fillStyle = this.color(["A", "screen", "B", "camera"].includes(camera) ? "label" : "layout-label", "#081013"); ctx.font = this.font(9, 700);
@@ -2221,7 +2311,7 @@ export class TimelineView {
     }
   }
 
-  drawHover(ctx, time, px, height) {
+  drawHover(ctx, time, px, height, beforePaint = null) {
     const mediaFeedback = this.tool === "slip" ? this.mediaSlipHover
       : this.gesture?.nativeTrim ? this.mediaTrimHover : (this.gesture?.nativeMove || this.gesture?.kind==="media_group") ? this.mediaMoveHover
         : this.tool === "blade" ? this.bladeHover : null;
@@ -2229,8 +2319,6 @@ export class TimelineView {
     if (this.gesture?.kind === "trim" && Number.isFinite(this.gesture.trimTime)) time = this.gesture.trimTime;
     if (mediaFeedback) time = mediaFeedback.time;
     const x = time * px;
-    ctx.strokeStyle = this.color("grid", "rgba(255,255,255,.28)"); ctx.lineWidth = 1;
-    ctx.beginPath(); ctx.moveTo(x, 30); ctx.lineTo(x, height); ctx.stroke();
     const operation = this.gesture?.kind === "trim" ? `Trim ${this.gesture.edge} · `
       : this.gesture?.kind === "move" ? this.gesture.target === "edit" ? "Move together · " : `Move ${this.gesture.target} · ` : "";
     const stamp = this.project?.manual?.sequence || this.sourceReview ? formatFrameTime(time, 1 / sequenceFrame(this.project)) : formatTime(time, true);
@@ -2240,6 +2328,9 @@ export class TimelineView {
     const w = Math.min(ctx.measureText(label).width + 12,Math.max(0,viewport-4));
     const labelX = Math.max(left+2, Math.min(left+viewport-w-2, x-w/2));
     const labelY = mediaFeedback ? Math.max(31, (this.scroll.scrollTop || 0) + 4) : 31;
+    beforePaint?.(x, labelX, labelY, w);
+    ctx.strokeStyle = this.color("grid", "rgba(255,255,255,.28)"); ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(x, 30); ctx.lineTo(x, height); ctx.stroke();
     ctx.save(); ctx.beginPath(); ctx.rect(labelX,labelY,w,20); ctx.clip();
     ctx.fillStyle = this.color("text", "#f4f7f7"); ctx.fillRect(labelX, labelY, w, 20);
     ctx.fillStyle = this.color("bg", "#081013"); ctx.fillText(label, labelX + 6, labelY + 14);
@@ -2460,6 +2551,7 @@ export class TimelineView {
       this.gesture = null; this.releasePointer(gesture.pointerId); this.clearBladeHover(); this.scheduleDraw(); return true;
     }
     if (['caption','media_group'].includes(gesture.kind)) { this.gesture = null; this.releasePointer(gesture.pointerId); this.scheduleDraw(); return true; }
+    if (this.scrubbing) this.onScrubCancel?.();
     this.gesture = null;
     this.scrubbing = false;
     this.selecting = false;
@@ -2553,15 +2645,11 @@ export class TimelineView {
     }
     if (this.inEditLane(event) && this.lockedTargets().length && this.tool !== "range") { this.canvas.style.cursor = "not-allowed"; return; }
     if (this.gesture?.kind === "move") { this.canvas.style.cursor = "grabbing"; return; }
-    const hoverTarget = this.project?.manual?.sequence ? this.targetAtEvent(event) : null;
     const lane = this.inEditLane(event);
-    const hoveredClip = hoverTarget && !this.project?.manual?.sequence && hoverTarget !== this.editTarget
-      ? this.getTrackClips(this.project, hoverTarget).find((clip) => time >= clip.start && time < clip.end)
-      : this.clipAt(time);
     const edge = !["blade", "remove_between"].includes(this.tool) ? this.selectionEdge(event, time) : null;
     if (this.gesture?.kind === "trim" || this.trimEdgeAt(event,time)) this.canvas.style.cursor = "ew-resize";
     else if ((this.tool === "move" || (this.project?.manual?.sequence && this.tool === "select" && !event.shiftKey)) && lane) {
-      this.canvas.style.cursor = hoveredClip ? "grab" : this.tool === "move" ? "not-allowed" : "text";
+      this.canvas.style.cursor = this.clipAt(time) ? "grab" : this.tool === "move" ? "not-allowed" : "text";
     }
     else if (edge || this.gesture?.kind === "edge") this.canvas.style.cursor = "ew-resize";
     else if (this.tool === "blade" && lane) {
@@ -3114,7 +3202,7 @@ export class TimelineView {
       this.setSelection(next, false, true);
       this.validateSnap(this.selection ? [this.selection[this.gesture.edge]] : []);
     }
-    this.scheduleDraw();
+    this.scheduleDraw(null, !this.gesture || this.gesture.kind === "scrub" ? "pointer" : false);
   }
 
   pointerUp(event) {
@@ -3190,6 +3278,7 @@ export class TimelineView {
     // Some devices coalesce the last pointermove into pointerup. Commit the
     // actual release position instead of leaving the preview one frame behind.
     this.pointerMove(event);
+    if (this.scrubbing) this.onScrubEnd?.();
     this.gesture = null;
     this.snapGuide = null;
     this.scrubbing = false;
@@ -3558,7 +3647,8 @@ function createTimelineNavigation(timeline) {
     next.disabled = !available || !(duration > timeline.playhead + 1e-6);
     const rateText = `${fps()} FPS`;
     if (rate.textContent !== rateText) rate.textContent = rateText;
-    const help = "Project frame rate. Enter seconds, MM:SS, or HH:MM:SS:FF. No drop-frame notation.";
+    const help = "Go to seconds, MM:SS or HH:MM:SS:FF. Move by +12f, -5f or +2.5s. Press Esc to cancel.";
+    if (field.title !== help && !field.dataset?.tipTitle) field.title = help;
     if (rate.title !== help) rate.title = help;
     if (field.getAttribute("aria-description") !== help) field.setAttribute("aria-description", rate.title);
     if (doc.activeElement !== field && !fieldDirty) resetInput();
@@ -3650,13 +3740,14 @@ function createTimelineNavigation(timeline) {
   next.addEventListener("click", () => timeline.navigateEdit(1));
   field.addEventListener("input", () => { fieldDirty = true; field.setCustomValidity(""); field.removeAttribute("aria-invalid"); });
   field.addEventListener("keydown", event => {
-    if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); resetInput(); field.blur(); }
+    if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); resetInput(); timeline.canvas.focus({preventScroll:true}); }
   });
   field.addEventListener("focus", () => field.select());
   form.addEventListener("submit", event => {
     event.preventDefault();
-    const time = parseTimelineTimecode(field.value, fps()), duration = timelineDuration(timeline.project);
-    const message = time == null ? `Use seconds, MM:SS, or HH:MM:SS:FF at ${fps()} FPS.`
+    const time = timelineDestination(field.value, fps(), timeline.playhead), duration = timelineDuration(timeline.project);
+    const message = time == null ? `Use seconds, MM:SS, HH:MM:SS:FF at ${fps()} FPS, or an offset like +12f or -2s.`
+      : time < 0 ? "This jump would go before the start of the timeline."
       : time > duration ? `The timeline ends at ${formatFrameTime(duration, fps())}.` : "";
     field.setCustomValidity(message);
     if (message) { field.setAttribute("aria-invalid", "true"); field.reportValidity(); return; }

@@ -5,7 +5,7 @@
    second tooltip, and it is put back when the tip hides (unless the app set a
    new title meanwhile, which then wins). Shortcuts are also exposed through
    aria-keyshortcuts for assistive technology. */
-import { shortcutRows } from './keyboard.js';
+import { shortcutRows } from './keyboard.js?v=20261116-slip1-markers1-markrange1-shuttle1-review1-flow18';
 
 export const SHORTCUT_TARGETS = [
   ['[data-timeline-tool="select"]', 'tool_select'],
@@ -22,6 +22,8 @@ export const SHORTCUT_TARGETS = [
   ['#timelineZoomIn', 'zoom_in'],
   ['#timelineZoomOut', 'zoom_out'],
   ['#timelineFit', 'fit'],
+  ['#timelineFocus', 'focus_view'],
+  ['#timelineTimecode', 'go_time'],
   ['#timelinePreviousEdit', 'previous_edit'],
   ['#timelineNextEdit', 'next_edit'],
   ['#playButton', 'toggle_play'],

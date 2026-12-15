@@ -16,6 +16,7 @@ const ACTION_LABELS = {
   delete_selection: "Remove selection from edit", restore_selection: "Review / restore original footage",
   undo: "Undo edit", redo: "Redo edit", frame_back: "Previous frame",
   frame_forward: "Next frame", previous_edit: "Previous edit point",
+  focus_view: "Focus selection or clip / return", go_time: "Go to timeline time",
   next_edit: "Next edit point", zoom_in: "Zoom timeline in",
   zoom_out: "Zoom timeline out", fit: "Fit timeline",
   tool_select: "Select tool", tool_range: "Range tool", tool_blade: "Blade tool",
@@ -32,6 +33,8 @@ const TRIM_SCOPE_NOTE = "Selected media/text: trim or extend only that occurrenc
 // Importing an NLE's common keys there would silently perform the wrong edits.
 const COMMON = [
   key("toggle_play", "Space", "Space"),
+  key("focus_view", "KeyF", "Shift+F", { shift: true, custom: true, note: "Zoom to a selection or the clip at the playhead. Press again to return." }),
+  key("go_time", "KeyG", "G", { custom: true, note: "Enter a time or move by frames (+12f) or seconds (-2s)." }),
   key("review_cut", "KeyP", "Shift+P", { shift: true, custom: true, note: "Play up to one second either side, then return to the cut." }),
   key("clear_selection", "Escape", "Esc", { custom: true }),
   key("undo", "KeyZ", "Ctrl/Cmd+Z", { mod: true }),
