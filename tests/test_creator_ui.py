@@ -122,10 +122,11 @@ def test_visual_layer_is_shipped_after_existing_geometry_styles():
     # The flow layer (motion and feedback only) follows them; the grouped Edit
     # panel, built only from tokens.css, is last.
     assert style_paths[0] == "/assets/tokens.css"
-    assert style_paths[-32:] == ["/assets/creator-ui.css", "/assets/editor-panels.css",
+    assert style_paths[-33:] == ["/assets/creator-ui.css", "/assets/editor-panels.css",
                                 "/assets/studio-design.css", "/assets/studio-chrome.css",
                                 "/assets/studio-screens.css", "/assets/ui-polish.css",
                                 "/assets/studio-finish.css", "/assets/studio-workbench.css",
+                                "/assets/ai-draft-review.css",
                                 "/assets/studio-console.css", "/assets/timeline-command-strip.css",
                                 "/assets/source-view.css", "/assets/track-lift.css",
                                 "/assets/clip-opacity.css", "/assets/mark-selection.css",
