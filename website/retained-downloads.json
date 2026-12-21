@@ -628,5 +628,32 @@
     "mirrors": [
       "https://cutroom-studio.expo.app/downloads/SOURCE-ddeb738.zip"
     ]
+  },
+  {
+    "filename": "CUTROOM-1.8-Beta-Windows-2b43dcd.zip",
+    "bytes": 8396448,
+    "sha256": "bd1e901a30ba7c42faf10f6d9598723ac2c48939135a7dbe08b6c68fce91b1af",
+    "url": "https://github.com/VanoPeradze/cutroom/releases/download/v1.8-beta-20261215-flow1/CUTROOM-1.8-Beta-Windows-2b43dcd.zip",
+    "mirrors": [
+      "https://cutroom-studio.expo.app/downloads/CUTROOM-1.8-Beta-Windows-2b43dcd.zip"
+    ]
+  },
+  {
+    "filename": "CUTROOM-1.8-Beta-combined-2b43dcd.zip",
+    "bytes": 16871202,
+    "sha256": "75228c87adc7d9c5df1458aadabe2306204f2b8e6c5fb205b25ce9ecf72ea550",
+    "url": "https://github.com/VanoPeradze/cutroom/releases/download/v1.8-beta-20261215-flow1/CUTROOM-1.8-Beta-combined-2b43dcd.zip",
+    "mirrors": [
+      "https://cutroom-studio.expo.app/downloads/CUTROOM-1.8-Beta-combined-2b43dcd.zip"
+    ]
+  },
+  {
+    "filename": "SOURCE-2b43dcd.zip",
+    "bytes": 20609435,
+    "sha256": "bd1083df696a09e3b458372c46d561a41831343305153187d34592d7ea0e0079",
+    "url": "https://github.com/VanoPeradze/cutroom/releases/download/v1.8-beta-20261215-flow1/SOURCE-2b43dcd.zip",
+    "mirrors": [
+      "https://cutroom-studio.expo.app/downloads/SOURCE-2b43dcd.zip"
+    ]
   }
 ]
