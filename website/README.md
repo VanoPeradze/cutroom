@@ -13,6 +13,10 @@ The Edit and Clips links switch between two real December 12 screenshots. Each s
 
 The ZIP sizes describe the compressed downloads. First setup can install additional components. Local AI models are separate downloads.
 
+## 1.9 Beta
+
+The [manual captions tour](https://cutroom-studio.expo.app/#manual-captions) shows a synthetic two-camera edit in the packaged editor. Open the screenshot for a full-size view. The tour explains keyboard entry, selected ranges, and which captions go into a separate SRT file. Both languages remain readable without a network call to an AI service.
+
 ## 1.8 Beta
 
 The [timeline tour](https://cutroom-studio.expo.app/#flow) shows a synthetic two-camera edit from the 1.8 editor. The full-resolution screenshot opens with a click or Enter. Escape returns to the same image. With JavaScript disabled, the link opens the PNG directly. The shortcuts apply in the desktop editor.
