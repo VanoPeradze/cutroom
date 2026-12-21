@@ -121,7 +121,9 @@ export function createManualCaptions(root, host) {
       if (!clip) { note("Caption not added. Your text is here. Check the current edit and try again."); return; }
       reset();
       host.select(clip);
-      host.seek(advance ? clip.end : clip.start);
+      // The paused preview needs to reach the first visible centisecond.
+      // Keep saved timestamps and the next line's insertion point exact.
+      host.seek(advance ? clip.end : Math.max(clip.start, Math.round(clip.start * 100) / 100));
       note(advance ? "Added. Ready for the next line." : "Added to the timeline. Select the caption to adjust it.");
     } catch (error) {
       if (current()) note(error.message || "Could not add the caption. Your text is here.");

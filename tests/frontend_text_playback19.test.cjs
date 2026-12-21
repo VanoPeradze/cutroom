@@ -149,3 +149,19 @@ test('validating a full 2,000-caption track avoids quadratic timestamp reads', (
   assert.equal(layerTrackState(p).issue,'');
   assert.ok(reads<rows.length*100, String(reads));
 });
+
+test('a caption draft is visible at a fractional playhead before the saved ASS onset', () => {
+  const {studio,rows,text} = setup(0);
+  const draft = {id:'draft',start:1.008,end:4.008,kind:'caption',text:'שלום',position:'bottom',style:'clean',scale:100};
+  studio.composer = {preview:draft};
+  studio.sync(1.008);
+  assert.deepEqual(text(),['שלום']);
+  assert.equal(studio.layer.children[0].style.opacity,'1');
+  studio.sync(1.020);
+  assert.equal(studio.layer.children[0].style.opacity,'1');
+  studio.sync(4.008);
+  assert.deepEqual(text(),[]);
+  assert.equal(rows.length,0);
+  studio.sync(1.008,true);
+  assert.deepEqual(text(),[]);
+});

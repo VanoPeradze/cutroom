@@ -191,3 +191,13 @@ test('standalone SRT waits for saved captions and rejects drafts, failed flush a
   assert.equal(f.state.downloads.length,1);
   assert.equal(f.state.downloads[0].rows,rows);
 });
+
+test('insert previews the first visible centisecond and keeps the original timestamps', async () => {
+  const f=setup();
+  f.state.time=1.008;
+  f.type('One line');
+  f.key('Enter');await tick();
+  assert.equal(f.state.writes[0].start,1.008);
+  assert.equal(f.state.writes[0].end,4.008);
+  assert.equal(f.state.time,1.01);
+});

@@ -424,7 +424,9 @@ export class TextStudio {
     const previewHeight=this.stage.getBoundingClientRect().height;
     for(const clip of clips){
       const item=document.createElement('div'),style=textStyle(clip,w,h,previewHeight);item.className='custom-text-cue';item.dataset.position=clip.position;item.dataset.style=clip.style;item.dir='auto';
-      item.dataset.template=clip.template||'plain';item.dataset.textClipId=clip.id;item.style.opacity=String(textPreviewOpacity(clip,time));
+      item.dataset.template=clip.template||'plain';item.dataset.textClipId=clip.id;
+      // A live draft follows the insertion point before ASS rounds the saved event.
+      item.style.opacity=clip===draft?'1':String(textPreviewOpacity(clip,time));
       const main=document.createElement('span');main.className='custom-text-main';main.textContent=clip.text;
       if(clip.subtext&&['lower_third','chapter'].includes(clip.template)){
         const sub=document.createElement('span');sub.className='custom-text-sub';sub.textContent=clip.subtext;
