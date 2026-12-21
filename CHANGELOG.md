@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-12-21 | 1.9 Beta
+
+- Write and preview a caption with **Shift+C** on any edit, including silent footage. Choose a position and use the playhead or a selected range for timing.
+- Press **Enter** to insert, **Shift+Enter** for a line break or **Ctrl/Cmd+Enter** to insert and move to the next caption.
+- Download enabled manual and imported captions with **Save SRT**. The file excludes titles and automatic subtitles.
+- Reduce work during playback and overlap checks on long caption tracks.
+
 ## 2026-12-15 | 1.8 Beta
 
 - Focus a selection or clip and return to the previous timeline view with Shift+F. Pan a zoomed timeline without moving the playhead.

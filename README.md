@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/version-1.8%20Beta-1bd9ce?style=flat-square" alt="Version 1.8 Beta"></a>
+  <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/version-1.9%20Beta-1bd9ce?style=flat-square" alt="Version 1.9 Beta"></a>
   <a href="docs/BETA_STATUS.md"><img src="https://img.shields.io/badge/status-beta-d6c247?style=flat-square" alt="Beta software"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-a38bd0?style=flat-square" alt="MIT license"></a>
   <a href="docs/PLATFORMS.md"><img src="https://img.shields.io/badge/platforms-Windows%20%7C%20macOS%20%7C%20Linux%20(source)-2b3740?style=flat-square" alt="Windows, macOS and Linux from source"></a>
@@ -32,6 +32,8 @@
 [What's new](#whats-new) · [Highlights](#highlights) · [Quick start](#quick-start) · [How it works](#how-it-works) · [AI, your way](#ai-your-way) · [Privacy](#privacy) · [Requirements](#requirements) · [Beta status](#beta-status) · [Documentation](#documentation) · [Contributing and support](#contributing-and-support) · [License and credits](#license-and-credits)
 
 ## What's new
+
+**1.9 Beta · Write captions without AI.** Place the playhead, press **Shift+C**, type a line and press **Enter**. Choose **Save SRT** to download your enabled manual and imported captions. [Caption shortcuts and timing](docs/USER_GUIDE_EN.md#write-captions-without-ai).
 
 **1.8 Beta · Find a frame without losing your place.** Press **Shift+F** to focus on a selection or the current clip. Drag the window under the tracks to look around. Choose **Center** to find the playhead, or press **Shift+F** again to return. **G** accepts a time, a step like **+12f** or a jump like **-2s**. [See the timeline](https://cutroom-studio.expo.app/#flow) · [Timeline guide](docs/USER_GUIDE_EN.md#navigate-the-timeline-in-18-beta).
 
@@ -223,7 +225,7 @@ See the [platform guide](docs/PLATFORMS.md) for exact prerequisites, commands an
 
 ## Beta status
 
-CUTROOM 1.8 Beta is for testing. Start with a short recording, keep your originals, and review captions, AI selections, synchronization, sound and the exported MP4 before publishing. The default YouTube cleanup keeps your recording's order.
+CUTROOM 1.9 Beta is for testing. Start with a short recording, keep your originals, and review captions, AI selections, synchronization, sound and the exported MP4 before publishing. The default YouTube cleanup keeps your recording's order.
 
 With two recordings, confirm that both sources show the same moment. A camera appears only where its track has footage. Added media and custom text do not generally follow source reordering; **Together → Close gaps** moves them with the edit. Saved transcript-caption corrections follow surviving source speech. See [timeline controls and limits](docs/INDEPENDENT_TRACKS.md).
 

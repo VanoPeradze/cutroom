@@ -43,9 +43,9 @@ def expected_assets(record: dict) -> dict[str, dict]:
     versions = set()
     for platform in ("windows", "combined"):
         build_id = record[platform]["build_id"]
-        match = (re.fullmatch(r"CUTROOM-(1\.[2-8])-beta-[A-Za-z0-9.-]+", build_id)
+        match = (re.fullmatch(r"CUTROOM-(1\.[2-9])-beta-[A-Za-z0-9.-]+", build_id)
                  if isinstance(build_id, str) else None)
-        _require(match is not None, "Review asset naming requires a pinned 1.2 through 1.8 Beta build ID")
+        _require(match is not None, "Review asset naming requires a pinned 1.2 through 1.9 Beta build ID")
         versions.add(match[1])
     _require(len(versions) == 1, "Windows and combined review build versions differ")
     version = versions.pop()

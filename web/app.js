@@ -8,7 +8,7 @@ import { initAudioSourceReview } from "./audio-source-review.js?v=20261117-audio
 import { initPreviewRepairController } from "./preview-repair.js?v=20261116-preview-repair2";
 import { initTrackLevelControls } from "./track-level-controls.js?v=20261116-track-levels2-mixer1-detach1";
 import { initProjectCopyController } from "./project-copy.js?v=20261116-project-copy2";
-import { layerTrackLevels, planLayerTrackAudio, verifyLayerTrackAudio, layerTrackSoundSummaries, layerTrackState, layerTrackRanks, layerTrackUpdateIssue, layerMutationIssue, layerAssetMutationIssue, createLayerMutationPlanner, planLayerTrackMove, planLibraryTrackPlacement, createLibraryPlacementPlanner } from "./layer-tracks.js?v=20261116-track-levels2-opacity1-detach1";
+import { layerTrackLevels, planLayerTrackAudio, verifyLayerTrackAudio, layerTrackSoundSummaries, layerTrackState, layerTrackRanks, layerTrackUpdateIssue, layerMutationIssue, layerAssetMutationIssue, createLayerMutationPlanner, planLayerTrackMove, planLibraryTrackPlacement, createLibraryPlacementPlanner } from "./layer-tracks.js?v=20261116-track-levels2-opacity1-detach1-captions19";
 import { initLayerTrackManager } from "./layer-track-manager.js?v=20261116-track-levels2-detach1";
 import { planLayerGroupMove, planLayerGroupRemove, planLayerGroupDuplicate, verifyLayerGroupDuplicate } from "./layer-selection.js?v=20261116-track-levels2-detach1";
 import { planLayerGroupFrame, verifyLayerGroupFrame } from "./layer-group-frame.js?v=20261117-match-frame3-detach1";
@@ -36,14 +36,16 @@ import { rollPair, planRoll, verifyRoll, initRollingEdit } from "./rolling-edit.
 import { makeExportRangePlan, sameExportRangePlan, exportFrameTime, exportRangeLabel, deliveryIssues } from "./range-export.js?v=20261215-checks1";
 import { initColorMotion } from "./color-motion.js?v=20261128-autozoom1-live1";
 import { initFirstRecordingGuide } from "./first-recording-guide.js?v=20261117-firstrecording1";
-import { KEYBOARD_PROFILES, resolveEditorShortcut, isEditorTransportSpace, shortcutRows } from "./keyboard.js?v=20261116-slip1-markers1-markrange1-shuttle1-review1-flow18";
+import { KEYBOARD_PROFILES, resolveEditorShortcut, isEditorTransportSpace, shortcutRows } from "./keyboard.js?v=20261116-slip1-markers1-markrange1-shuttle1-review1-flow18-captions19";
 import { AudioThresholdView } from "./audio-meter.js?v=20261112-workbench1";
 import { initWelcome, workflowSettings, cloudProviderName } from "./welcome.js?v=20261119-manual-entry1";
 import { initTranscriptionEngine } from "./transcription-engine.js?v=20261111";
 import { initLocalModels } from "./local-models.js?v=1.2-beta";
 import { trackClips, trackAt, hasSourceTracks, SourceTimelineClock } from "./source-tracks.js?v=20261215-frame2-playback16";
 import { initTrackProtection } from "./track-protection.js?v=1.2-beta";
-import { TextStudio } from "./text-studio.js?v=20261116-caption-preview3";
+import { createManualCaptions } from "./manual-captions.js?v=20261221-captions19";
+import { downloadManualSrt } from "./manual-srt.js?v=20261221-captions19";
+import { TextStudio } from "./text-studio.js?v=20261116-caption-preview3-captions19";
 import { initNumericScrub } from "./numeric-scrub.js?v=20261116-move2";
 import { ReelProposalReview, supportsReelReview } from "./reel-proposals.js?v=20261022";
 import { ClipBoard } from "./clip-board.js?v=20261128-layout-manual2-sound1-mix2";
@@ -794,6 +796,55 @@ function initializeTextStudio() {
     selected: id => { if (state.timeline) { if (id) state.timeline.clearSelection(); state.timeline.mediaSelection = id; state.timeline.scheduleDraw(); if (id && !state.timeline.gesture) state.timeline.revealMedia(id); } },
     selectionRemoved: id => { if (state.timeline?.mediaSelection === id) { state.timeline.mediaSelection = null; state.timeline.clearSelection(); state.timeline.scheduleDraw(); } },
   });
+  const studio = state.textStudio;
+  if (typeof createManualCaptions === "function") {
+    studio.composer = createManualCaptions(studio.libraryRoot || root, {
+      project: () => state.project, view: () => state.projectViewToken,
+      time: previewTimelineTime, duration: editorDuration,
+      range: () => state.timeline?.selection,
+      clock: time => formatTime(time, true),
+      pause: () => {
+        if (state.preview.playing || state.preview.reverse) pauseAllMedia();
+        if (previewUsesSourceTime() && state.project?.draft) setPreviewMode("edit");
+      },
+      refresh: () => { updateTextPreview(true); renderProjectSaveState(); },
+      seek: studio.options.seek, returnFocus: () => elements.timelineCanvas.focus({preventScroll:true}),
+      flush: () => studio.flush(), download: (clips, project) => downloadManualSrt(clips, projectLabel(project)),
+      insert: insertManualCaption,
+      select: clip => {
+        state.mediaStudio?.select(null);
+        clearCaptionInspectorSelection();
+        state.timeline?.setMediaSelection?.([clip.id], clip.id);
+        state.trimClip = null;
+        studio.find("[data-search]").value = "";
+        studio.selected = clip.id;
+        studio.render(true);
+        studio.options.selected(clip.id);
+        // Adding the first caption can grow the scroll area on the next draw.
+        const timeline = state.timeline, projectId = state.project?.id;
+        timeline?.scheduleDraw?.(() => {
+          if (state.timeline === timeline && state.project?.id === projectId &&
+              timeline.mediaSelection === clip.id && !timeline.gesture) timeline.revealMedia(clip.id);
+        });
+      },
+    });
+  }
+}
+
+async function insertManualCaption(cue, current) {
+  if (!current() || state.timeline?.gesture || state.timeline?.libraryDragActive || state.transcriptSaving) return null;
+  const request = beginInspectorSelection();
+  if (!(await prepareInspectorSelection(request)) || !current()) return null;
+  if (selectedLayerGroupIds().length > 1 && !(await selectTimelineLayers([], null))) return null;
+  if (!current() || !state.project?.draft || state.captionDirty || state.textStudio.dirty()) return null;
+  const existing = new Set((state.project.manual?.text_clips || []).map(row => row.id));
+  const result = await applyManualEdit("text_add", cue, {strictRevision:true, isCurrent:current});
+  if (!result || !current()) return null;
+  const added = (result.manual?.text_clips || []).filter(row => !existing.has(row.id));
+  if (added.length !== 1 || added[0].kind !== "caption" || added[0].text !== cue.text) {
+    throw new Error("Check the saved captions before trying again. The new item could not be identified.");
+  }
+  return added[0];
 }
 
 function updateTextPreview(playbackFrame = false, frameTime) {
@@ -4924,6 +4975,7 @@ function pendingChromaDrafts() {
 
 function explicitPendingDraft() {
   if(state.captionDirty)return {target:"caption",detail:"Save the caption changes or press Escape in the caption text before leaving. Your text is still here."};
+  if(state.textStudio?.composer?.dirty())return {target:"new-caption",detail:"Insert the caption you are writing or clear it before leaving."};
   const rows=pendingChromaDrafts();
   if(rows.length)return {target:"chroma",slot:rows[0].slot,detail:rows[0].issue || `Chroma Key has unapplied changes for ${rows.length} video${rows.length===1 ? "" : "s"}. Apply or Discard changes in Effects before leaving. Saved playback and export are unchanged.`};
   if(typeof trackLevelUnfinished==="function" && trackLevelUnfinished())return {target:"track-level",detail:state.mediaStudio?.trackLevelGesture
@@ -4990,7 +5042,9 @@ function revealPendingSave(status) {
   // The project picker must not obscure the draft that blocked navigation.
   if(elements.projectsDialog?.open)elements.projectsDialog.close();
   if(elements.exportDialog?.open && !state.activeJob)elements.exportDialog.close();
-  if(status.target==="track-level") {
+  if(status.target==="new-caption") {
+    if(openStudioTab("transcript"))state.textStudio?.composer?.focus();
+  } else if(status.target==="track-level") {
     openStudioTab("audio");state.mediaStudio?.trackLevels?.focusDraft?.();
   } else if(status.target==="chroma") {
     openStudioTab("timeline"); selectEditTool("effects");
@@ -5043,7 +5097,7 @@ function requireResolvedExplicitDrafts() {
 }
 
 function hasUnsavedProjectWork() {
-  return Boolean(state.transcriptBatches?.size && transcriptBatchIssue() || trackLevelUnfinished() || state.captionDirty || state.captionContextSave || state.transcriptBuffers.size || state.transcriptSaving
+  return Boolean(state.textStudio?.composer?.dirty() || state.transcriptBatches?.size && transcriptBatchIssue() || trackLevelUnfinished() || state.captionDirty || state.captionContextSave || state.transcriptBuffers.size || state.transcriptSaving
     || pendingChromaDrafts().length || state.chromaStudio?.saving || state.mediaStudio?.pending?.size || state.mediaStudio?.saving
     || state.textStudio?.dirty?.() || state.manualEditBusy || state.manualEditPromise || state.sourceMixerSavePending || state.sourceSyncPending
     || liveEmbeddedCameraRequest() || (state.project?.id && state.embeddedEditor?.projectId===state.project.id && state.embeddedEditor.dirty)
@@ -9585,7 +9639,7 @@ function selectAdvancedTab(tab, {reveal=true} = {}) {
   if (tab === "timeline") window.setTimeout(() => state.timeline.draw(), 20);
   if (tab === "timeline" || tab === "audio") state.clipSound?.sync();
   state.clipPicture?.sync();
-  if (tab === "transcript") renderTranscript();
+  if (tab === "transcript") { renderTranscript(); state.textStudio?.composer?.render(); }
   if(reveal)$(`.advanced-tabs button[data-tab="${tab}"]`)?.scrollIntoView({block:"nearest", inline:"nearest"});
   requestAnimationFrame(() => state.timeline?.scheduleDraw?.());
   // Compact layouts have a single page scroller. Edit should reveal the
@@ -9892,6 +9946,7 @@ function setManualSelection(selection, context = {}) {
   const start = Number(selection?.start);
   const end = Number(selection?.end);
   state.manualSelection = Number.isFinite(start) && Number.isFinite(end) && end - start >= (state.project?.editor_sequence ? 1 / 60 - 1e-6 : .03) ? { start: Math.min(start, end), end: Math.max(start, end) } : null;
+  state.textStudio?.composer?.render();
   state.captionAlternativesUI?.render();
   state.transcriptSectionsUI?.refresh?.();
   if (state.project?.sources?.B) hydrateSourceMixerLayout();
@@ -10413,7 +10468,7 @@ function renderKeyboardHelp() {
   const rows = shortcutRows(profile.id);
   const groups = [
     ["Playback & navigation", ["toggle_play", "stop", "play_forward", "play_reverse", "frame_back", "frame_forward", "previous_edit", "next_edit", "review_cut", "jump_start", "jump_end", "review_marker"]],
-    ["Tools & cuts", ["tool_select", "tool_range", "tool_blade", "tool_remove_between", "split", "delete_selection", "restore_selection"]],
+    ["Tools & cuts", ["write_caption", "tool_select", "tool_range", "tool_blade", "tool_remove_between", "split", "delete_selection", "restore_selection"]],
     ["Selection & trimming", ["mark_in", "mark_out", "select_clip", "mark_selected_layers", "clear_selection", "trim_start", "trim_end"]],
     ["Timeline view", ["focus_view", "go_time", "toggle_snapping", "zoom_in", "zoom_out", "fit"]],
     ["Undo & redo", ["undo", "redo"]],
@@ -10551,6 +10606,15 @@ function handleEditorShortcut(event) {
     return;
   }
   const action = resolveEditorShortcut(event, state.keyboardProfile);
+  if (action === "write_caption") {
+    const composer = state.textStudio?.composer;
+    if (composer && !event.repeat && !state.timeline?.gesture && !foregroundBusy() && !state.transcriptSaving) {
+      event.preventDefault();
+      event.stopPropagation?.();
+      if (openStudioTab("transcript")) composer.focus();
+    }
+    return;
+  }
   if (action === "focus_view" || action === "go_time") {
     const view = state.timeline?.overview;
     if (view && !event.repeat && !foregroundBusy() && !state.transcriptSaving &&

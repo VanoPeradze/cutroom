@@ -350,7 +350,7 @@
     const tabs = make("div", "library-filter caption-tabs");
     tabs.setAttribute("role", "tablist");
     tabs.setAttribute("aria-label", "Captions view");
-    const segments = make("button", "", "Segments"), words = make("button", "", "Transcript");
+    const segments = make("button", "", "My captions"), words = make("button", "", "Transcript");
     [segments, words].forEach((tab) => { tab.type = "button"; tab.setAttribute("role", "tab"); tabs.append(tab); });
     const select = (showTranscript) => {
       segments.setAttribute("aria-selected", String(!showTranscript));
@@ -360,7 +360,11 @@
         transcript.scrollIntoView({ block: "start", behavior: "smooth" });
       }
     };
-    segments.addEventListener("click", () => select(false));
+    segments.addEventListener("click", () => {
+      select(false);
+      $("#manualCaptionInput", shelf)?.focus();
+    });
+    shelf.addEventListener("focusin", e => { if (e.target.id === "manualCaptionInput") select(false); });
     words.addEventListener("click", () => select(true));
     heading?.after(tabs);
     select(false);

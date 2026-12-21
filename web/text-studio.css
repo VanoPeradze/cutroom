@@ -64,3 +64,69 @@
 
 .studio-workspace .text-search:not([hidden]) { display:grid; gap:6px; min-width:0; }
 .studio-workspace .text-search > input { width:100%; min-width:0; }
+
+/* The composer is always available in Captions, above automatic transcription. */
+#studioShelfCaptions .manual-caption-box {
+  display:grid;
+  gap:9px;
+  padding:14px;
+  background:var(--surface-inset);
+  border:1px solid var(--line);
+  border-radius:12px;
+  min-width:0;
+}
+.manual-caption-heading,.manual-caption-line,.manual-caption-options {
+  display:flex;
+  flex-wrap:wrap;
+  gap:6px;
+  align-items:center;
+  justify-content:space-between;
+}
+#studioShelfCaptions #manualCaptionLabel {font-size:15px;font-weight:650;color:var(--paper)}
+.manual-caption-heading kbd {font:11px var(--mono);color:var(--paper-dim);direction:ltr}
+#studioShelfCaptions .manual-caption-box p {font-size:12px;line-height:1.45;margin:0;color:var(--paper-dim)}
+#studioShelfCaptions #manualCaptionMessage {color:var(--cyan-text);overflow-wrap:anywhere}
+#studioShelfCaptions #manualCaptionInput {
+  box-sizing:border-box;
+  resize:vertical;
+  width:100%;
+  min-width:0;
+  min-height:76px;
+  border-radius:7px;
+  border:1px solid var(--line-strong);
+  background:var(--surface-panel);
+  color:var(--paper);
+  font:14px/1.45 var(--font, system-ui);
+  padding:10px;
+}
+#studioShelfCaptions .manual-caption-box :focus-visible {outline:2px solid var(--focus-ring);outline-offset:2px}
+#manualCaptionTiming {font-size:12px;font-variant-numeric:tabular-nums;color:var(--paper-dim)}
+#studioShelfCaptions #manualCaptionPosition {margin-inline-start:auto;font-size:12px;min-height:32px;width:auto;max-width:100%;padding-block:4px}
+.manual-caption-buttons {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+#studioShelfCaptions .manual-caption-box button,#studioShelfCaptions .text-files button {
+  min-width:0;
+  min-height:38px;
+  padding:6px;
+  white-space:normal;
+  border:1px solid var(--line-strong);
+  border-radius:7px;
+  background:var(--surface-chrome);
+  color:var(--paper);
+  font-size:12px;
+  font-weight:600;
+  cursor:pointer;
+}
+#studioShelfCaptions .manual-caption-box button:not(:disabled):hover,#studioShelfCaptions .text-files button:not(:disabled):hover {border-color:var(--cyan-text)}
+#studioShelfCaptions #manualCaptionInsert {background:var(--cyan-text);border-color:transparent;color:var(--surface-inset)}
+#studioShelfCaptions :is(.manual-caption-box,.text-files) button:disabled {opacity:.62;cursor:default}
+#studioShelfCaptions .manual-caption-options:not(:has(> button:not([hidden]))) {display:none}
+#studioShelfCaptions .manual-caption-options button {min-height:30px;padding:2px 4px;border:0;background:transparent;color:var(--cyan-text)}
+#studioShelfCaptions .text-files {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));margin:10px 0}
+#studioShelfCaptions .text-clip-list [data-text-id] {grid-template-columns:minmax(0,1fr);gap:4px;min-width:0}
+#studioShelfCaptions .text-clip-list [data-text-id] small {font-variant-numeric:tabular-nums;white-space:normal}
+#studioShelfCaptions .text-status {margin:4px 0;min-height:0}
+#studioShelfCaptions .text-status:empty {display:none}
+@media(pointer:coarse) {
+  #studioShelfCaptions .manual-caption-box button,#studioShelfCaptions .text-files button,
+  #studioShelfCaptions #manualCaptionPosition {min-height:44px}
+}
