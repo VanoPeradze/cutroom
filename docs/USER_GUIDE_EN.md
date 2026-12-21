@@ -1,5 +1,14 @@
 # Your first edit in CUTROOM
 
+## Write captions without AI
+
+1. Open a video in the editor and place the playhead where the caption should start. Press **Shift+C** or open **Captions** and click **Write a caption**. This works with silent footage and needs no transcript.
+2. Type your text. Choose **Bottom**, **Center** or **Top** and check the preview. **Shift+Enter** adds a line break.
+3. Check the times above the buttons. A new caption lasts up to three seconds by default. At the end of the edit it covers the last three seconds or less. To set both ends yourself, mark a range on the timeline and choose **Use selected range**. If you move the playhead after typing, **Use playhead** updates the start and restores the default duration.
+4. Press **Enter** to insert. For consecutive captions, **Ctrl+Enter** on Windows or **Cmd+Enter** on Mac inserts the caption and starts the next one at its end. **Esc** clears the uninserted text. To retime a saved caption, drag it or trim its edges on the timeline.
+
+**Save SRT** downloads the text and timing of enabled manual and imported captions in edit order. Insert or clear the current line first. Titles, disabled captions and automatic subtitles stay out of this file. You can save it without exporting a video.
+
 ## Navigate the timeline in 1.8 Beta
 
 1. Select an imported clip, a group, a caption or a range. With nothing selected, park on a shot in the active track. Choose **Focus** or press **Shift+F**. Choose **Back** or press it again to return to your previous view.
@@ -364,7 +373,7 @@ Open **Edit > Effects · Green screen**. Choose the foreground video, its key co
 
 ### Your own titles and subtitles
 
-Open **Captions → Your text & captions** after creating a draft or opening the manual editor. Place the playhead, then choose **Add text** for a title or **Add caption** for a subtitle. Select the new item and type. Changes preview immediately and save automatically after a short pause in typing; wait for **Saved** before leaving. A failed save keeps your pending text and offers **Retry save** or **Discard unsaved text changes**.
+Open **Captions** in the editor. Choose **Add text** for a title or [write a caption](#write-captions-without-ai). Select an existing item to edit it. Changes preview immediately and save after a short pause in typing. Wait for **Saved** before leaving. If saving fails, your text stays in the editor. Choose **Retry save** or **Discard unsaved text changes**.
 
 Each item appears on its own timeline layer. Drag the item to move it or drag its edges to change its duration; **Start / End (seconds)** provide exact placement. **Preview at start** seeks to it. Choose **Top**, **Center** or **Bottom**, **Clean**, **Bold** or **Boxed**, and a size from 75% to 150%. Use **Find custom text** to search, **Remove text** to delete an item, and Undo/Redo to reverse saved text edits.
 

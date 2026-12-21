@@ -1,6 +1,8 @@
 # Beta status and limitations
 
-## 1.8 Beta | December 2026
+## 1.9 Beta | December 2026
+
+**Manual captions.** Press **Shift+C** to write a caption without speech recognition. Insert the line before saving an SRT. The file contains text and timing for enabled manual and imported captions only. Review line breaks and timing in your target player. [Caption guide](USER_GUIDE_EN.md#write-captions-without-ai).
 
 **Timeline navigation.** Focus and Back affect the visible window only. Fit or a new zoom level replaces the saved view. The rail includes space for extending the sequence. Time jumps use the output frame rate and stay within the actual edit. [Timeline guide](USER_GUIDE_EN.md#navigate-the-timeline-in-18-beta).
 

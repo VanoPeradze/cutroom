@@ -49,13 +49,29 @@ export class TextStudio {
   constructor(root, stage, options) {
     this.root=root; this.stage=stage; this.options=options; this.projectId=null; this.selected=null;
     this.pending=new Map(); this.overrides=new Map(); this.dragOverrides=new Map(); this.groupOverrides=new Map(); this.saving=null; this.timer=null; this.importing=false; this.limit=100;
-    root.innerHTML=`<div class="text-studio-head"><h4>Your text & captions</h4></div>
-      <div class="text-actions"><button type="button" data-add="title">Add text</button><button type="button" data-add="caption">Add caption</button></div>
+    root.innerHTML=`<section class="manual-caption-box" aria-labelledby="manualCaptionLabel" data-editor-shortcuts="off">
+      <div class="manual-caption-heading"><label id="manualCaptionLabel" for="manualCaptionInput">Write a caption</label><kbd>Shift+C</kbd></div>
+      <p class="manual-caption-hint">No transcript or AI needed. Included in the video.</p>
+      <textarea id="manualCaptionInput" dir="auto" rows="3" maxlength="1000" placeholder="Type your own words…" aria-describedby="manualCaptionTiming manualCaptionHelp"></textarea>
+      <div class="manual-caption-line"><span id="manualCaptionTiming" dir="ltr"></span>
+        <select id="manualCaptionPosition" aria-label="New caption position"><option value="bottom">Bottom</option><option value="center">Center</option><option value="top">Top</option></select>
+      </div>
+      <div class="manual-caption-options">
+        <button type="button" id="manualCaptionRange" hidden>Use selected range</button>
+        <button type="button" id="manualCaptionAnchor" hidden>Use playhead</button>
+        <button type="button" id="manualCaptionCancel" hidden>Clear</button>
+      </div>
+      <div class="manual-caption-buttons"><button type="button" id="manualCaptionInsert">Insert caption</button>
+        <button type="button" id="manualCaptionNext" title="Insert and start the next caption at the end of this one. Ctrl/Cmd+Enter">Insert &amp; next</button></div>
+      <p id="manualCaptionHelp">Enter inserts · Shift+Enter adds a line</p>
+      <p id="manualCaptionMessage" role="status" aria-live="polite" hidden></p>
+      </section>
+      <div class="text-actions text-files"><button type="button" data-add="title">Add text</button><button type="button" id="manualCaptionSrt" title="Download enabled manual and imported captions without titles or AI subtitles">Save SRT</button></div>
       <details class="text-import inspector-section"><summary>Import caption file</summary><button type="button" data-import>Choose SRT / VTT</button>
       <input type="file" accept=".srt,.vtt" aria-label="Import captions file" hidden>
       <label class="text-replace"><input type="checkbox" data-replace> Replace my existing custom captions when importing</label>
       <p class="text-help">Times refer to the edited video, not the original recording. Imported text does not replace the AI transcript. Turn off AI subtitles below if you do not want both.</p></details>
-      <p class="text-status" role="status" aria-live="polite">Text appears on its own timeline lane and is included in the video.</p>
+      <p class="text-status" role="status" aria-live="polite"></p>
       <div class="text-recovery" hidden><button type="button" data-retry>Retry save</button><button type="button" data-discard>Discard unsaved text changes</button></div>
       <label class="text-search">Find custom text<input type="search" data-search placeholder="Search titles and captions"></label>
       <div class="text-clip-list" aria-label="Custom titles and captions"></div><button type="button" data-more hidden>Show more</button>
@@ -122,16 +138,32 @@ export class TextStudio {
   }
   find(selector){return this.root.querySelector(selector)||this.libraryRoot?.querySelector(selector);}
   project(){return this.options.project();}
-  clips(includeGroup=true){
-    const protection=(this.overrides.size || this.dragOverrides.size || includeGroup && this.groupOverrides?.size) ? this.options.mutationPlanner?.() || this.options.mutationIssue : null;
-    return (this.project()?.manual?.text_clips||[]).map(c=>{
-      const patch={...this.overrides.get(c.id),...this.dragOverrides.get(c.id),...(includeGroup?this.groupOverrides?.get(c.id):null)};
-      return Object.keys(patch).length && protection?.("text_remove",{clip_id:c.id}) ? {...c} : {...c,...patch};
+  clips(includeGroup=true, {id,readOnly=false}={}){
+    let rows=this.project()?.manual?.text_clips||[];
+    if(id!=null){
+      const row=rows.find(c=>c.id===id);
+      if(!row)return [];
+      rows=[row];
+    }
+    // The timeline and inspectors own their copies. Synchronous preview reads
+    // can borrow unmodified rows, including when only one cue is being dragged.
+    const group=includeGroup?this.groupOverrides:null;
+    if(!this.overrides.size&&!this.dragOverrides.size&&!group?.size)
+      return readOnly?rows:rows.map(c=>({...c}));
+    let protection;
+    return rows.map(c=>{
+      const edit=this.overrides.get(c.id),drag=this.dragOverrides.get(c.id),move=group?.get(c.id);
+      if(!edit&&!drag&&!move)return readOnly?c:{...c};
+      const patch={...edit,...drag,...move};
+      protection??=this.options.mutationPlanner?.() || this.options.mutationIssue;
+      if(Object.keys(patch).length && protection?.("text_remove",{clip_id:c.id}))return readOnly?c:{...c};
+      return {...c,...patch};
     });
   }
   dirty(){return Boolean(this.pending.size||this.saving||this.importing);}
   render(force=false){
     const p=this.project();
+    this.composer?.render();
     const previousSelection=this.selected;
     if(this.projectId!==p?.id){this.saveError=null;clearTimeout(this.timer);this.pending.clear();this.overrides.clear();this.dragOverrides.clear();this.groupOverrides?.clear();this.selected=null;this.projectId=p?.id;this.limit=100;force=true;}
     for(const host of [this.root,this.libraryRoot].filter(Boolean))for(const b of host.querySelectorAll('[data-add],[data-import]'))b.disabled=!p?.draft||this.importing||this.options.busy();
@@ -185,7 +217,8 @@ export class TextStudio {
     finally{this.changingEnabled=false;this.updateEnabledAvailability();}
   }
   moveDestination(mode,time) {
-    const clip=this.clips().find(row=>row.id===this.selected);if(!clip)return NaN;
+    if(!this.selected)return NaN;
+    const clip=this.clips(true,{id:this.selected,readOnly:true})[0];if(!clip)return NaN;
     const configured=Number(this.options.frame?.()),frame=Number.isFinite(configured)&&configured>0 ? configured : 1/30;
     if(mode==='playhead') { if(!Number.isFinite(time))time=this.options.time?.();return Number.isFinite(time)?Math.round(time/frame)*frame:NaN; }
     return ['-1','1'].includes(String(mode)) ? Number(clip.start)+Number(mode)*frame : NaN;
@@ -277,7 +310,7 @@ export class TextStudio {
     const list=this.find('.text-clip-list'), query=this.find('[data-search]').value.trim().toLocaleLowerCase();
     const clips=this.clips().filter(c=>c.text.toLocaleLowerCase().includes(query)).sort((a,b)=>a.start-b.start);
     list.replaceChildren();
-    if(!clips.length){const empty=document.createElement('p');empty.className='text-list-empty';empty.textContent=query?'No custom text matches your search.':'No custom text yet. Add text or a caption to choose a template.';list.append(empty);}
+    if(!clips.length){const empty=document.createElement('p');empty.className='text-list-empty';empty.textContent=query?'No custom text matches your search.':'Your saved captions and titles will appear here.';list.append(empty);}
     for(const clip of clips.slice(0,this.limit)) {
       const button=document.createElement('button');button.type='button';button.dataset.textId=clip.id;button.setAttribute('aria-pressed',String(clip.id===this.selected));
       const label=document.createElement('span');label.textContent=clip.text;label.dir='auto';
@@ -338,10 +371,11 @@ export class TextStudio {
     return result;
   }
   async add(kind){
+    if(kind==='caption')return this.composer?.focus();
     const duration=this.options.duration();if(duration<.08)return;
     const start=Math.max(0,Math.min(this.options.time(),duration-.08));
-    const result=await this.action('text_add',{kind,start,end:Math.min(duration,start+3),text:kind==='title'?'Your title':'Your caption'});
-    if(result&&this.project()?.id===result.id){await this.select(result.manual.text_clips.at(-1).id,true);this.root.querySelector('[data-text=text]').focus();}
+    const result=await this.action('text_add',{kind,start,end:Math.min(duration,start+3),text:'Your title'});
+    if(result&&this.project()?.id===result.id){await this.select(result.manual.text_clips.at(-1).id,true);const field=this.root.querySelector('[data-text=text]');field.focus();field.select();}
   }
   async importFile(file){
     const projectId=this.project()?.id;if(!projectId||this.options.busy()||this.importing||!(await this.flush()))return;
@@ -358,19 +392,31 @@ export class TextStudio {
     finally{this.importing=false;this.render(true);this.options.preview();}
   }
   sync(time,sourceMode=false){
-    this.updateTrimAvailability(time);
-    this.updateDuplicateAvailability(time);
-    this.updateMoveAvailability(time);
-    const p=this.project(),order=this.options.trackOrder?.(p),tracked=p?.manual && Object.hasOwn(p.manual,"layer_tracks");
-    const visible=!sourceMode&&p?.draft&&!order?.issue&&(!tracked || order);
-    const clips=visible?this.clips().filter(c=>c.enabled!==false&&textPreviewActive(c,time)):[];
+    if(!this.inspector?.hidden){
+      this.updateTrimAvailability(time);
+      this.updateDuplicateAvailability(time);
+      this.updateMoveAvailability(time);
+    }
+    const p=this.project(),tracked=p?.manual && Object.hasOwn(p.manual,"layer_tracks");
+    // Keep the bounds check live for in-place edits, seeks and undo. Only
+    // nearby cues need exact ASS rounding (up to half a centisecond).
+    const clips=!sourceMode&&p?.draft&&Number.isFinite(time)
+      ?this.clips(true,{readOnly:true}).filter(c=>c.enabled!==false&&c.start<=time+.01&&c.end>=time-.01&&textPreviewActive(c,time)):[];
+    const order=clips.length?this.options.trackOrder?.(p):null;
+    if(order?.issue || (tracked && !order))clips.length=0;
     if(tracked && order?.enabled && !order.issue)clips.sort((a,b)=>order.text.get(a.id)-order.text.get(b.id));
-    this.layer.hidden=!clips.length;
+    const draft=this.composer?.preview;
+    if(draft&&!sourceMode&&p?.draft&&time>=draft.start-.005&&time<draft.end)clips.push(draft);
+    const hidden=clips.length===0;
+    if(this.layer.hidden!==hidden)this.layer.hidden=hidden;
     const [w,h]=this.options.dimensions();
     const signature=JSON.stringify([clips,w,h,this.stage.clientHeight]);
     if(signature===this.signature){
       // Clock-only updates retain cue nodes, including while paused or seeking.
-      for(let i=0;i<clips.length;i++)this.layer.children[i].style.opacity=String(textPreviewOpacity(clips[i],time));
+      for(let i=0;i<clips.length;i++)if(clips[i].template==='chapter'){
+        const style=this.layer.children[i].style,opacity=String(textPreviewOpacity(clips[i],time));
+        if(style.opacity!==opacity)style.opacity=opacity;
+      }
       return;
     }
     this.signature=signature;
@@ -378,7 +424,9 @@ export class TextStudio {
     const previewHeight=this.stage.getBoundingClientRect().height;
     for(const clip of clips){
       const item=document.createElement('div'),style=textStyle(clip,w,h,previewHeight);item.className='custom-text-cue';item.dataset.position=clip.position;item.dataset.style=clip.style;item.dir='auto';
-      item.dataset.template=clip.template||'plain';item.dataset.textClipId=clip.id;item.style.opacity=String(textPreviewOpacity(clip,time));
+      item.dataset.template=clip.template||'plain';item.dataset.textClipId=clip.id;
+      // A live draft follows the insertion point before ASS rounds the saved event.
+      item.style.opacity=clip===draft?'1':String(textPreviewOpacity(clip,time));
       const main=document.createElement('span');main.className='custom-text-main';main.textContent=clip.text;
       if(clip.subtext&&['lower_third','chapter'].includes(clip.template)){
         const sub=document.createElement('span');sub.className='custom-text-sub';sub.textContent=clip.subtext;

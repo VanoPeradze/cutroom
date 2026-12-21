@@ -59,11 +59,23 @@ export function layerTrackState(project) {
       const kind = layerTrackKind(project, clip), track = tracks.get(clip.track_id);
       if (!kind) return fail('A clip has no known asset kind. Restore its asset before using tracks.');
       if (!track || track.kind !== kind) return fail('Each clip must belong to an existing compatible track.');
-      const lane = occupied.get(track.id) || [];
-      if (lane.some(other => overlap(clip, other)))
-        return fail(`Clips on “${track.name}” cannot overlap, including disabled clips. Choose an empty destination or another track.`);
-      lane.push(clip); occupied.set(track.id, lane);
+      if (!occupied.has(track.id)) occupied.set(track.id, []);
+      occupied.get(track.id).push(clip);
       if (kind === 'text') textEvents.push([clip.start, 1], [clip.end, -1]);
+    }
+  }
+  // Imported subtitle tracks can contain thousands of clips. Sort only the
+  // temporary lane arrays, never the saved order used for painting. A short
+  // interval within the overlap tolerance must not hide a longer interval.
+  for (const [trackId, lane] of occupied) {
+    if (lane.length < 2) continue;
+    lane.sort((a, b) => a.start - b.start);
+    let furthest = lane[0];
+    for (let i = 1; i < lane.length; i++) {
+      const clip = lane[i];
+      if (overlap(clip, furthest))
+        return fail(`Clips on “${tracks.get(trackId).name}” cannot overlap, including disabled clips. Choose an empty destination or another track.`);
+      if (clip.end > furthest.end) furthest = clip;
     }
   }
   let simultaneous = 0;
