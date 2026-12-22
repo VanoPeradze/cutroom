@@ -1,5 +1,9 @@
 # Your first edit in CUTROOM
 
+## Review captions before export
+
+Review manual and imported captions in **Captions**. Choose **Needs review** to find overlaps, lines under 0.8 seconds and lines above 20 characters per second. These are suggestions. Search and press **Enter** for the next match or **Shift+Enter** for the previous one. **Save VTT** and **Save SRT** include all enabled custom captions, even when filtered.
+
 ## Write captions without AI
 
 1. Open a video in the editor and place the playhead where the caption should start. Press **Shift+C** or open **Captions** and click **Write a caption**. This works with silent footage and needs no transcript.

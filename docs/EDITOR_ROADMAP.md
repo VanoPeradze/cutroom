@@ -1,6 +1,10 @@
 # CUTROOM editor roadmap
 
-## Working toward 2.0
+## 2.0 Beta
+
+Review manual and imported captions in **Captions**. Choose **Needs review** to find overlaps, lines under 0.8 seconds and lines above 20 characters per second. These are suggestions. Search and press **Enter** for the next match or **Shift+Enter** for the previous one. **Save VTT** and **Save SRT** include all enabled custom captions, even when filtered.
+
+## Earlier milestones
 
 The 1.9 beta added manual caption entry at the playhead or across a selected range. Editors can also download enabled manual and imported captions as SRT. Check mixed Hebrew and English in the intended player and confirm that caption timings survive project transfers.
 

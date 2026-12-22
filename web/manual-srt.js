@@ -11,14 +11,15 @@ function srtTime(ms) {
   return clock.map(n => String(n).padStart(2, '0')).join(':') + ',' + String(ms % 1000).padStart(3, '0');
 }
 
-function cueBody(text) {
+function cueBody(text, vtt) {
+  if (vtt) return cueBody(text, false).replaceAll("<","&lt;").replaceAll(">","&gt;");
   // A blank line ends an SRT cue. Keep normal line breaks and literal text
   // that would otherwise look like formatting or another timing line.
   return text.trim().split(/\r\n?|\n|\u2028|\u2029/).filter(line => line.trim()).join('\r\n')
     .replace(/&(?=#|[a-z][a-z\d]*;)/gi, '&amp;').replace(/<(?=\/?[a-z\d!])/gi, '&lt;').replaceAll('-->', '--&gt;');
 }
 
-export function manualCaptionSrt(clips) {
+export function manualCaptionSrt(clips, vtt = false) {
   const rows = (clips ?? []).filter(clip => clip?.kind === 'caption' && clip.enabled !== false);
   for (const row of rows) {
     if (!Number.isFinite(row.start) || !Number.isFinite(row.end) || row.start < 0 ||
@@ -28,8 +29,10 @@ export function manualCaptionSrt(clips) {
     }
   }
   rows.sort((a, b) => a.start - b.start || a.end - b.end);
-  return rows.map(({start, end, text}, index) =>
-    `${index + 1}\r\n${srtTime(srtMilliseconds(start))} --> ${srtTime(srtMilliseconds(end))}\r\n${cueBody(text)}\r\n\r\n`
+  if (!rows.length) return "";
+  const stamp = t => vtt ? srtTime(srtMilliseconds(t)).replace(",",".") : srtTime(srtMilliseconds(t));
+  return (vtt ? "WEBVTT\r\n\r\n" : "") + rows.map(({start, end, text}, index) =>
+    `${index + 1}\r\n${stamp(start)} --> ${stamp(end)}\r\n${cueBody(text, vtt)}\r\n\r\n`
   ).join('');
 }
 
@@ -40,13 +43,15 @@ function captionFilename(projectName) {
   return (Array.from(base).slice(0, 60).join('').trim() || 'CUTROOM') + '-captions.srt';
 }
 
-export function downloadManualSrt(clips, projectName) {
-  const content = manualCaptionSrt(clips);
+export function downloadManualSrt(clips, projectName, format = "SRT") {
+  const vtt = format === "VTT";
+  const content = manualCaptionSrt(clips, vtt);
   if (!content) return false;
   const link = document.createElement('a');
   link.hidden = true;
   link.download = captionFilename(projectName);
-  const blob = new Blob(['\uFEFF', content], {type: 'application/x-subrip;charset=utf-8'});
+  if (vtt) link.download = link.download.slice(0,-3)+"vtt";
+  const blob = vtt ? new Blob([content], {type:"text/vtt;charset=utf-8"}) : new Blob(['\uFEFF', content], {type: 'application/x-subrip;charset=utf-8'});
   const url = URL.createObjectURL(blob);
   try {
     link.href = url;

@@ -1,6 +1,6 @@
 # Beta status and limitations
 
-## 1.9 Beta | December 2026
+## 2.0 Beta | December 2026
 
 **Manual captions.** Press **Shift+C** to write a caption without speech recognition. Insert the line before saving an SRT. The file contains text and timing for enabled manual and imported captions only. Review line breaks and timing in your target player. [Caption guide](USER_GUIDE_EN.md#write-captions-without-ai).
 
