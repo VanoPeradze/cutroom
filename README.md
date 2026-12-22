@@ -19,8 +19,8 @@
 
 <p align="center">
   <a href="https://cutroom-studio.expo.app/"><strong>Website</strong></a> ·
-  <a href="https://github.com/VanoPeradze/cutroom/releases/download/v1.9-beta-20261221-captions1/CUTROOM-1.9-Beta-Windows-67407b9.zip"><strong>Windows ZIP</strong></a> ·
-  <a href="https://github.com/VanoPeradze/cutroom/releases/download/v1.9-beta-20261221-captions1/CUTROOM-1.9-Beta-combined-67407b9.zip"><strong>Mac ZIP</strong></a> ·
+  <a href="https://github.com/VanoPeradze/cutroom/releases/download/v2.0-beta-20261222-review1/CUTROOM-2.0-Beta-Windows-d092c85.zip"><strong>Windows ZIP</strong></a> ·
+  <a href="https://github.com/VanoPeradze/cutroom/releases/download/v2.0-beta-20261222-review1/CUTROOM-2.0-Beta-combined-d092c85.zip"><strong>Mac ZIP</strong></a> ·
   <a href="docs/USER_GUIDE_EN.md">User guide</a> ·
   <a href="docs/README_HE.md">Hebrew README</a>
 </p>
@@ -53,7 +53,7 @@ Before you try another cut, save a named version from **Projects**. Restoring a 
 
 **Choose what you hear.** Open **Audio** and look under **Sound at playhead**. Keep your mic on A, bring in B for a single highlight, or mute an added video while the music continues. **Auto** restores the default for that source clip.
 
-**Check the cut.** Press **Shift+P** to play across the nearest cut and return to it. Use **Previous** and **Next** in **Clip tools** to review the sequence. Saved AI proposals show matching transcript excerpts from source A. [1.9 Beta downloads and checks](https://github.com/VanoPeradze/cutroom/releases/tag/v1.9-beta-20261221-captions1).
+**Check the cut.** Press **Shift+P** to play across the nearest cut and return to it. Use **Previous** and **Next** in **Clip tools** to review the sequence. Saved AI proposals show matching transcript excerpts from source A. [2.0 Beta downloads and checks](https://github.com/VanoPeradze/cutroom/releases/tag/v2.0-beta-20261222-review1).
 
 **December 2026 Pro editor beta.** Switch between lightweight editing proxies and original footage, link media in place, and tailor the workspace with saved panel layouts. Roll and Slide are available on the Pro timeline. Preview LUTs live and check color with scopes.
 
@@ -148,8 +148,8 @@ These ten views show the main editing windows. [Open the original Clips screensh
 
 | Platform | Download | Launcher |
 | --- | --- | --- |
-| **Windows** | [Windows ZIP](https://github.com/VanoPeradze/cutroom/releases/download/v1.9-beta-20261221-captions1/CUTROOM-1.9-Beta-Windows-67407b9.zip) | **START CUTROOM.bat** |
-| **macOS** | [Mac ZIP](https://github.com/VanoPeradze/cutroom/releases/download/v1.9-beta-20261221-captions1/CUTROOM-1.9-Beta-combined-67407b9.zip) | **START CUTROOM.command** |
+| **Windows** | [Windows ZIP](https://github.com/VanoPeradze/cutroom/releases/download/v2.0-beta-20261222-review1/CUTROOM-2.0-Beta-Windows-d092c85.zip) | **START CUTROOM.bat** |
+| **macOS** | [Mac ZIP](https://github.com/VanoPeradze/cutroom/releases/download/v2.0-beta-20261222-review1/CUTROOM-2.0-Beta-combined-d092c85.zip) | **START CUTROOM.command** |
 
 1. Extract the entire ZIP into a fresh folder. Keep **App**, **START HERE.html** and the launcher together.
 2. Open the launcher beside **App** and let setup finish. In a combined ZIP, open **windows** or **mac** first.
