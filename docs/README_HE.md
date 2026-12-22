@@ -1,4 +1,4 @@
-# CUTROOM 1.9 Beta
+# CUTROOM 2.0 Beta
 
 **החומרים שלך. העריכה שלך. במחשב שלך.**
 
@@ -6,7 +6,7 @@
 
 [הורדת הבטא](https://github.com/VanoPeradze/cutroom/releases) · [האתר](https://cutroom-studio.expo.app/?lang=he) · [מדריך למשתמש](USER_GUIDE_HE.md) · [English](../README.md)
 
-## מה חדש ב־1.9 בטא
+## מה חדש ב־2.0 בטא
 
 אפשר לכתוב כתוביות גם בלי תמלול או AI. מקמו את הסמן בטיימליין, פתחו את **Captions** ובחרו **Write a caption** או לחצו על **Shift+C**. הקלידו את הכתובית ולחצו על **Enter** להוספה. למעבר לשורה חדשה לחצו על **Shift+Enter**. הכפתור **Save SRT** מוריד קובץ עם הכתוביות המותאמות אישית בלבד.
 

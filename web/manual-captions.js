@@ -22,7 +22,7 @@ export function captionCommand(event) {
 
 export function createManualCaptions(root, host) {
   const find = id => root.querySelector("#manualCaption" + id);
-  const input = find("Input"), insert = find("Insert"), srt = find("Srt");
+  const input = find("Input"), insert = find("Insert"), srt = find("Srt"), vtt = find("Vtt");
   const position = find("Position"), timing = find("Timing"), message = find("Message");
   const next = find("Next"), cancel = find("Cancel"), range = find("Range");
   const anchor = find("Anchor");
@@ -62,6 +62,7 @@ export function createManualCaptions(root, host) {
     range.hidden = !current;
     range.disabled = blocked;
     srt.disabled = blocked || !(project?.manual?.text_clips || []).some(row => row.kind === "caption" && row.enabled !== false);
+    if (vtt) vtt.disabled = srt.disabled;
     timing.textContent = !available ? "Open a video in the editor to add captions."
       : cueTime ? host.clock(cueTime.start) + " – " + host.clock(cueTime.end)
       : "At playhead · up to 3 seconds";
@@ -136,9 +137,9 @@ export function createManualCaptions(root, host) {
       }
     }
   }
-  async function download() {
+  async function download(format) {
     if (saving || downloading || srt.disabled) return;
-    if (dirty()) { note("Insert or clear the line you are writing before saving the SRT."); return; }
+    if (dirty()) { note("Insert or clear the line you are writing before saving the " + format + "."); return; }
     const id = owner, view = host.view();
     downloading = true;
     render();
@@ -146,9 +147,9 @@ export function createManualCaptions(root, host) {
       const ok = await host.flush();
       const project = host.project();
       if (!project || project.id !== id || view !== host.view()) return;
-      if (!ok || dirty()) { note("Finish the current text change before saving the SRT."); return; }
-      const sent = host.download(project.manual?.text_clips || [], project);
-      note(sent ? "SRT includes enabled manual and imported captions only." : "No enabled captions to download.");
+      if (!ok || dirty()) { note("Finish the current text change before saving the " + format + "."); return; }
+      const sent = host.download(project.manual?.text_clips || [], project, format);
+      note(sent ? format + " includes enabled manual and imported captions only." : "No enabled captions to download.");
     } catch (error) {
       if (id === owner) note(error.message || "Could not save the captions.");
     } finally {
@@ -183,7 +184,8 @@ export function createManualCaptions(root, host) {
     changed();
   });
   range.addEventListener("click", useRange);
-  srt.addEventListener("click", download);
+  srt.addEventListener("click", () => download("SRT"));
+  vtt?.addEventListener("click", () => download("VTT"));
   render();
   return {focus, render, dirty, get preview() { return owner === host.project()?.id ? preview : null; }};
 }

@@ -43,9 +43,9 @@ import { initTranscriptionEngine } from "./transcription-engine.js?v=20261111";
 import { initLocalModels } from "./local-models.js?v=1.2-beta";
 import { trackClips, trackAt, hasSourceTracks, SourceTimelineClock } from "./source-tracks.js?v=20261215-frame2-playback16";
 import { initTrackProtection } from "./track-protection.js?v=1.2-beta";
-import { createManualCaptions } from "./manual-captions.js?v=20261221-captions19b";
-import { downloadManualSrt } from "./manual-srt.js?v=20261221-captions19";
-import { TextStudio } from "./text-studio.js?v=20261116-caption-preview3-captions19b";
+import { createManualCaptions } from "./manual-captions.js?v=20261221-review20";
+import { downloadManualSrt } from "./manual-srt.js?v=20261222-review20";
+import { TextStudio } from "./text-studio.js?v=20261116-caption-preview3-review20";
 import { initNumericScrub } from "./numeric-scrub.js?v=20261116-move2";
 import { ReelProposalReview, supportsReelReview } from "./reel-proposals.js?v=20261022";
 import { ClipBoard } from "./clip-board.js?v=20261128-layout-manual2-sound1-mix2";
@@ -809,13 +809,14 @@ function initializeTextStudio() {
       },
       refresh: () => { updateTextPreview(true); renderProjectSaveState(); },
       seek: studio.options.seek, returnFocus: () => elements.timelineCanvas.focus({preventScroll:true}),
-      flush: () => studio.flush(), download: (clips, project) => downloadManualSrt(clips, projectLabel(project)),
+      flush: () => studio.flush(), download: (clips, project, format) => downloadManualSrt(clips, projectLabel(project), format),
       insert: insertManualCaption,
       select: clip => {
         state.mediaStudio?.select(null);
         clearCaptionInspectorSelection();
         state.timeline?.setMediaSelection?.([clip.id], clip.id);
         state.trimClip = null;
+        studio.reviewOnly = false;
         studio.find("[data-search]").value = "";
         studio.selected = clip.id;
         studio.render(true);

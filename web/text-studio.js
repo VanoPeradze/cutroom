@@ -1,3 +1,24 @@
+// Advisory review only. Compare each start to the furthest open end so nested
+// captions are caught without a quadratic scan. Compare across text tracks.
+export function captionReview(rows) {
+  const notes = new Map();
+  const mark = (id, reason) => {
+    if (!notes.has(id)) notes.set(id, new Set());
+    notes.get(id).add(reason);
+  };
+  let last;
+  for (const row of rows.filter(c => c.kind === 'caption' && c.enabled !== false).sort((a,b)=>a.start-b.start)) {
+    if (last && row.start < last.end - 1e-7) {
+      mark(last.id,'Overlap');
+      mark(row.id,'Overlap');
+    }
+    if (!last || row.end > last.end) last = row;
+    if (row.end-row.start < .8-1e-7) mark(row.id,'Short');
+    if (Array.from(row.text.trim()).length > 20*(row.end-row.start)+1e-7) mark(row.id,'Fast');
+  }
+  return notes;
+}
+
 // User-authored text lives on the edit clock, independently of the AI transcript.
 const TEXT_TEMPLATES = [
   {id:'plain',name:'Plain text',detail:'Text at your chosen position.'},
@@ -66,7 +87,7 @@ export class TextStudio {
       <p id="manualCaptionHelp">Enter inserts · Shift+Enter adds a line</p>
       <p id="manualCaptionMessage" role="status" aria-live="polite" hidden></p>
       </section>
-      <div class="text-actions text-files"><button type="button" data-add="title">Add text</button><button type="button" id="manualCaptionSrt" title="Download enabled manual and imported captions without titles or AI subtitles">Save SRT</button></div>
+      <div class="text-actions text-files"><button type="button" data-add="title">Add text</button><button type="button" id="manualCaptionSrt" title="Download enabled manual and imported captions without titles or AI subtitles">Save SRT</button><button type="button" id="manualCaptionVtt" title="Save enabled manual and imported captions for web video">Save VTT</button></div>
       <details class="text-import inspector-section"><summary>Import caption file</summary><button type="button" data-import>Choose SRT / VTT</button>
       <input type="file" accept=".srt,.vtt" aria-label="Import captions file" hidden>
       <label class="text-replace"><input type="checkbox" data-replace> Replace my existing custom captions when importing</label>
@@ -74,6 +95,13 @@ export class TextStudio {
       <p class="text-status" role="status" aria-live="polite"></p>
       <div class="text-recovery" hidden><button type="button" data-retry>Retry save</button><button type="button" data-discard>Discard unsaved text changes</button></div>
       <label class="text-search">Find custom text<input type="search" data-search placeholder="Search titles and captions"></label>
+      <div class="caption-review" hidden>
+        <div><button type="button" data-review-step="-1" aria-label="Previous matching text">Previous</button>
+        <button type="button" data-review-step="1" aria-label="Next matching text">Next</button></div>
+        <button type="button" data-review-filter aria-pressed="false">Needs review</button>
+        <small data-review-count role="status"></small>
+        <small data-review-help hidden>Enabled captions only. Short means under 0.8 s, fast means over 20 characters/s. Overlap may be intentional.</small>
+      </div>
       <div class="text-clip-list" aria-label="Custom titles and captions"></div><button type="button" data-more hidden>Show more</button>
       <p class="text-selection-empty">Select custom text from the list to edit its template and timing.</p>
       <section class="text-inspector" hidden data-editor-shortcuts="off"><h4>Edit selected text</h4><p class="text-help" data-layer-protection hidden></p>
@@ -107,6 +135,10 @@ export class TextStudio {
       if(button.dataset.templateChoice) this.chooseTemplate(button.dataset.templateChoice);
       else if(button.dataset.add) void this.add(button.dataset.add);
       else if(button.hasAttribute('data-import')) this.find('input[type=file]').click();
+      else if(button.dataset.reviewStep) void this.stepText(Number(button.dataset.reviewStep));
+      else if(button.hasAttribute('data-review-filter')){
+        this.reviewOnly=!this.reviewOnly;this.limit=100;this.renderList();
+      }
       else if(button.dataset.textId) void this.select(button.dataset.textId,true);
       else if(button.hasAttribute('data-retry')) void this.flush();
       else if(button.hasAttribute('data-discard')) { if(!this.saving){this.saveError=null;this.pending.clear();this.overrides.clear();this.render(true);this.options.preview();this.status.textContent='Unsaved text changes discarded.';this.options.saveStateChanged?.();} }
@@ -130,6 +162,11 @@ export class TextStudio {
     });
     this.templatePicker.addEventListener('keydown',event=>this.templateKeydown(event));
     this.observer=new ResizeObserver(()=>this.options.preview()); this.observer.observe(stage);
+    root.querySelector('[data-search]').addEventListener('keydown',event=>{
+      if(event.key!=='Enter'||event.isComposing||event.keyCode===229)return;
+      event.preventDefault();event.stopPropagation();
+      if(!event.repeat)void this.stepText(event.shiftKey?-1:1);
+    });
     this.libraryRoot=options.libraryRoot;
     if(this.libraryRoot){
       for(const node of [...root.children]) if(node!==this.inspector&&node!==this.emptySelection)this.libraryRoot.append(node);
@@ -165,7 +202,7 @@ export class TextStudio {
     const p=this.project();
     this.composer?.render();
     const previousSelection=this.selected;
-    if(this.projectId!==p?.id){this.saveError=null;clearTimeout(this.timer);this.pending.clear();this.overrides.clear();this.dragOverrides.clear();this.groupOverrides?.clear();this.selected=null;this.projectId=p?.id;this.limit=100;force=true;}
+    if(this.projectId!==p?.id){this.saveError=null;clearTimeout(this.timer);this.pending.clear();this.overrides.clear();this.dragOverrides.clear();this.groupOverrides?.clear();this.selected=null;this.projectId=p?.id;this.limit=100;this.reviewOnly=false;this.find('[data-search]').value='';force=true;}
     for(const host of [this.root,this.libraryRoot].filter(Boolean))for(const b of host.querySelectorAll('[data-add],[data-import]'))b.disabled=!p?.draft||this.importing||this.options.busy();
     const clip=this.clips().find(c=>c.id===this.selected);
     if(this.selected&&!clip)this.selected=null;
@@ -306,24 +343,56 @@ export class TextStudio {
     for(const field of this.root.querySelectorAll('[data-template-field]'))
       field.hidden=field.dataset.templateField==='subtext' ? !['lower_third','chapter'].includes(template) : ['lower_third','callout','chapter'].includes(template);
   }
+  async stepText(direction){
+    if(this.reviewBusy||this.importing||this.options.busy()||!this.matches?.length)return;
+    const ids=this.matches, index=ids.indexOf(this.selected);
+    const next=index<0?(direction>0?0:ids.length-1):(index+direction+ids.length)%ids.length;
+    const project=this.project()?.id;
+    this.reviewBusy=true;
+    try{
+      if(!(await this.flush())||project!==this.project()?.id||!this.matches.includes(ids[next]))return;
+      if(await this.select(ids[next],true)){
+        this.find('.text-clip-list').querySelector('[aria-pressed="true"]')?.scrollIntoView({block:'nearest'});
+      }
+    }finally{this.reviewBusy=false;}
+  }
   renderList(){
     const list=this.find('.text-clip-list'), query=this.find('[data-search]').value.trim().toLocaleLowerCase();
-    const clips=this.clips().filter(c=>c.text.toLocaleLowerCase().includes(query)).sort((a,b)=>a.start-b.start);
+    const all=this.clips(), notes=captionReview(all);
+    const clips=all.filter(c=>(!this.reviewOnly||notes.has(c.id))&&c.text.toLocaleLowerCase().includes(query)).sort((a,b)=>a.start-b.start);
+    this.matches=clips.map(c=>c.id);
+    const index=this.matches.indexOf(this.selected);
+    const controls=this.find('.caption-review');
+    if(controls){
+      controls.hidden=!all.length;
+      const filter=controls.querySelector('[data-review-filter]');
+      filter.textContent=this.reviewOnly?'Show all text':'Needs review ('+notes.size+')';
+      filter.setAttribute('aria-pressed',String(Boolean(this.reviewOnly)));
+      controls.querySelector('[data-review-help]').hidden=!this.reviewOnly;
+      controls.querySelector('[data-review-count]').textContent=index<0?clips.length+' results':(index+1)+' of '+clips.length;
+      for(const btn of controls.querySelectorAll('[data-review-step]'))btn.disabled=!clips.length;
+    }
     list.replaceChildren();
-    if(!clips.length){const empty=document.createElement('p');empty.className='text-list-empty';empty.textContent=query?'No custom text matches your search.':'Your saved captions and titles will appear here.';list.append(empty);}
-    for(const clip of clips.slice(0,this.limit)) {
+    if(!clips.length){const empty=document.createElement('p');empty.className='text-list-empty';empty.textContent=this.reviewOnly?'No matching captions need review.':query?'No custom text matches your search.':'Your saved captions and titles will appear here.';list.append(empty);}
+    const start=index>=this.limit?index-this.limit+1:0;
+    for(const clip of clips.slice(start,start+this.limit)) {
       const button=document.createElement('button');button.type='button';button.dataset.textId=clip.id;button.setAttribute('aria-pressed',String(clip.id===this.selected));
       const label=document.createElement('span');label.textContent=clip.text;label.dir='auto';
       const kind={lower_third:'Lower third',chapter:'Chapter',callout:'Callout',highlight:'Highlight'}[clip.template]||(clip.kind==='title'?'Text':'Caption');
       const time=document.createElement('small');time.textContent=`${kind} · ${clip.start.toFixed(2)}–${clip.end.toFixed(2)}s`;
-      button.append(label,time);list.append(button);
+      button.append(label,time);
+      if(notes.has(clip.id)){
+        const reason=document.createElement('small');reason.className='caption-issue';
+        reason.textContent=[...notes.get(clip.id)].join(' · ');button.append(reason);
+      }
+      list.append(button);
     }
     this.find('[data-more]').hidden=clips.length<=this.limit;
   }
   async select(id,seek=false){
     if(this.selected!==id && !(await this.flush()))return false;
     this.selected=id;this.render(true);this.options.selected?.(id);
-    const clip=this.clips().find(c=>c.id===id);if(seek&&clip)this.options.seek(clip.start);
+    const clip=this.clips().find(c=>c.id===id);if(seek&&clip)this.options.seek(Math.max(clip.start,Math.round(clip.start*100)/100));
     return true;
   }
   queueClip(id,patch){

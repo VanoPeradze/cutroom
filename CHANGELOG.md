@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-22 | 2.0 Beta
+
+Review manual and imported captions in **Captions**. Choose **Needs review** to find overlaps, lines under 0.8 seconds and lines above 20 characters per second. These are suggestions. Search and press **Enter** for the next match or **Shift+Enter** for the previous one. **Save VTT** and **Save SRT** include all enabled custom captions, even when filtered.
+
 ## 2026-12-21 | 1.9 Beta
 
 - Write and preview a caption with **Shift+C** on any edit, including silent footage. Choose a position and use the playhead or a selected range for timing.
