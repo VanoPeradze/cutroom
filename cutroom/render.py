@@ -414,16 +414,10 @@ def _frame_aligned_plan(project: dict[str, Any]) -> list[dict[str, Any]]:
     aligned: list[dict[str, Any]] = []
     raw_duration = 0.0
     aligned_frames = 0
-    for item in plan:
+    from .story_budget import aligned_source_frames
+    for item, (start_frame, end_frame) in zip(plan, aligned_source_frames(plan, fps)):
         raw_start = float(item["start"])
         raw_end = float(item["end"])
-        start_frame = int(math.floor(raw_start * fps + 0.5))
-        end_frame = int(math.floor(raw_end * fps + 0.5))
-        if end_frame <= start_frame:
-            raise ValueError(
-                "The edit contains a fragment shorter than one output frame. "
-                "Merge nearby cuts before rendering."
-            )
         aligned.append(
             {
                 **item,

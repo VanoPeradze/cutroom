@@ -120,7 +120,7 @@ def story_duration_cost(
     frame_grid_encodable = True
     if fps is not None:
         try:
-            minimum_framed = framed_story_duration(minimum_ranges, fps)
+            minimum_framed = _protected_frame_cost(minimum_ranges, fps)
         except ValueError:
             frame_grid_encodable = False
     fits = minimum <= float(target) + BUDGET_TOLERANCE_SECONDS + 1e-9 if target is not None else None
@@ -157,18 +157,44 @@ def _subtract_pauses(approved: list[dict[str, float]], cuts: list[dict[str, floa
     return merge_ranges(result, gap=0.0)
 
 
-def framed_story_duration(ranges: list[dict[str, float]], fps: float) -> float:
-    """Apply the renderer's shared nearest-frame source-boundary contract."""
+def aligned_source_frames(ranges, fps):
+    """Diffuse rounding across gaps without crossing adjacent source boundaries."""
     if isinstance(fps, bool) or not math.isfinite(float(fps)) or fps <= 0:
         raise ValueError("Story frame rate must be positive and finite.")
-    frames = 0
-    for row in ranges:
-        start = math.floor(float(row["start"]) * fps + .5)
-        end = math.floor(float(row["end"]) * fps + .5)
+    elapsed = 0.0
+    emitted = 0
+    for index, row in enumerate(ranges):
+        left, right = float(row["start"]), float(row["end"])
+        start = math.floor(left * fps + .5)
+        end = math.floor(right * fps + .5)
         if end <= start:
             raise ValueError("A required story fragment is shorter than one output frame.")
-        frames += end - start
-    return round(frames / fps, 6)
+        elapsed += (right - left) * fps
+        # Keep touching boundaries identical (camera changes and track seams).
+        # Never borrow a frame from the next clip or go beyond the source EOF.
+        if index + 1 < len(ranges):
+            following = float(ranges[index + 1]["start"])
+            if following - right > 1 / fps:
+                wanted = math.floor(elapsed + .5 + 1e-9) - emitted
+                end = max(start + 1, math.floor(right * fps + 1e-9),
+                          min(start + wanted, math.ceil(right * fps - 1e-9)))
+        emitted += end - start
+        yield start, end
+
+
+def framed_story_duration(ranges: list[dict[str, float]], fps: float) -> float:
+    """Share the export frame clock with the story budget."""
+    return round(sum(b - a for a, b in aligned_source_frames(ranges, fps)) / fps, 6)
+
+
+def _protected_frame_cost(ranges, fps):
+    # During pause compaction reserve the larger of the exact export length
+    # and the original per-span speech handles. Never promise a tighter fit
+    # solely because rounding can trim a protected edge.
+    actual = framed_story_duration(ranges, fps)
+    reserved = sum(math.floor(row["end"] * fps + .5) - math.floor(row["start"] * fps + .5)
+                   for row in ranges)
+    return max(actual, round(reserved / fps, 6))
 
 
 def _fit_raw(approved: list[dict[str, float]], gaps: list[dict[str, float]], target: float) -> list[dict[str, float]] | None:
@@ -210,10 +236,10 @@ def compact_story_pauses_to_target(
         return fitted
     limit = target + BUDGET_TOLERANCE_SECONDS + 1e-9
     try:
-        if framed_story_duration(fitted, fps) <= limit:
+        if _protected_frame_cost(fitted, fps) <= limit:
             return fitted
         minimum_ranges = _subtract_pauses(approved, gaps)
-        if framed_story_duration(minimum_ranges, fps) > limit:
+        if _protected_frame_cost(minimum_ranges, fps) > limit:
             return None
     except ValueError:
         return None
@@ -226,7 +252,7 @@ def compact_story_pauses_to_target(
         middle = (low + high) / 2
         candidate = _fit_raw(approved, gaps, middle)
         try:
-            valid = candidate is not None and framed_story_duration(candidate, fps) <= limit
+            valid = candidate is not None and _protected_frame_cost(candidate, fps) <= limit
         except ValueError:
             valid = False
         if valid:
