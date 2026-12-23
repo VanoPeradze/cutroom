@@ -3388,6 +3388,30 @@ def _fit_story_selection_to_budget(
     return _reconcile_critic_actions(output)
 
 
+def _retrieve_page_ids(settings, payload, maximum, cancel_check, *, required=False):
+    """Retry malformed nominations once locally, never bill a second cloud call."""
+    allowed = set(payload["format"]["properties"]["candidate_beat_ids"]["items"]["enum"])
+    local = (getattr(settings, "ai", {}).get("cloud_connection") or {}).get("mode", "local") == "local"
+    for attempt in range(2 if local and required else 1):
+        _check_cancelled(cancel_check)
+        if attempt:
+            payload = copy.deepcopy(payload)
+            payload["options"]["temperature"] = 0
+            payload["messages"][0]["content"] += (
+                f" Correction: return at most {maximum} unique candidate_beat_ids from this page only. "
+                "Never return chapter or segment IDs. Use an empty list if none match.")
+        result = _call_ollama_story_pass(settings, payload, 180, cancel_check)
+        ids = result.get("candidate_beat_ids") if isinstance(result, dict) else None
+        if (isinstance(ids, list) and set(result) == {"candidate_beat_ids"} and len(ids) <= maximum
+                and all(isinstance(value, str) and value in allowed for value in ids)
+                and len(ids) == len(set(ids))):
+            return ids
+    message = ("Required-context retrieval returned invalid source identifiers." if required else
+               "Story retrieval returned invalid source identifiers. No draft was applied.")
+    raise StoryPlanningError(message,
+        {"outcome": "invalid_model_output", "reason": "invalid_story_retrieval", "applied_to_timeline": False})
+
+
 def _retrieve_story_candidates(
     settings, candidates, chapters, summaries, outline, plan, brief, model, mode, make_precision, cancel_check,
 ):
@@ -3448,15 +3472,7 @@ def _retrieve_story_candidates(
         page_receipts = []
         for page in pages:
             _check_cancelled(cancel_check)
-            result = _call_ollama_story_pass(settings, make_payload(page), 180, cancel_check)
-            ids = result.get("candidate_beat_ids") if isinstance(result, dict) else None
-            allowed = {row["id"] for row in page}
-            if (not isinstance(result, dict) or set(result) != {"candidate_beat_ids"}
-                    or not isinstance(ids, list) or len(ids) > maximum
-                    or any(not isinstance(value, str) or value not in allowed for value in ids)
-                    or len(ids) != len(set(ids))):
-                raise StoryPlanningError("Story retrieval returned invalid or foreign source identifiers. No draft was applied.",
-                    {"outcome": "invalid_model_output", "reason": "invalid_story_retrieval", "applied_to_timeline": False})
+            ids = _retrieve_page_ids(settings, make_payload(page), maximum, cancel_check)
             chosen.update(ids)
             page_receipts.append({"candidate_ids": [row["id"] for row in page], "nominated_ids": list(ids)})
         nominated_chapters = {owners[identifier] for identifier in chosen}
@@ -3480,15 +3496,7 @@ def _retrieve_story_candidates(
             domain_pages = bounded_source_pages(domain_units, make_domain, lambda value: _story_payload_fits_cap(value, mode))
             for page in domain_pages:
                 _check_cancelled(cancel_check)
-                result = _call_ollama_story_pass(settings, make_domain(page), 180, cancel_check)
-                ids = result.get("candidate_beat_ids") if isinstance(result, dict) else None
-                allowed = {row["id"] for row in page}
-                if (not isinstance(result, dict) or set(result) != {"candidate_beat_ids"}
-                        or not isinstance(ids, list) or len(ids) > maximum
-                        or any(not isinstance(value, str) or value not in allowed for value in ids)
-                        or len(ids) != len(set(ids))):
-                    raise StoryPlanningError("Required-context retrieval returned invalid source identifiers.",
-                        {"outcome": "invalid_model_output", "reason": "invalid_story_retrieval", "applied_to_timeline": False})
+                ids = _retrieve_page_ids(settings, make_domain(page), maximum, cancel_check, required=True)
                 chosen.update(ids)
                 domain_receipts.append({"domain": domain, "candidate_ids": [row["id"] for row in page], "nominated_ids": list(ids)})
         selected = [row for row in candidates if str(row["id"]) in chosen]
@@ -3870,13 +3878,14 @@ def _precision_story_payload(
         "format": precision_schema,
         "_single_attempt": True, "_reject_duplicate_keys": True,
         "_performance_mode": mode,
-        "options": {"temperature": 0.04, "num_ctx": 16384 if mode == "quality" else 12288, "num_predict": 1500},
+        "options": {"temperature": 0.04, "num_ctx": 16384 if mode == "quality" else 12288, "num_predict": 2400},
         "messages": [
             {
                 "role": "system",
                 "content": (
                     "You are CUTROOM's precision editor. Source quotes and full ASR utterances are authoritative; outline and summary prose are unverified interpretations. "
                     "Choose fit only if the verbatim source supports EVERY exact planned purpose, complete prerequisite context and chronological role order. "
+                    "Use the fewest complete evidence choices needed. Never repeat an ID within a list. Keep the title under 8 words and summary under 35 words. "
                     "Return role_selections keyed by every exact plan purpose. For each role choose primary_anchor_choice and additional_primary_evidence_choices "
                     "only from its planned chapter_ids. Copy exact source_evidence_choices strings, including their canonical reference. "
                     "Fill context_evidence_choices_by_chapter for EVERY required_context_chapter_id with at least one exact choice from that chapter; "
@@ -3993,7 +4002,9 @@ def _decode_precision_story_selection(result, source_catalog, candidates, segmen
                 or len(highlights) != len(set(highlights))):
             raise ValueError("Precision highlights must be unique selected source identifiers.")
     except (ValueError, TypeError, KeyError) as exc:
-        raise StoryPlanningError("Story AI returned invalid precision source assignments. No new draft was applied.") from exc
+        raise StoryPlanningError("Story AI returned invalid precision source assignments. No new draft was applied.",
+            {"reason": "invalid_precision_assignment", "outcome": "invalid_model_output",
+             "applied_to_timeline": False}) from exc
     clean = {
         "keep_beat_ids": keep, "slot_map": proof["slot_map"], "highlight_beat_ids": highlights[:8],
         "opening_beat_id": keep[0], "closing_beat_id": keep[-1],
@@ -5302,7 +5313,70 @@ def hierarchical_story_edit(
     return decision, hierarchy
 
 
-def _early_extractive_rough_cut(segments, brief, failure, cancel_check=None):
+def _local_review_windows(segments, brief, failure, cancel_check=None):
+    """Rank contiguous, original ASR windows. No model verdict or generated text."""
+    d = failure.diagnostic
+    if (d.get("reason") not in {"precision_no_fit", "planner_no_fit", "story_response_output_limit",
+                                "invalid_precision_assignment", "invalid_story_retrieval"}
+            or d.get("passage_options") or d.get("source_wide_no_fit_proven")
+            or brief.get("goal") != "short" or brief.get("output_count", 1) != 1
+            or brief.get("source_candidate_segment_ids") is not None
+            or brief.get("instruction") or _configured_story_roles(brief) or required_story_role_orders(brief)
+            or not segments or len(segments) > 20000):
+        return
+    bounds = effective_duration_bounds(brief, segments[-1]["end"])
+    limit = bounds["maximum_seconds"]
+    if limit <= 0:
+        return
+    # Use all parts of the recording, preferring pauses and complete sentences.
+    choices = []
+    for i, first in enumerate(segments):
+        if i % 64 == 0:
+            _check_cancelled(cancel_check)
+        start = first["start"]
+        if i and segments[i-1]["end"] > start:
+            continue
+        opening = not i or start - segments[i-1]["end"] >= .25 or segments[i-1]["text"].rstrip().endswith((".", "!", "?"))
+        best = None
+        for j in range(i, min(i + 96, len(segments))):
+            last = segments[j]
+            length = last["end"] - start
+            if length > limit or (j > i and last["start"] - segments[j-1]["end"] > 3):
+                break
+            if length < max(bounds["minimum_seconds"] if bounds["explicit"] else 0, min(3, limit)):
+                continue
+            gap = segments[j+1]["start"] - last["end"] if j+1 < len(segments) else 1
+            if gap < 0:
+                continue
+            closing = gap >= .25 or last["text"].rstrip().endswith((".", "!", "?"))
+            score = .3 * opening + .45 * closing + length / limit
+            best = max(best or (0, i, i), (score, i, j))
+        if best:
+            choices.append(best)
+    rows = []
+    for _, i, j in sorted(choices, reverse=True):
+        span = {"start": segments[i]["start"], "end": segments[j]["end"]}
+        if any(max(i, left) <= min(j, right) for left, right in rows):
+            continue
+        if bounds["explicit"]:
+            from .story_budget import framed_story_duration
+            encoded = framed_story_duration([span], brief.get("fps") or 30)
+            if not bounds["minimum_seconds"] - .05 <= encoded <= limit + .05:
+                continue
+        rows.append((i, j))
+        if len(rows) == 4:
+            break
+    if rows:
+        d["passage_options"] = {"source_segments": source_identity_rows(segments),
+            "review_candidates": [{"id": f"local_{i}_{j}",
+                "segment_ids": [s["id"] for s in segments[i:j+1]],
+                "playback_ranges": [{"start": segments[i]["start"], "end": segments[j]["end"]}]}
+                for i, j in rows]}
+        d["source_review_only"] = True
+        return True
+
+
+def _early_extractive_rough_cut(segments, brief, failure, cancel_check=None, *, local_windows=False):
     """Recover a ranked source option, never a model-approved story or new search.
 
     The user must opt in to the existing rough-cut authority. Only the current
@@ -5314,9 +5388,9 @@ def _early_extractive_rough_cut(segments, brief, failure, cancel_check=None):
                "invalid_passage_option_output", "invalid_passage_rationale",
                "unattributed_passage_refusal", "semantic_candidates_rejected"}
     if (brief.get("allow_extractive_rough_cut") is not True or brief.get("goal", "short") != "short"
-            or diagnostic.get("source_review_only") is True
+            or (diagnostic.get("source_review_only") is True and not local_windows)
             or type(brief.get("output_count", 1)) is not int or brief.get("output_count", 1) != 1
-            or diagnostic.get("reason") not in allowed or diagnostic.get("source_wide_no_fit_proven") is True
+            or (not local_windows and diagnostic.get("reason") not in allowed) or diagnostic.get("source_wide_no_fit_proven") is True
             or diagnostic.get("outcome") not in {"technical_error", "invalid_model_output", "editorial_no_fit"}
             or _configured_story_roles(brief) or required_story_role_orders(brief)):
         return None
@@ -5615,6 +5689,12 @@ def plan_edit(
             _check_cancelled(cancel_check)
             recovered = None if visual_moments is not None else _early_extractive_rough_cut(
                 enriched, brief, failure, cancel_check)
+            if recovered is None and _local_review_windows(
+                    enriched, brief, failure, cancel_check):
+                if brief.get("allow_extractive_rough_cut") is True:
+                    # Reuse the exact same proof and duration gates as ranked native passages.
+                    recovered = _early_extractive_rough_cut(enriched, brief, failure, cancel_check,
+                                                           local_windows=True)
             if recovered is None:
                 raise
             decision, hierarchy = recovered
