@@ -113,6 +113,10 @@ class Job:
         failure = _public_failure(self.failure) if self.status == "failed" else None
         if failure is not None:
             record["failure"] = failure
+        # Keep only the outcome flag and revision. No transcript, ranges or model output.
+        if (self.kind == "director" and self.status == "completed" and isinstance(self.result, dict)
+                and self.result.get("review_only") is True and type(self.result.get("revision")) is int):
+            record["source_review_revision"] = self.result["revision"]
         return record
 
     @classmethod
@@ -144,6 +148,9 @@ class Job:
             started_at=str(record["started_at"]) if record.get("started_at") else None,
             finished_at=str(record["finished_at"]) if record.get("finished_at") else None,
             failure=_public_failure(record.get("failure")),
+            result=({"review_only": True, "revision": record["source_review_revision"]}
+                    if kind == "director" and record.get("status") == "completed"
+                    and type(record.get("source_review_revision")) is int else None),
         )
 
 

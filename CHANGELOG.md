@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-12-28 | 2.1 Beta
+
+- Use **Find spoken clips** to preview a single recording before building a Short. Local transcription is required. An optional local model can rank the excerpts. The project remembers a review after restart without treating it as a missing edit.
+- Review up to three distinct sections of a single recording when Story AI cannot finish an eligible Short. Suggestions use transcript boundaries and look for questions, answers and conclusions in Hebrew and English. Check the wording and context before applying a suggestion.
+- Reduce timing drift across cuts when exporting. Undo and Redo now seek directly to the restored playhead position.
+- Free memory before a second Hebrew transcription pass in the local CPU worker. The editor flags when it kept the first transcript.
+
 ## 2026-12-22 | 2.0 Beta
 
 Review manual and imported captions in **Captions**. Choose **Needs review** to find overlaps, lines under 0.8 seconds and lines above 20 characters per second. These are suggestions. Search and press **Enter** for the next match or **Shift+Enter** for the previous one. **Save VTT** and **Save SRT** include all enabled custom captions, even when filtered.

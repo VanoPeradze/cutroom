@@ -3178,6 +3178,10 @@ def create_app(settings: Settings | None = None) -> Flask:
 
     @app.post("/api/projects/<project_id>/director")
     def run_director(project_id: str):
+        find_header = request.headers.get("X-Cutroom-Find-Clips")
+        if find_header not in (None, "1"):
+            raise APIInputError("invalid_field", "Find clips must be 1 when supplied.")
+        find_clips = find_header == "1"
         payload = _json_object()
         _validate_settings_payload(payload)
         preserve_header = request.headers.get("X-Cutroom-Preserve-Edit")
@@ -3218,10 +3222,16 @@ def create_app(settings: Settings | None = None) -> Flask:
         with project_job_gate:
             selected_settings = connections.job_settings(settings)
             from cutroom.transcription_adapter import require_transcription_connection
+            if find_clips:
+                from cutroom.transcription_adapter import engine as speech_engine
+                if (reviewed_revision is None or goal != "short" or project.get("draft") or preserve_current_edit
+                        or project["sources"].get("B") or cloud_enabled(selected_settings)
+                        or speech_engine(selected_settings) not in {"local", "legacy"}):
+                    raise APIInputError("invalid_field", "Find clips needs a new single-source Short with local AI and speech.")
             require_transcription_connection(selected_settings)
             if cloud_enabled(selected_settings):
                 require_connection(selected_settings)
-            if goal in {"short", "podcast"}:
+            if not find_clips and goal in {"short", "podcast"}:
                 status = story_ai_status(selected_settings, effective)
                 if not status["ready"]:
                     return jsonify({
@@ -3252,7 +3262,9 @@ def create_app(settings: Settings | None = None) -> Flask:
                 selected_settings,
                 payload,
                 validate_project=require_source,
-                job_identity={**payload, "preserve_current_edit": True, "reviewed_revision": reviewed_revision} if preserve_current_edit else payload,
+                job_identity=({**payload, "find_clips": True, "reviewed_revision": reviewed_revision} if find_clips else
+                              {**payload, "preserve_current_edit": True, "reviewed_revision": reviewed_revision} if preserve_current_edit else payload),
+                **({"find_clips": True} if find_clips else {}),
                 **({"preserve_current_edit": True} if preserve_current_edit else {}),
                 **({"expected_project_revision": reviewed_revision} if reviewed_revision is not None else {}),
             )

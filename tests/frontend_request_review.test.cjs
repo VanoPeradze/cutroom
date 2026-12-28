@@ -43,14 +43,14 @@ test('editing checked fields invalidates confirm; Escape cancels without mutatio
   const h=harness();await flush();h.field('instruction').value='New exact instruction.';await h.field('instruction').fire('input');assert.equal(h.button('requestGenerate').disabled,true);await h.dialog.fire('cancel');assert.equal(await h.pending,null);assert.equal(h.base.instruction,'Make one video.');
 });
 test('actual application posts reviewed settings and request review precedes model readiness',()=>{
-  const app=fs.readFileSync(require('node:path').join(__dirname,'../web/app.js'),'utf8');const code=app.slice(app.indexOf('async function generateDraft()'),app.indexOf('async function ensureStoryAIReady'));
+  const app=fs.readFileSync(require('node:path').join(__dirname,'../web/app.js'),'utf8');const code=app.slice(app.indexOf('async function generateDraft('),app.indexOf('async function ensureStoryAIReady'));
   assert.ok(code.indexOf('reviewEditingRequest(')<code.indexOf('await ensureStoryAIReady'));
   assert.match(code,/const settings = reviewed/);assert.match(code,/director\/request-review/);assert.match(code,/JSON\.stringify\(settings\)/);
 });
 
 test('actual generateDraft sends the reviewed snapshot, never original UI defaults',async()=>{
   const app=fs.readFileSync(require('node:path').join(__dirname,'../web/app.js'),'utf8');
-  const code=app.slice(app.indexOf('async function generateDraft()'),app.indexOf('async function ensureStoryAIReady'));
+  const code=app.slice(app.indexOf('async function generateDraft('),app.indexOf('async function ensureStoryAIReady'));
   const reviewed={instruction:'צור סרטון אחד בלי חיתוכים.',source_continuity:'required',output_count:1,aspect:'16:9',target_duration:45,goal:'short'};
   const calls=[],state={project:{id:'p',revision:4,sources:{A:{}}},projectViewToken:1,saveQueues:new Map()};
   const c=vm.createContext({state,encodeURIComponent,JSON,DIRECTOR_INSTRUCTION_LIMIT:8000,

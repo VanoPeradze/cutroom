@@ -117,3 +117,15 @@ test('older isolated receipt cannot announce a different currently saved candida
  assert.equal(f.run('realRemember(job)'),false);assert.equal(f.run('state.aiDraftNotice'),null);assert.equal(f.run('currentAiDraftNotice().originId'),'new');
  assert.equal(f.run('directorCompletionNotice(job).kind'),'info');assert.match(f.run('directorCompletionNotice(job).message'),/earlier AI run/);
 });
+
+test('Find spoken clips pins the source revision and requests review only without full Story setup', async () => {
+ const f=fixture();
+ f.run("state.studio.open=false; state.project.draft=null; state.project.settings={goal:'short',workflow:'ai'}");
+ await f.run('generateDraft(true)');
+ const calls=f.calls(), post=calls.find(r=>r[0]==='post');
+ assert.equal(calls.includes('provider'),false);
+ assert.equal(calls.some(r=>r[0]==='review'),false);
+ assert.equal(post[3]['X-Cutroom-Find-Clips'],'1');
+ assert.equal(post[3]['X-Cutroom-Reviewed-Revision'],'4');
+ assert.equal(calls.includes('poll'),true);
+});

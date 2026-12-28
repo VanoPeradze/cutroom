@@ -107,7 +107,13 @@ def build_review_shelf(project,request,options,identity,*,revision=None,join_tou
             'request':brief,'segments':row['segment_ids'],'ranges':ranges})[:24]
         if join_touching and any(item['id'] == identifier for item in items):
             continue
-        items.append({'id':identifier,'kind':'unverified_source_candidate','rank':len(items)+1,
+        signals = row.get("signals")
+        evidence = {}
+        if isinstance(signals, list):
+            evidence["source_signals"] = [s for s in ("question_answer","outcome","sentence_end","pause") if s in signals]
+        if row.get("model_reason") in ("complete_exchange","clear_takeaway","standalone_story"):
+            evidence["model_reason"] = row["model_reason"]
+        items.append({**evidence,'id':identifier,'kind':'unverified_source_candidate','rank':len(items)+1,
             'ranges':ranges,'segment_ids':list(row['segment_ids']),'output_duration':seconds,
             'preview':'ASR (unverified): '+' '.join(str(r['text']) for r in segments)[:240],
             'status':'needs_user_review','semantic_approval':False,'notice':NOTICE})
@@ -154,7 +160,7 @@ def _keep_placeable_first_pass_items(project, shelf, cancel_check):
 
 
 def publish_failed_review(
-    store, project_id, request, options, expected_source_generation, *, first_pass=None, cancel_check=None,
+    store, project_id, request, options, expected_source_generation, *, first_pass=None, cancel_check=None, commit=None,
 ):
     """Save an unapplied shelf, optionally bound to the exact interrupted job."""
     def publish(current):
@@ -184,6 +190,8 @@ def publish_failed_review(
             _keep_placeable_first_pass_items(current, shelf, cancel_check)
         if cancel_check is not None:
             cancel_check()
+        if commit is not None:
+            commit()
         current.setdefault("analysis", {})["review_candidates"] = shelf
 
     revision = first_pass[0] if first_pass is not None else None

@@ -1,5 +1,9 @@
 # CUTROOM editor roadmap
 
+## 2.1 Beta
+
+Check the proposed Shorts against the original recording. Listen for a complete exchange, judge whether the ending makes sense and record how much adjustment the chosen clip needs. Compare export timing against the playhead across a long series of cuts.
+
 ## 2.0 Beta
 
 Review manual and imported captions in **Captions**. Choose **Needs review** to find overlaps, lines under 0.8 seconds and lines above 20 characters per second. These are suggestions. Search and press **Enter** for the next match or **Shift+Enter** for the previous one. **Save VTT** and **Save SRT** include all enabled custom captions, even when filtered.

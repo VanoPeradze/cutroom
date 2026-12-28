@@ -5324,6 +5324,15 @@ def _local_review_windows(segments, brief, failure, cancel_check=None):
             or brief.get("instruction") or _configured_story_roles(brief) or required_story_role_orders(brief)
             or not segments or len(segments) > 20000):
         return
+    if brief.get("edit_style") in {"talking_clips", "podcast_interview", "smart"}:
+        from .podcast_windows import rank_windows
+        proposals = rank_windows(segments, brief, cancel_check)
+        if proposals:
+            d["passage_options"] = {"source_segments": source_identity_rows(segments),
+                                    "review_candidates": proposals}
+            d["source_review_only"] = True
+            return True
+        return
     bounds = effective_duration_bounds(brief, segments[-1]["end"])
     limit = bounds["maximum_seconds"]
     if limit <= 0:

@@ -105,7 +105,7 @@ def test_windows_launcher_checks_setup_marker_environment_and_real_parser():
     verifier = (ROOT / "scripts/verify_windows_installer.ps1").read_text(encoding="ascii")
     preflight = (ROOT / "scripts" / "preflight.py").read_text(encoding="utf-8")
     assert 'if not exist ".setup-complete"' in launcher
-    assert 'CUTROOM AI 2.0 Beta setup completed' in launcher
+    assert 'CUTROOM AI 2.1 Beta setup completed' in launcher
     assert 'if not exist ".venv\\Scripts\\python.exe"' in launcher
     assert r'scripts\verify_windows_installer.ps1' in launcher
     assert '"scripts\\windows_runtime.py" preflight' in launcher
@@ -349,11 +349,11 @@ def test_story_model_is_required_before_semantic_director_runs():
     app_js = (ROOT / "web" / "app.js").read_text(encoding="utf-8")
     server = (ROOT / "server.py").read_text(encoding="utf-8")
     intelligence = (ROOT / "cutroom/intelligence.py").read_text(encoding="utf-8")
-    generate = app_js.split("async function generateDraft()", 1)[1].split("async function ensureStoryAIReady", 1)[0]
+    generate = app_js.split("async function generateDraft(", 1)[1].split("async function ensureStoryAIReady", 1)[0]
     assert "await ensureStoryAIReady(settings.goal);" in generate
     # User-reviewed settings now replace a fresh unreviewed UI snapshot.
-    assert generate.index("await flushProjectSaves(projectId)") < generate.index("reviewed=await reviewEditingRequest")
-    assert generate.index("reviewed=await reviewEditingRequest") < generate.index("const settings = reviewed;")
+    assert generate.index("await flushProjectSaves(projectId)") < generate.index("await reviewEditingRequest")
+    assert generate.index("await reviewEditingRequest") < generate.index("const settings = reviewed;")
     assert generate.index("const settings = reviewed;") < generate.index("await ensureStoryAIReady(settings.goal);")
     assert '"story_ai_required"' in server
     assert "def story_ai_status" in intelligence
