@@ -202,7 +202,7 @@ function cacheElements() {
     "projectsButton", "projectsDialog", "dialogProjects", "dialogNewProject", "newProjectButton", "homeButton",
     "advancedButton", "advancedPanel", "closeAdvanced", "studioPreviewDock", "studioDirectorDock", "studioRenderButton", "studioDraftStatus", "studioPanelFraming", "renderButton", "resultRenderButton", "setupPanel", "setupSourceMixerDock", "analysisPanel", "resultPanel", "resultGrid", "previewColumn", "verdictColumn",
     "sourceSlotA", "sourceSlotB", "sourceInputA", "sourceInputB", "cancelUploadA", "cancelUploadB", "audioCalibration", "audioMeterCanvas", "recommendedThreshold", "useRecommendedThreshold", "silenceThreshold", "silenceThresholdOut", "preSilenceMin", "preSilenceMinOut", "preSilenceKeep", "preSilenceKeepOut", "audioCutEstimate", "audioProfileSummary", "editStyleChoices", "editStyleNote", "styleRecommendation", "videoMapSummary", "sourceContext", "goalChoices", "goalExplainer", "goalExplainerTitle", "goalExplainerText", "durationGroup", "targetDuration", "durationMode", "durationOutput", "paceChoices", "paceNote",
-    "directorInstruction", "directorInstructionCounter", "uploadStorageInfo", "directorOutcomeNotice", "instructionResults", "instructionResultsTitle", "instructionResultsSummary", "instructionResultsList", "allowExtractiveRoughCut", "readiness", "generateButton", "jobMessage", "jobProgress", "cancelJobButton", "analysisError", "analysisErrorTitle", "analysisErrorMessage", "retryDirectorButton", "backFromErrorButton", "draftTitle", "draftSummary", "draftEngineBadge",
+    "directorInstruction", "directorInstructionCounter", "uploadStorageInfo", "directorOutcomeNotice", "instructionResults", "instructionResultsTitle", "instructionResultsSummary", "instructionResultsList", "allowExtractiveRoughCut", "readiness", "generateButton", "findClipsButton", "jobMessage", "jobProgress", "cancelJobButton", "analysisError", "analysisErrorTitle", "analysisErrorMessage", "retryDirectorButton", "backFromErrorButton", "draftTitle", "draftSummary", "draftEngineBadge",
     "reelCandidates", "reelCandidatesTitle", "reelCandidateList", "draftWarning", "draftWarningText", "reviewSpeechSettings", "gameplayMoments",
     "beforeDuration", "afterDuration", "decisionCount", "decisionList", "retainedEditPreview", "previewStage", "previewA", "previewB", "previewPaneA", "previewPaneB", "previewPlay", "playButton",
     "previewTime", "previewSeek", "previewMode", "addToClipsButton", "previewModeHint", "previewCaption", "restartPreview", "backToBriefButton", "timelineCanvas", "timelineScroll", "timelineFit", "timelineZoomOut",
@@ -2679,6 +2679,7 @@ function bindEvents() {
     scheduleSettingsPatch({ requiresRebuild: true, reason: "brief" });
   });
   elements.sourceContext?.addEventListener("input", () => {
+    renderReadiness();
     scheduleSettingsPatch({ requiresRebuild: true, reason: "source context" });
   });
   elements.allowExtractiveRoughCut?.addEventListener("change", () => {
@@ -2784,6 +2785,7 @@ function bindEvents() {
   $$(".quick-values button").forEach((button) => button.addEventListener("click", () => chooseDurationPreset(Number(button.dataset.seconds))));
 
   elements.generateButton.addEventListener("click", () => runUiAction(startDirectorAction));
+  elements.findClipsButton?.addEventListener("click", () => runUiAction(() => generateDraft(true)));
   document.addEventListener("workbench-ai-context", () => {
     if(document.getElementById("studioInspector")?.dataset.workbenchPane==="ai"){state.mediaStudio?.closeSourceMonitor?.();closePrimarySourceReview();closeSourceInsert();}
     renderReadiness();
@@ -4400,6 +4402,20 @@ function renderReadiness() {
   const readinessText = $("p", elements.readiness);
   if (readinessText.textContent !== readinessMessage) readinessText.textContent = readinessMessage;
   elements.generateButton.disabled = !directorReady || busy;
+  if (elements.findClipsButton) {
+    const goal = $("button.active", elements.goalChoices)?.dataset.value || state.project?.settings?.goal || "short";
+    const manual = state.project?.manual || {};
+    const compatible = source?.has_audio && !manualReady && !recovery && !state.project.draft && !state.project.sources.B
+      && goal === "short" && ["smart", "talking_clips", "podcast_interview"].includes(state.selectedEditStyle || "smart")
+      && !manual.sequence && !manual.source_tracks && !manual.embedded_camera
+      && !manual.media_clips?.length && !manual.text_clips?.length
+      && (state.system?.ai_connection?.mode || "local") === "local"
+      && ["local", "legacy"].includes(state.system?.transcription_engine?.engine || "local")
+      && !elements.sourceContext?.value?.trim() && !elements.directorInstruction?.value?.trim()
+      && (state.project.settings?.output_count ?? 1) === 1;
+    elements.findClipsButton.hidden = !compatible;
+    elements.findClipsButton.disabled = !compatible || !directorReady || busy;
+  }
   for(const control of [elements.directorInstruction,elements.targetDuration,elements.durationMode,elements.allowExtractiveRoughCut]){
     if(control)control.disabled=busy || Boolean(recovery);
   }
@@ -5371,7 +5387,7 @@ async function reconcileDirectorOutcome(projectId, error, { cancelled = false, v
   return false;
 }
 
-async function generateDraft() {
+async function generateDraft(findClips=false) {
   if(!requireResumedEdit())return false;
   if(!requireCompatibleLayerTracks())return false;
   if(state.directorRequestPending || state.requestReviewBusy || foregroundBusy() || !state.project)return false;
@@ -5380,11 +5396,11 @@ async function generateDraft() {
   const preserveCurrentEdit=Boolean(state.project.draft && (state.project.manual?.sequence || editorAiRequestContext()));
   state.directorRequestPending=true;
   renderReadiness();
-  try { return await generateDraftRequest(projectId,viewToken,preserveCurrentEdit); }
+  try { return await generateDraftRequest(projectId,viewToken,preserveCurrentEdit,findClips===true); }
   finally { state.directorRequestPending=false;renderReadiness(); }
 }
 
-async function generateDraftRequest(projectId,viewToken,preserveCurrentEdit=false) {
+async function generateDraftRequest(projectId,viewToken,preserveCurrentEdit=false,findClips=false) {
   if(!requireResumedEdit())return false;
   if(!requireCompatibleLayerTracks())return false;
   if (String(elements.directorInstruction?.value || "").length > DIRECTOR_INSTRUCTION_LIMIT) {
@@ -5412,7 +5428,7 @@ async function generateDraftRequest(projectId,viewToken,preserveCurrentEdit=fals
     const revision=state.project.revision, originalSettings=JSON.stringify(directorRequestSettings());
     reviewedRevision=revision;
     pauseAllMedia();
-    reviewed=await reviewEditingRequest({settings:directorRequestSettings(),styles:state.system?.edit_styles||[],projectId,revision,preserveCurrentEdit,
+    reviewed=findClips ? directorRequestSettings() : await reviewEditingRequest({settings:directorRequestSettings(),styles:state.system?.edit_styles||[],projectId,revision,preserveCurrentEdit,
       isCurrent:()=>state.project?.id===projectId&&state.projectViewToken===viewToken&&state.project.revision===revision&&JSON.stringify(directorRequestSettings())===originalSettings,
       check:settings=>api(`/api/projects/${encodeURIComponent(projectId)}/director/request-review`,{method:"POST",body:JSON.stringify(settings)})});
   } catch(error){
@@ -5437,13 +5453,13 @@ async function generateDraftRequest(projectId,viewToken,preserveCurrentEdit=fals
     if(state.project.revision!==reviewedRevision)throw new Error("The project changed after request review. Review again; the current edit was kept.");
     if(!requireResolvedExplicitDrafts() || !requireSavedTranscript() || !requireCompatibleLayerTracks())throw new Error("Resolve pending changes and review the request again.");
     const settings = reviewed;
-    await ensureStoryAIReady(settings.goal);
+    if (!findClips) await ensureStoryAIReady(settings.goal);
     assertJobStartNotCancelled();
     if (state.project?.id !== projectId || state.projectViewToken !== viewToken) throw new Error("Cancelled");
     if(state.project.revision!==reviewedRevision)throw new Error("The project changed after request review. Review again; the current edit was kept.");
     if(!requireResolvedExplicitDrafts() || !requireSavedTranscript() || !requireCompatibleLayerTracks())throw new Error("Resolve pending changes and review the request again.");
     const payload = await api(`/api/projects/${encodeURIComponent(projectId)}/director`, {
-      method: "POST", headers: {"X-Cutroom-Reviewed-Revision": String(reviewedRevision), ...(preserveCurrentEdit ? {"X-Cutroom-Preserve-Edit":"1"} : {})},
+      method: "POST", headers: {"X-Cutroom-Reviewed-Revision": String(reviewedRevision), ...(findClips ? {"X-Cutroom-Find-Clips":"1"} : {}), ...(preserveCurrentEdit ? {"X-Cutroom-Preserve-Edit":"1"} : {})},
       body: JSON.stringify(settings),
     });
     await pollJob(payload.job.id, { director: true, projectId });
@@ -5669,7 +5685,7 @@ function showAnalysisError(error) {
   toast(`${description.title}: ${description.message}`, description.outcome === "technical_error" ? "error" : "info");
 }
 
-function showResult() {
+function showResult(draftOptions) {
   if (!state.project?.draft) return showSetup();
   pauseAllMedia();
   setStep(3);
@@ -5677,7 +5693,7 @@ function showResult() {
   elements.analysisPanel.hidden = true;
   elements.resultPanel.hidden = false;
   elements.renderButton.disabled = Boolean(state.project?.editor_sequence?.error) || foregroundBusy() || exportRequiresDraftRebuild();
-  renderDraft();
+  renderDraft(draftOptions);
   setAdvanced(true);
 }
 
@@ -5961,6 +5977,11 @@ async function recoverActiveJobs(projectId, viewToken) {
       const latestDirector = recent
         .filter((job) => ["director", "refine"].includes(job?.kind))
         .sort((left, right) => Date.parse(right.created_at || 0) - Date.parse(left.created_at || 0))[0];
+      if (latestDirector?.status === "completed" && latestDirector.result?.review_only === true) {
+        // Reopening or undoing a source proposal must not try to recover a nonexistent draft.
+        if (!state.project?.draft) renderReelCandidates();
+        return !recoveryStarted && Array.isArray(payload?.jobs) && jobs.length===0;
+      }
       if (latestDirector?.status === "completed" && state.project?.draft) rememberDirectorResult(latestDirector);
       if (latestDirector?.status === "completed" && !state.project?.draft) {
         try {
@@ -6066,6 +6087,25 @@ async function pollJob(jobId, options = {}) {
         // Stop applies to the pending edit too, even when a model finishes in
         // the same instant. Do not let clearActiveJob erase that intention.
         if (cancelledModelSetup) { reject(new Error("Cancelled")); return true; }
+        if (job.project_id && options.director && job.result?.review_only === true) {
+          const isCurrent = () => state.project?.id === job.project_id && state.projectViewToken === directorViewToken;
+          try {
+            if (isCurrent()) {
+              const {project} = await api(`/api/projects/${encodeURIComponent(job.project_id)}`);
+              if (isCurrent()) {
+                if (project.revision !== job.result.revision || project.analysis?.review_candidates?.revision !== project.revision
+                    || state.project.revision > project.revision) throw new Error("The project changed. Find clips again.");
+                state.project = reconcileProjectSnapshot(project);
+                rememberProjectRevision(state.project);
+                showSetup();
+                elements.reelCandidates?.scrollIntoView?.({block:"nearest"});
+                toast("Choose an excerpt to review. Your timeline is unchanged.", "success");
+              }
+            }
+            resolve(job);
+          } catch (error) { reject(error); }
+          return true;
+        }
         if (job.project_id && options.director) {
           clearDraftRebuild(job.project_id);
           try {
@@ -6235,7 +6275,7 @@ async function cancelActiveJob() {
   toast(t("cancelQueued"), "success", 2600);
 }
 
-function renderDraft() {
+function renderDraft({ initializePreview = true } = {}) {
   renderLayerTrackControls();
   state.mediaStudio?.render();
   state.stabilizationStudio?.render();
@@ -6272,7 +6312,9 @@ function renderDraft() {
   renderCaptionInspector();
   renderCameraDetection();
   renderSourceMixer();
-  seekPreview(firstKeptTime());
+  // A saved edit restores its own cursor synchronously. Seeking to the first
+  // clip in between interrupts decoder work, especially on long-GOP sources.
+  if (initializePreview) seekPreview(firstKeptTime());
 }
 
 function renderDirectorOutcomeNotice() {
@@ -6391,6 +6433,15 @@ function renderReelCandidates() {
     strong.textContent = candidate.kind === "unverified_source_candidate" ? uiCopy("הצעה לא מאומתת", "Unverified proposal") : labels[candidate.kind] || uiCopy("חלופת Reel", "Reel option");
     const meta = document.createElement("small");
     meta.textContent = `${formatTime(Number(candidate.output_duration || 0))}${signalText(candidate.signals)}`;
+    if (candidate.kind === "unverified_source_candidate" && candidate.ranges?.length === 1) {
+      const range = candidate.ranges[0];
+      const labels = {question_answer:"Question + response", outcome:"Outcome cue", sentence_end:"Sentence ending", pause:"Ends at a pause"};
+      const reasons = {complete_exchange:"Full exchange", clear_takeaway:"Clear takeaway", standalone_story:"Standalone story"};
+      const reason = Object.hasOwn(reasons, candidate.model_reason) ? reasons[candidate.model_reason] : "";
+      const signals = (candidate.source_signals || []).filter(key => Object.hasOwn(labels, key)).map(key => labels[key]);
+      meta.textContent = [`${formatTime(range.start)} – ${formatTime(range.end)}`, reason ? `Local AI pick · ${reason}` : signals[0]].filter(Boolean).join(" · ");
+      meta.title = signals.join(" · ");
+    }
     if (candidate.signals) meta.title = candidate.signals.visual
       ? uiCopy("נמדד מול ההקלטה הזו: עוצמת קול, תגובות מדוברות ומה שנראה על המסך.", "Measured against this recording: loudness, spoken reactions and what was seen on screen.")
       : uiCopy("נמדד מול ההקלטה הזו: עוצמת קול, פעילות ותגובות מדוברות.", "Measured against this recording: loudness, activity and spoken reactions.");
@@ -6398,7 +6449,7 @@ function renderReelCandidates() {
     head.append(rank, title);
     const preview = document.createElement("p");
     preview.dir = "auto";
-    preview.textContent = String(candidate.preview || uiCopy("חלופה שנבנתה מה־Story Beats שכבר נותחו.", "Built from the Story Beats already analyzed.")).slice(0, 180);
+    preview.textContent = String(candidate.preview?.replace(/^ASR \(unverified\):\s*/, "") || uiCopy("חלופה שנבנתה מה־Story Beats שכבר נותחו.", "Built from the Story Beats already analyzed.")).slice(0, 180);
     const button = document.createElement("button");
     button.type = "button";
     button.className = active ? "button ghost compact" : "button primary compact";
@@ -11458,10 +11509,12 @@ async function applyManualEdit(action, detail = {}, { isCurrent = () => true, st
       previewLayerGroup(null);
       state.timeline?.setMediaSelection?.([],null);state.timeline?.clearSelection();
       state.manualSelection=null;state.trimClip=null;state.markIn=null;
-      renderDraft();seekSourcePreview(preservedTime);renderManualControls();return state.project;
+      renderDraft({ initializePreview: false });
+      seekSourcePreview(preservedTime);renderManualControls();return state.project;
     }
     if(groupMove){
-      previewLayerGroup(null);renderDraft();
+      previewLayerGroup(null);
+      renderDraft({ initializePreview: false });
       state.timeline?.clearSelection();state.timeline?.setMediaSelection?.(detail.clip_ids,groupPrimary);
       seekSourcePreview(preservedTime);renderManualControls();return state.project;
     }
@@ -11477,7 +11530,7 @@ async function applyManualEdit(action, detail = {}, { isCurrent = () => true, st
       return state.project;
     }
     if (layerStructural) {
-      renderDraft();
+      renderDraft({ initializePreview: false });
       const resultClip = detachAudio ? state.project.manual?.media_clips?.find(row => row.audio_only && !splitIds.has(row.id))
         : trackMove || layerTrim || layerSlip || layerMove || layerReorder || layerEnabled || layerFrame ? state.project.manual?.[splitKey]?.find(row => row.id === detail.clip_id)
         : (state.project.manual?.[splitKey] || []).filter(row => !splitIds.has(row.id) && Math.abs(row.start - (layerDuplicate ? detail.start : detail.time)) < 1e-6).at(-1);
@@ -11504,8 +11557,8 @@ async function applyManualEdit(action, detail = {}, { isCurrent = () => true, st
       elements.projectName.value = projectLabel(state.project);
       hydrateSettings();
       if (state.project.draft) {
-        if (action === "apply_review_candidate" || (action === "redo" && elements.resultPanel.hidden)) showResult();
-        else renderDraft();
+        if (action === "apply_review_candidate" || (action === "redo" && elements.resultPanel.hidden)) showResult({ initializePreview: false });
+        else renderDraft({ initializePreview: false });
       }
       else {
         showSetup();

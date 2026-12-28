@@ -1,6 +1,8 @@
 # Beta status and limitations
 
-## 2.0 Beta | December 2026
+## 2.1 Beta | December 2026
+
+**Shorts from one recording.** When Story AI cannot verify a full edit, an eligible project can show up to three original sections for review. Listen for missing context and check names, especially when speakers switch between Hebrew and English. No suggestion guarantees a complete story.
 
 **Manual captions.** Press **Shift+C** to write a caption without speech recognition. Insert the line before saving an SRT. The file contains text and timing for enabled manual and imported captions only. Review line breaks and timing in your target player. [Caption guide](USER_GUIDE_EN.md#write-captions-without-ai).
 

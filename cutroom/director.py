@@ -3452,6 +3452,44 @@ def _effective_brief(project: dict[str, Any], *, local_story: bool = True) -> di
     return brief
 
 
+def _find_spoken_clips(context, project_id, store, settings, project, brief, transcript, first_pass):
+    """Review only. Never authorize a draft or regenerate an existing edit."""
+    from .podcast_windows import rank_windows, review_request, order_review
+    from .story_candidates import source_identity_rows
+    from .intelligence import _call_ollama_story_pass, _select_editor_model, _story_payload_fits_cap
+
+    if first_pass is None or cloud_enabled(settings):
+        raise ValueError("The project or AI connection changed. Check your source and try again.")
+    segments = transcript.get("segments") or []
+    if not segments:
+        failure = (transcript.get("failure") or {}).get("message", "").lower()
+        if any(token in failure for token in ("out of memory", "failed to allocate", "memoryerror", "bad_alloc")):
+            raise ValueError("Speech recognition ran out of memory. Close other apps or select Lite mode and try again.")
+        raise ValueError("No usable speech transcript. Check your audio, spoken language and local speech model.")
+    request = {**brief, "fps": project_export_fps(project)}
+    context.update(.78, "Finding complete exchanges in the transcript")
+    rows = rank_windows(segments, request, context.check_cancelled)
+    if not rows:
+        raise ValueError("No complete speech section fits. Check the transcript or try a longer duration.")
+    if len(rows) > 1 and brief.get("performance_mode") != "lite" and settings.ai.get("enabled", True):
+        context.update(.89, "Comparing original sections with local Story AI")
+        try:
+            payload = review_request(segments, rows, _select_editor_model(settings, brief))
+            if payload and _story_payload_fits_cap(payload, "lite"):
+                result = _call_ollama_story_pass(settings, payload, 35, context.check_cancelled)
+                rows = order_review(rows, result)
+        except (StoryPlanningError, StoryAIUnavailableError):
+            # A missing model or a malformed response cannot invalidate the original spans.
+            pass
+    context.checkpoint()
+    options = {"source_segments": source_identity_rows(segments), "review_candidates": rows}
+    saved = publish_failed_review(store, project_id, request, options, project["sources"]["A"].get("generation"),
+                                  first_pass=first_pass, cancel_check=context.check_cancelled, commit=context.commit)
+    items = saved["analysis"]["review_candidates"]["items"]
+    return {"project_id": project_id, "review_only": True, "applied_to_timeline": False,
+            "candidate_count": len(items), "revision": saved["revision"]}
+
+
 def analyze_project(
     context: JobContext,
     project_id: str,
@@ -3464,6 +3502,7 @@ def analyze_project(
     experimental_plan_validation: dict[str, Any] | None = None,
     expected_project_revision: int | None = None,
     preserve_current_edit: bool = False,
+    find_clips: bool = False,
 ) -> dict[str, Any]:
     context.checkpoint()
     project = store.load(project_id)
@@ -3572,6 +3611,15 @@ def analyze_project(
         except (KeyError, ValueError, OSError):
             pass
 
+    if find_clips:
+        from .review_candidates import require_supported
+        from .transcription_adapter import engine as speech_engine
+        require_supported(project)
+        if (not first_pass_review or not local_story or speech_engine(settings) not in {"local", "legacy"}
+                or brief.get("edit_style", "smart") not in ("smart", "talking_clips", "podcast_interview")
+                or brief.get("output_count", 1) != 1 or brief.get("instruction") or brief.get("source_context")
+                or preserve_current_edit or selection_variant or source_mixer_patch or analysis_audio_slot != "A"):
+            raise ValueError("Find clips requires local speech and a new single-source Short without custom instructions.")
     # Reject only provable request conflicts before ASR/vision/model work. The
     # request stays verbatim, and an unsuccessful refinement does not alter the
     # settings or edit that the user already has.
@@ -4019,11 +4067,14 @@ def analyze_project(
     # Sound is already in A's edit clock; sampling B needs B-local times.
     visual_sound = (_map_audio_profile_to_timeline(sound_profile, -visual_offset, visual_duration)
                     if analysis_screen_slot == "B" else sound_profile)
-    visual_moments, visual_plan, visual_computed, visual_warning = _resolve_visual_moments(
-        context, settings, brief, cached_analysis, cache_fingerprints.get("source"),
-        visual_source, visual_duration, visual_sound,
-        source_slot=analysis_screen_slot, timeline_offset=visual_offset, timeline_duration=duration,
-    )
+    if find_clips:
+        visual_moments, visual_plan, visual_computed, visual_warning = {}, {}, False, None
+    else:
+        visual_moments, visual_plan, visual_computed, visual_warning = _resolve_visual_moments(
+            context, settings, brief, cached_analysis, cache_fingerprints.get("source"),
+            visual_source, visual_duration, visual_sound,
+            source_slot=analysis_screen_slot, timeline_offset=visual_offset, timeline_duration=duration,
+        )
     # The user's screen corrections (for example a camera feed the model read as a
     # fight) win over the model; the cached model answers stay untouched.
     visual_timeline = VisualTimeline(apply_visual_overrides(
@@ -4040,7 +4091,7 @@ def analyze_project(
     # A measured "video map" (speaker turns, sound events, topics, shot rhythm)
     # gives Story advisory structure. It is cached with the transcript.
     video_map = None
-    if not (goal == "youtube" and youtube_cleanup_only):
+    if not find_clips and not (goal == "youtube" and youtube_cleanup_only):
         video_map = _resolve_video_map(
             context, settings, cached_analysis, cache_fingerprints,
             segments=(transcript or {}).get("segments", []) if isinstance(transcript, dict) else [],
@@ -4124,6 +4175,9 @@ def analyze_project(
             old_revision, identity = first_pass_review
             revision = saved_context["revision"]
             first_pass_review = (revision, identity) if revision == old_revision + 1 else None
+
+    if find_clips:
+        return _find_spoken_clips(context, project_id, store, settings, project, brief, transcript, first_pass_review)
 
     story_start = max(0.58, float(context.job.progress))
     context.update(story_start, "Understanding the story")

@@ -315,6 +315,12 @@ main { min-height: calc(100vh - 72px); }
 .reel-candidate > div > i { display:grid; place-items:center; width:31px; height:31px; flex:none; border-radius:9px; color:var(--cyan-text); background:rgba(68,185,198,.09); font:700 9px/1 var(--mono); font-style:normal; }
 .reel-candidate > div > span { min-width:0; display:grid; gap:2px; }
 .reel-candidate strong { font-size:11px; }
+#setupPanel .reel-candidate small { font-size:11px; white-space:normal; overflow-wrap:anywhere; }
+#setupPanel .reel-candidate p { font-size:13px; line-height:1.45; }
+#setupPanel .director-action:has(#findClipsButton:not([hidden])) { flex-wrap:wrap; gap:12px; }
+#setupPanel .director-action:has(#findClipsButton:not([hidden])) .readiness { flex:1 0 100%; }
+#setupPanel #findClipsButton:not([hidden]) { flex:1 1 220px; min-width:0; white-space:normal; }
+#setupPanel #findClipsButton[hidden] { display:none; }
 .reel-candidate small { overflow:hidden; color:var(--muted); font:8px/1.35 var(--mono); white-space:nowrap; text-overflow:ellipsis; }
 .reel-candidate p { min-height:2.8em; margin:0; overflow:hidden; color:var(--paper-dim); font-size:10px; line-height:1.4; }
 .reel-candidate .button { justify-self:start; }

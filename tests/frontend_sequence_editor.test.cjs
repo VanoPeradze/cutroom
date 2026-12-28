@@ -44,6 +44,8 @@ function app() {
       clearSelection(){state.manualSelection=null;},setProject(){},draw(){}};
     globalThis.realRenderManualControls=renderManualControls;
     renderManualControls=renderSourceMixer=renderReadiness=hydrateSettings=hydrateSourceMixerLayout=highlightTranscriptSelection=()=>{};
+    globalThis.realRenderDraft=renderDraft;
+    globalThis.realSeekSourcePreview=seekSourcePreview;
     renderDraft=()=>renderCount++;
     pausePreview=pauseAllMedia=()=>{state.preview.playing=false;};
     previewTimelineTime=()=>state.timeline.playhead;
@@ -547,6 +549,37 @@ test('ordinary trim failure restores the saved selection for a retry without see
   assert.deepEqual(plain(run('seeks')),[]);
   assert.match(run('messages.at(-1)'),/Connection interrupted/);
 });
+
+for (const action of ['undo','redo']) for (const mode of ['edit','source']) {
+  test(`${action} in ${mode} seeks directly to the restored cursor without decoding the first clip`, async () => {
+    const {run} = app();
+    run(`
+      renderDraft=realRenderDraft;
+      seekSourcePreview=realSeekSourcePreview;
+      renderLayerTrackControls=renderAiDraftNotice=renderDirectorOutcomeNotice=renderInstructionResults=
+        updateStudioStatus=setupPreviewSources=renderDecisions=renderDraftWarning=renderReelCandidates=
+        renderTranscript=renderCaptionInspector=renderCameraDetection=()=>{};
+      currentAiDraftNotice=editStyleById=()=>null;
+      state.project.settings.aspect='16:9';
+      state.preview.mode='${mode}';
+      state.timeline.playhead=4.5;
+      refreshEmbeddedCropControls=applyPreviewPipGeometry=applyCompositionCrop=updateMediaPreview=
+        updatePreviewUI=publishPreviewPlayhead=()=>{};
+      for (const slot of ['A','B']) {
+        const el=elements['preview'+slot];
+        el.paused=true;
+        el.src=slot+'.mp4';
+        Object.defineProperty(el,'currentTime',{get:()=>0,set:value=>seeks.push([slot,value])});
+      }
+    `);
+    const updated=await run(`applyManualEdit('${action}')`);
+    assert.ok(updated,run('messages.join(" ")'));
+    assert.deepEqual(plain(run('seeks.filter(([slot])=>slot==="A")')),[['A',15.5]]);
+    if (mode==='edit') assert.deepEqual(plain(run('seeks.filter(([slot])=>slot==="B")')),[['B',10.5]]);
+    run('seeks.length=0;renderDraft()');
+    assert.equal(run('seeks.filter(([slot])=>slot==="A").length'),1,'opening a fresh draft still initializes preview');
+  });
+}
 
 for(const action of ['undo','redo']) test(`${action} clears a stale trimmed selection and mark-in while retaining the playhead`,async()=>{
   const {run}=app();
