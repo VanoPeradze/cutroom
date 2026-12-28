@@ -606,6 +606,11 @@ def _register_windows_cuda_runtime() -> None:
         if key not in _WINDOWS_CUDA_DLL_HANDLES:
             try:
                 _WINDOWS_CUDA_DLL_HANDLES[key] = os.add_dll_directory(str(directory))
+                # CTranslate2 also uses LoadLibrary, which can ignore Python's
+                # DLL directory list when started outside run_windows.bat.
+                path = os.environ.get("PATH", "")
+                if key not in {item.casefold() for item in path.split(os.pathsep)}:
+                    os.environ["PATH"] = str(directory) + os.pathsep + path
             except OSError:
                 # The normal model error/fallback still reports an unusable
                 # runtime; optional Ollama integration must not break CPU use.
@@ -1679,6 +1684,11 @@ def _transcribe_in_process(
                     else {}
                 )
                 try:
+                    if device == "cpu" and os.environ.get("CUTROOM_TRANSCRIPTION_WORKER"):
+                        # The isolated worker owns this first-pass model. Release it
+                        # before measuring RAM for the larger Hebrew pass.
+                        with _MODEL_LOCK:
+                            _MODEL_CACHE.pop((model_name_requested, device, compute), None)
                     refine_device, refine_compute, refine_fallback, refine_warnings = _model_resource_check(
                         settings, hebrew_model, device, compute,
                     )

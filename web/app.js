@@ -5654,7 +5654,15 @@ function showAnalysisError(error) {
   elements.analysisErrorTitle.textContent = transcriptProblem
     ? uiCopy("הסגנון הזה צריך דיבור ברור", "This style needs clear speech")
     : description.title;
-  elements.analysisErrorMessage.textContent = description.message;
+  const proposals = state.project?.analysis?.review_candidates;
+  const canReview = proposals?.revision === state.project?.revision && proposals?.items?.length;
+  if (canReview) {
+    elements.analysisErrorTitle.textContent = "Choose a section to edit";
+    elements.jobMessage.textContent = "Source clips ready for review";
+  }
+  elements.analysisErrorMessage.textContent = canReview
+    ? "Story AI couldn’t verify a complete edit. Review these original sections and choose one to start editing. Your timeline hasn’t changed."
+    : description.message;
   elements.analysisError.hidden = false;
   elements.cancelJobButton.hidden = true;
   renderReelCandidates();
@@ -12257,6 +12265,11 @@ function transcriptionProvenance(transcript) {
   } else if (execution.provider === "cloudflare") {
     const count = parts(execution.uploaded_parts);
     messages.push(`Transcribed by Cloudflare${count == null ? "" : ` (${count} upload attempt${count === 1 ? "" : "s"})`}. Audio was sent to the selected provider account; provider retention and billing terms apply.`);
+  }
+  if (transcript.hebrew_refine_warning) {
+    messages.push(/available RAM/i.test(transcript.hebrew_refine_warning)
+      ? "Hebrew refinement skipped due to low memory. Close other apps and retry, or review the current transcript."
+      : "Hebrew refinement kept the first transcript. Check names and mixed-language phrases before export.");
   }
   const model = execution.actual_model || transcript.model;
   const device = execution.actual_device || transcript.device;
