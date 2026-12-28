@@ -13,6 +13,10 @@ The Edit and Clips links switch between two real December 12 screenshots. Each s
 
 The ZIP sizes describe the compressed downloads. First setup can install additional components. Local AI models are separate downloads.
 
+## 2.1 Beta · Find spoken clips
+
+Start a Short with one recording and local transcription. Choose Smart or a talking or interview style. Leave the brief and source context blank, then select Find spoken clips. Preview up to three excerpts at their original timestamps. Your timeline changes only when you accept one. Check names and listen for missing context. Lite mode skips optional local model ranking.
+
 ## 2.0 Beta
 
 The [caption review tour](https://cutroom-studio.expo.app/#manual-captions) shows the editor with synthetic footage. Search jumps between custom text clips. The review filter leaves the edit and both subtitle downloads unchanged.
