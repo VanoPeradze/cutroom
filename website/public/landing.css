@@ -264,6 +264,12 @@ html[dir=rtl] .mix-level span {text-align:left}
 .caption-tour h2 {font-size:clamp(36px,4.2vw,68px)}
 .caption-tour .caption-intro {font-size:clamp(17px,1.36vw,22px);line-height:1.5;margin-block:20px 28px}
 .caption-tour figure {min-width:0}
+#spoken-clips .flow-keys b {color:var(--cyan)}
+#spoken-clips .spoken-mobile {display:none}
+@media(max-width:680px) {
+  #spoken-clips .spoken-desktop {display:none}
+  #spoken-clips .spoken-mobile {display:block;max-width:390px;margin-inline:auto}
+}
 @media (max-width:980px) {
   .caption-tour {grid-template-columns:1fr;gap:24px}
   .caption-tour .caption-intro {margin-block:16px 22px}
