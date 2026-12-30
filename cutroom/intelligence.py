@@ -36,7 +36,7 @@ from .story_spans import (
 )
 from .utils import clamp, merge_ranges, normalize_text, range_duration
 
-STORY_CACHE_PIPELINE = "hierarchical-story-2026-10-23.v30.continuous-playback"
+STORY_CACHE_PIPELINE = "hierarchical-story-v31.passage-context"
 SINGLE_PASSAGE_PURPOSE = "self_contained_passage"
 SINGLE_PASSAGE_WINDOW_MAX_UNITS = 48
 SINGLE_PASSAGE_WINDOW_MAX_CALLS = 8
@@ -3454,13 +3454,13 @@ def _retrieve_story_candidates(
                                "type": "array", "uniqueItems": True, "maxItems": maximum,
                                "items": {"type": "string", "enum": ids}}}},
                 "messages": [{"role": "system", "content":
-                    "You are CUTROOM's retrieval planner, not its final editor. Read the whole-recording index and exact plan. "
-                    "Nominate the most promising complete source beat IDs from THIS candidate page for later full canonical retrieval. "
-                    "Return candidate_beat_ids only; empty is allowed for an irrelevant page. Do not force every chapter into the cut. "
-                    "The excerpts and summaries are abbreviated UNVERIFIED hints. They cannot establish facts, roles or a final no-fit. "
-                    "Retain candidates for every planned purpose and prerequisite when supported, preserving source chronology. "
-                    "Final precision review independently checks full original utterances, exact evidence IDs and timestamps. "
-                    f"Choose at most {maximum} complementary candidates; prefer sufficient setup and complete endings, never unrelated filler."},
+                    "You are CUTROOM's retrieval planner. Read the whole-recording index, user instruction and exact plan. "
+                    "Return candidate_beat_ids only from THIS page for full source review. Empty is allowed for an irrelevant page. "
+                    "Excerpts and summaries are UNVERIFIED hints. They cannot establish facts, roles or a final no-fit. "
+                    "Preserve source chronology and candidates for each supported purpose and prerequisite. "
+                    f"Choose at most {maximum} complementary candidates. Unless requested otherwise, keep questions with answers, "
+                    "claims with qualifications and setups with outcomes. Prefer one complete take over restarts or filler. "
+                    "Final review checks original utterances, evidence IDs and timestamps."},
                     {"role": "user", "content": json.dumps({"brief": brief, "outline": outline, "plan": plan,
                         "source_index": index, "candidate_page": page, "max_candidates": maximum,
                         "required_retrieval_domain": required_domain,
@@ -3812,8 +3812,8 @@ def _passage_option_request(settings, options, candidates, segments, brief, mode
         "messages": [{"role": "system", "content":
             "You are CUTROOM's precision editor. Independently assess this ONE fixed candidate by meaning, complete thought and necessary context. No other candidate text is included. "
             "The application already owns exact source order, immutable words, playback times and hard numeric duration. Do not compute an end anchor, reorder, trim, add or combine candidates. "
-            "Judge the WHOLE candidate, not its number of analysis units. Punctuation is not semantic completeness. Reject broken ASR joins and context-dependent openings if their meaning cannot stand alone. "
-            "The verbatim user instruction is mandatory; style preferences are advisory. Source ASR is not verified audio. Neighbor context is reference-only, not included footage. "
+            "Judge the WHOLE candidate by meaning. Check that a new viewer can follow the opening, joins and ending. Punctuation alone proves nothing. Reject broken ASR joins. "
+            "The verbatim user instruction is mandatory. Style is advisory. Source ASR is unverified. Neighbors are reference-only. "
             "For fit nominate its candidate_id with exact selected source quotations; independent semantic review is still mandatory. "
             "For fit use refusal_category=none. For no_fit use candidate_id=null and category semantic_rejection for a specific meaning/context defect, uncertain if you cannot assess it, or temporal_uncertainty for any unverified timing/order concern. "
             "No fit among these options is not a claim about the whole source or unsearched disjoint/pause-fit edits."},
@@ -3848,7 +3848,7 @@ def _passage_option_request(settings, options, candidates, segments, brief, mode
         "Each candidate source_text is the complete selected text; global/neighbor utterances are reference-only. "
         "playback_ranges are the actual source intervals: one continuous interval preserves all original audio between utterances, regardless of ASR gaps. ASR boundaries are not cuts. "
         "A semantic rejection must cite at least one selected source_utterance ID and explain its actual original words. Do not translate an ambiguous word into a factual ASR error, invent a missing quote, or impose style hooks/pre-roll/post-roll. Neighbor references may explain an opening, but their words are not selected footage. If a claim cannot be established from this text, use uncertain. "
-        "Retrieval quality contains unverified source-reading advice and repeated-phrase counts; neither establishes grammar or meaning. Repetition can be intentional. Judge the actual words. A fit must be independently coherent and stand alone, not merely be the best available alternative. Other candidates remain unreviewed.")
+        "Check who or what a reply refers to and whether the ending cuts off an answer or qualification. Judge standalone meaning from selected words. Retrieval hints are unverified. Repetition can be intentional. Other candidates remain unreviewed.")
     from .structured_schema import complete_object_union
     payload["format"] = complete_object_union(schema)
     if not _story_payload_fits_cap(payload, payload["_performance_mode"]):
@@ -3894,10 +3894,9 @@ def _precision_story_payload(
                     "Each candidate beat is an indivisible selectable source unit: citing ANY quotation also retains ALL ASR utterances "
                     "of that owning candidate, not only the quoted utterance. Check the full selected-unit duration costs together "
                     "before returning fit; quotation length is not playable duration and does not authorize a subspan cut. "
-                    "Punctuation_at_asr_boundary is a proposed cut boundary, not proof of a complete meaning. "
-                    "Parent analysis IDs and neighbor IDs are context/provenance, not automatically selected footage. "
-                    "Read neighboring_source_utterances when needed; they are reference-only and cannot supply an unselected prerequisite. "
-                    "Reject or choose other complete source when an opening depends on omitted context or ASR contains a broken join; never repair its words. "
+                    "Punctuation alone cannot prove completeness. Parents and neighboring_source_utterances are reference-only and cannot supply missing context. "
+                    "Follow the user instruction. Prefer a clear subject, necessary setup and a resolved ending. Pair dependent replies with questions, keep qualifications, "
+                    "and favor one complete take over accidental repeats. Avoid broken joins. Never repair ASR words. "
                     "primary_anchor_choice is a temporal witness, not an opening or hook. Primary anchors follow planned role order in source playback. "
                     "For the LAST planned purpose, choose primary_anchor_choice from the selected beat with the latest source end, "
                     "including when the plan has only one neutral purpose. Put earlier related supporting quotations in additional_primary_evidence_choices. "

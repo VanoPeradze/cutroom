@@ -1,10 +1,14 @@
 # Podcast source selection
 
+In 2.2 Beta, a seam between transcript rows is checked against the speech on both sides. The ranker considers questions, unfinished phrases, pauses, repeated takes and topic changes. English and Hebrew cue lists are heuristics. Other languages still use timing and punctuation. A complete exchange may finish before a target duration. Explicit duration requirements remain binding.
+
+When available, one local model comparison can see up to 110 characters on either side of a quote within the existing 4,200-character text budget. This extra context stays outside the clip. Check what is actually audible with **Jump to start** and **Last 4 seconds**.
+
 Run from the project root with the application dependencies installed.
 
 ```shell
 python -m scripts.benchmark_podcast
-python -m pytest tests/test_podcast_benchmark.py
+python -m pytest tests/test_podcast_benchmark.py tests/test_spoken_boundaries.py
 ```
 
 The first command prints a local JSON report. The benchmark uses original

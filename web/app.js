@@ -47,7 +47,7 @@ import { createManualCaptions } from "./manual-captions.js?v=20261221-review20";
 import { downloadManualSrt } from "./manual-srt.js?v=20261222-review20";
 import { TextStudio } from "./text-studio.js?v=20261116-caption-preview3-review20";
 import { initNumericScrub } from "./numeric-scrub.js?v=20261116-move2";
-import { ReelProposalReview, supportsReelReview } from "./reel-proposals.js?v=20261022";
+import { ReelProposalReview, supportsReelReview } from "./reel-proposals.js?v=20261230-context22";
 import { ClipBoard } from "./clip-board.js?v=20261128-layout-manual2-sound1-mix2";
 import { initClipPicture } from "./clip-picture.js?v=20261215-shot17";
 import { initClipSound } from "./clip-sound.js?v=20261215-mix2";
@@ -6440,6 +6440,10 @@ function renderReelCandidates() {
       const reason = Object.hasOwn(reasons, candidate.model_reason) ? reasons[candidate.model_reason] : "";
       const signals = (candidate.source_signals || []).filter(key => Object.hasOwn(labels, key)).map(key => labels[key]);
       meta.textContent = [`${formatTime(range.start)} – ${formatTime(range.end)}`, reason ? `Local AI pick · ${reason}` : signals[0]].filter(Boolean).join(" · ");
+      const requested = shelf?.request;
+      if (requested?.duration_mode === "target" && Number(candidate.output_duration) < .9 * Number(requested.target_duration)) {
+        meta.textContent += " · " + uiCopy("קצר מהיעד", "Below target");
+      }
       meta.title = signals.join(" · ");
     }
     if (candidate.signals) meta.title = candidate.signals.visual

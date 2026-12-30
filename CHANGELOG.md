@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-30 | 2.2 Beta
+
+- **Find spoken clips** now checks both sides of transcript boundaries. It favors a complete answer and skips common sponsor cues. A shorter suggestion can carry a **Below target** label.
+- Read the first and last transcript lines and use **Jump to start** and **Last 4 seconds** in a single-range source review. Seeking alone never approves an edit.
+- Story AI now considers whether a Short introduces its subject and completes the thought. It prefers fewer repeated takes while preserving explicit instructions. The local comparison still uses one optional model call.
+
 ## 2026-12-28 | 2.1 Beta
 
 - Use **Find spoken clips** to preview a single recording before building a Short. Local transcription is required. An optional local model can rank the excerpts. The project remembers a review after restart without treating it as a missing edit.
