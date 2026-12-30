@@ -1,4 +1,4 @@
 """CUTROOM AI local editing engine."""
 
-__version__ = "2.1-beta"
-__version_label__ = "2.1 Beta"
+__version__ = "2.2-beta"
+__version_label__ = "2.2 Beta"

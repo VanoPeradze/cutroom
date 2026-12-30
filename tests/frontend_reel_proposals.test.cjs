@@ -151,6 +151,88 @@ test('unverified source proposal states uncertainty and still requires playback'
   assert.equal(h.calls.length,2);
 });
 
+function sourceReview(overrides) {
+  const h = harness(overrides);
+  const segments = [
+    {id:1,start:0,end:5.125,text:'Outside before'},
+    {id:2,start:5.125,end:7,text:'  שלום  \u202e<em>there</em>  '},
+    {id:3,start:7,end:8,text:'Intermediate line'},
+    {id:4,start:8,end:15.75,text:'The actual ending.'},
+    {id:5,start:15.75,end:20,text:'Outside after'},
+  ];
+  const item = {id:'alt',segment_ids:[2,3,4],preview:'Truncated preview'};
+  h.options.project.analysis = {transcript:{segments},review_candidates:{revision:3,items:[item]}};
+  Object.assign(h.proposal,{kind:'unverified_source_candidate',ranges:[{start:5.125,end:15.75}],output_duration:10.625});
+  const find = (key,edge) => {
+    const search = node => node[key] === edge ? node : node.children.map(search).find(Boolean);
+    return search(h.review.dialog);
+  };
+  return {...h,segments,item,line:edge=>find('data-reel-line',edge),jump:edge=>find('data-reel-jump',edge)};
+}
+
+test('source review uses selected transcript endpoints and only playback enables Apply after a jump', async () => {
+  const {review,line,jump,calls} = sourceReview();
+  await review.open();
+  assert.match(review.message.textContent,/mid-sentence/);
+  assert.equal(line('start').tag,'bdi');
+  assert.equal(line('start').dir,'auto');
+  assert.equal(line('start').textContent,'שלום <em>there</em>');
+  assert.equal(line('end').textContent,'The actual ending.');
+  assert.equal(jump('end').disabled,true);
+  review.video.emit('loadedmetadata');
+  assert.equal(jump('end').disabled,false);
+  jump('end').emit('click');
+  assert.equal(review.video.currentTime,11.75);
+  assert.equal(review.video.paused,true);
+  assert.equal(review.applyButton.disabled,true);
+  await review.apply();
+  assert.equal(calls.length,1);
+  review.video.paused=false;
+  review.video.emit('playing');
+  jump('start').emit('click');
+  assert.equal(review.video.currentTime,5.125);
+  assert.equal(review.video.paused,false);
+  assert.equal(review.applyButton.disabled,false);
+  review.video.emit('error');
+  assert.equal(jump('start').disabled,true);
+  assert.equal(jump('end').disabled,true);
+  assert.equal(review.applyButton.disabled,true);
+  review.close();
+});
+
+test('multi-range excerpts retain the first and last words and omit single-range jumps', async () => {
+  const {review,proposal,item,segments,jump,line} = sourceReview({copy:he=>he});
+  proposal.ranges = [{start:5.125,end:7},{start:8,end:15.75}];
+  item.segment_ids = [2,4];
+  segments[1].text = 'פתיחה ' + '😀'.repeat(100);
+  segments[3].text = '😀'.repeat(100) + ' הסוף.';
+  await review.open();
+  assert.match(review.message.textContent,/באמצע משפט/);
+  assert.match(line('start').textContent,/^פתיחה 😀+…$/u);
+  assert.match(line('end').textContent,/^…😀+ הסוף\.$/u);
+  assert.equal(jump('start'),undefined);
+  assert.equal(jump('end'),undefined);
+  review.close();
+});
+
+test('short source review clamps the last four seconds and never substitutes a stale or missing line', async () => {
+  const {review,proposal,item,jump,line} = sourceReview();
+  proposal.ranges = [{start:5.125,end:7}];
+  item.segment_ids = [1];
+  await review.open();
+  for (const edge of ['start','end']) assert.equal(line(edge).textContent,'Transcript line unavailable');
+  review.video.emit('loadedmetadata');
+  review.video.currentTime=6;
+  jump('end').emit('click');
+  assert.equal(review.video.currentTime,5.125);
+  review.close();
+  const stale = sourceReview();
+  stale.options.project.analysis.review_candidates.revision--;
+  await stale.review.open();
+  assert.equal(stale.line('end').textContent,'Transcript line unavailable');
+  stale.review.close();
+});
+
 test('source proposals appear without an approved draft; stale rows hide and Undo exposes Redo', async () => {
   const source=fs.readFileSync(require('node:path').join(__dirname,'../web/app.js'),'utf8');
   const start=source.indexOf('function renderReelCandidates()');

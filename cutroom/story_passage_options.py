@@ -34,6 +34,57 @@ SEARCH_SCOPE = "consecutive raw-band only; disjoint/pause-fit unsearched"
 _EPSILON = 1e-9
 
 
+# These cues change the order of review only. A question can be rhetorical,
+# a short repeated line intentional, and a reply comprehensible on its own.
+_QUESTION_END = re.compile(r"""[?؟？]["'”’»)\]]*$""")
+_FOLLOW_UP = re.compile(
+    r"^(?:because|which means|that's why|that’s why|that was why|and then|as I said|"
+    r"כי|בגלל זה|ולכן|ואז|שזה|כמו שאמרתי|זו הסיבה)\b", re.I)
+_SETUP = re.compile(r"^(?:the problem|our challenge|at first|הבעיה|האתגר|בהתחלה)\b", re.I)
+_OUTCOME = re.compile(r"\b(?:in the end|as a result|we solved|finally|the result|בסוף|לבסוף|התוצאה|פתרנו|הצלחנו)\b", re.I)
+_CUSTOM_BOUNDARY = re.compile(
+    r"\b(?:open\w*|clos\w*|start\w*|begin\w*|end\w*|first|last|only|answer\w*|question\w*|"
+    r"repe\w*|refrain\w*|loop\w*|teaser\w*|cliffhanger\w*|verbatim)\b|"
+    r"פתיח|להתחיל|תתחיל|התחל|לסיים|תסיים|סיום|בסוף|שאל|תשוב|חזר|פעמיים|לולאה|טיזר|"
+    r"ראשו[ןנ]|אחרו[ןנ]|\bרק\b", re.I)
+
+
+def _passage_context_rank(candidates, full_units, positions):
+    """Precompute source-local cues once, even for the ordered search."""
+    questions = [_QUESTION_END.search(row["text"].rstrip()) is not None for row in candidates]
+    setups = [bool(_SETUP.match(row["text"].lstrip())) for row in candidates]
+    outcomes = [bool(_OUTCOME.search(row["text"])) for row in candidates]
+    long_gaps = [0]
+    follow_up, short_lines, substantive = [], [], []
+    for i, row in enumerate(candidates):
+        text = row["text"].strip()
+        if i:
+            long_gaps.append(long_gaps[-1] + int(row["start"] - candidates[i-1]["end"] > 3))
+        # Use the actual source predecessor even when a chapter is absent.
+        previous = full_units[positions[i] - 1] if positions[i] else None
+        after_question = (previous is not None and row["start"] - previous["end"] <= 3
+                          and _QUESTION_END.search(previous["text"].rstrip()) is not None)
+        follow_up.append(bool(_FOLLOW_UP.match(text)) or (after_question and not questions[i]))
+        words = text.casefold().split(maxsplit=5)
+        substantive.append(len(words) >= 3)
+        # Longer repeated phrases already have a separate source index. Keep
+        # punctuation inside the line, numbers and negations intact.
+        short_lines.append(" ".join(words).rstrip(".!。！") if 3 <= len(words) < 6 else None)
+
+    def rank(runs, indices):
+        # Never count a pair across a removed utterance or a long source gap.
+        broken = sum(int(follow_up[run[0]]) + int(questions[run[-1]]) for run in runs)
+        repeats = [short_lines[i] for i in indices if short_lines[i]]
+        paired = any(
+            len(run) > 1 and long_gaps[run[0]] == long_gaps[run[-1]] and (
+                (questions[run[0]] and not questions[run[1]] and substantive[run[1]])
+                or (setups[run[0]] and outcomes[run[-1]] and substantive[run[-1]])
+            ) for run in runs)
+        return -broken, len(set(repeats)) - len(repeats), paired
+
+    return rank
+
+
 def _patterns(count, ordered):
     for runs in range(1, (MAX_RETAINED_RUNS if ordered else 1) + 1):
         for endpoints in itertools.combinations(range(count + 1), 2 * runs):
@@ -291,7 +342,12 @@ def enumerate_passage_options(
     envelopes = {}
     ordered = (not continuity and len(candidates) <= MAX_ORDERED_UNITS
                and all(row.get("entry_policy") for row in candidates))
-    phrase_index = SourcePhraseIndex(candidates) if ordered else None
+    rank_context = None
+    if (requested is None and brief.get("goal", "short") == "short"
+            and not _CUSTOM_BOUNDARY.search(str(brief.get("instruction") or ""))):
+        rank_context = _passage_context_rank(candidates, full_units, positions)
+    phrase_index = SourcePhraseIndex(candidates) if ordered or rank_context else None
+    consecutive_priorities = {}
     candidate_positions = {identifier:i for i,identifier in enumerate(candidate_ids)}
     visited = 0
     counts: Counter[str] = Counter()
@@ -356,6 +412,7 @@ def enumerate_passage_options(
                   "context_across_omissions_verified": False,
                   "frame_validation_required": True}
         counts["numeric_option"] += 1
+        context = rank_context(runs, indices) if rank_context else ()
         if ordered:
             quality = phrase_index.measure(indices)
             uncertain, missing_context = source_review_prior(source_quality,candidates,indices,positions)
@@ -363,7 +420,8 @@ def enumerate_passage_options(
             option["retrieval_quality"] = quality
             # Repeated wording is not extra semantic evidence. Within an explicit
             # duration range, proximity to its upper bound is not editing quality.
-            rank = (-uncertain, -missing_context, -quality["duplicate_fraction"], _lexical_priority(runs, candidates), -len(runs), option["id"])
+            rank = (-uncertain, -missing_context, -quality["duplicate_fraction"], context,
+                    _lexical_priority(runs, candidates), -len(runs), option["id"])
             item = (rank, option)
             _keep_ranked(ranked, item, MAX_RANKED_OPTIONS)
             envelope = (identifiers[0], identifiers[-1])
@@ -371,16 +429,22 @@ def enumerate_passage_options(
                                    candidate_positions, MAX_ENVELOPE_ALTERNATIVES)
         else:
             options.append(option)
+            if rank_context:
+                consecutive_priorities[option["id"]] = (-phrase_index.measure(indices)["duplicate_fraction"], context)
         if not ordered and len(options) > MAX_OPTIONS:
             _fail("source_passage_option_bound", incomplete=True, visited_windows=visited,
                   option_count=len(options), maximum_options=MAX_OPTIONS)
     if ordered:
         options = _diverse_shortlist(ranked, envelopes, candidate_ids)
+    elif rank_context:
+        # Stable ties preserve source order. No numeric options are dropped.
+        options.sort(key=lambda option: consecutive_priorities[option["id"]], reverse=True)
     receipt = {"policy_version": PASSAGE_OPTIONS_POLICY, "scope": ("ordered up to3 complete ASR runs; bounded lexical/source-diverse64 numeric options; semantic fit unverified" if ordered else SEARCH_SCOPE),
                "ordered_noncontiguous_enabled": ordered, "maximum_retained_runs": MAX_RETAINED_RUNS if ordered else 1,
                "maximum_ordered_units": MAX_ORDERED_UNITS, "numeric_option_count": counts["numeric_option"],
                "all_numeric_options_presented": counts["numeric_option"] == len(options),
                "ranking_authority": "source repetition prior, lexical/source diversity; never semantic approval",
+               "context_ranking": "advisory_source_boundaries_v1" if rank_context else None,
                "shortlist_policy": {"lexical_slots": MAX_RANKED_OPTIONS // 2,
                                     "maximum_envelope_alternatives": MAX_ENVELOPE_ALTERNATIVES,
                                     "envelope_retention": "one quality-ranked leader plus bounded interior membership diversity",

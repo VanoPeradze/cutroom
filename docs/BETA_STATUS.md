@@ -1,6 +1,8 @@
 # Beta status and limitations
 
-## 2.1 Beta | December 2026
+## 2.2 Beta | December 2026
+
+**Check the ends.** For one recording with local transcription, use **Find spoken clips** to compare excerpts. Read the first and last lines and listen at both ends before applying a clip. A shorter clip may be marked **Below target**. Automatic punctuation, interruptions and changes of subject can still hide a missing word.
 
 **Shorts from one recording.** When Story AI cannot verify a full edit, an eligible project can show up to three original sections for review. Listen for missing context and check names, especially when speakers switch between Hebrew and English. No suggestion guarantees a complete story.
 

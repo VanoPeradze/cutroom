@@ -1,5 +1,9 @@
 # CUTROOM editor roadmap
 
+## 2.2 Beta
+
+Review the opening and ending of each spoken proposal. A stronger suggestion should need fewer manual trims, even when it covers the same highlighted moment. Next, compare first choices on new recordings with independent editor ratings, including mixed-language speech and false starts. Keep checking long sequences for sync drift.
+
 ## 2.1 Beta
 
 Check the proposed Shorts against the original recording. Listen for a complete exchange, judge whether the ending makes sense and record how much adjustment the chosen clip needs. Compare export timing against the playhead across a long series of cuts.

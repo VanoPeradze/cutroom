@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/version-2.1%20Beta-1bd9ce?style=flat-square" alt="Version 2.1 Beta"></a>
+  <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/version-2.2%20Beta-1bd9ce?style=flat-square" alt="Version 2.2 Beta"></a>
   <a href="docs/BETA_STATUS.md"><img src="https://img.shields.io/badge/status-beta-d6c247?style=flat-square" alt="Beta software"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-a38bd0?style=flat-square" alt="MIT license"></a>
   <a href="docs/PLATFORMS.md"><img src="https://img.shields.io/badge/platforms-Windows%20%7C%20macOS%20%7C%20Linux%20(source)-2b3740?style=flat-square" alt="Windows, macOS and Linux from source"></a>
@@ -33,7 +33,7 @@
 
 ## What's new
 
-**2.1 Beta · Find spoken clips.** Start a Short with one recording and local speech recognition. Choose Smart or a talking or interview style, leave the brief and source context blank, and select **Find spoken clips**. Review up to three excerpts at their original timestamps. The timeline stays unchanged until you accept an excerpt. Lite mode skips optional local model ranking. [How we test the suggestions](docs/PODCAST_BENCHMARK.md).
+**2.2 Beta · Find spoken clips.** Start a Short with one recording and local speech recognition. Choose Smart or a talking or interview style, leave the brief and source context blank, and select **Find spoken clips**. Review up to three excerpts at their original timestamps. Read the opening and closing lines and jump to **Last 4 seconds** to check the ending. A suggestion may run short to keep a thought together. The timeline stays unchanged until you accept an excerpt. Lite mode skips optional local model ranking. [How we test the suggestions](docs/PODCAST_BENCHMARK.md).
 
 **2.0 Beta · Caption review.** Review manual and imported captions in **Captions**. Choose **Needs review** to find overlaps, lines under 0.8 seconds and lines above 20 characters per second. These are suggestions. Search and press **Enter** for the next match or **Shift+Enter** for the previous one. **Save VTT** and **Save SRT** include all enabled custom captions, even when filtered.
 
@@ -229,7 +229,7 @@ See the [platform guide](docs/PLATFORMS.md) for exact prerequisites, commands an
 
 ## Beta status
 
-CUTROOM 2.1 Beta is for testing. Start with a short recording, keep your originals, and review captions, AI selections, synchronization, sound and the exported MP4 before publishing. The default YouTube cleanup keeps your recording's order.
+CUTROOM 2.2 Beta is for testing. Start with a short recording, keep your originals, and review captions, AI selections, synchronization, sound and the exported MP4 before publishing. The default YouTube cleanup keeps your recording's order.
 
 With two recordings, confirm that both sources show the same moment. A camera appears only where its track has footage. Added media and custom text do not generally follow source reordering; **Together → Close gaps** moves them with the edit. Saved transcript-caption corrections follow surviving source speech. See [timeline controls and limits](docs/INDEPENDENT_TRACKS.md).
 

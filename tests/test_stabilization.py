@@ -230,7 +230,9 @@ def test_copy_is_verified_then_published_with_bounded_cpu_and_local_protocols(fa
         assert args[args.index("-threads") + 1] == "4"
         assert args[args.index("-protocol_whitelist") + 1] == "file,pipe"
         assert kwargs["timeout"] <= 4 * 3600 and kwargs["threads"] == 4
-    assert calls[-1][0][calls[-1][0].index("-fps_mode") + 1] == "passthrough"
+    transform = calls[-1][0]
+    assert transform[transform.index("-vf") + 1].startswith("copy,vidstabtransform=")
+    assert transform[transform.index("-fps_mode") + 1] == "passthrough"
 
 
 def test_cancellation_after_atomic_publication_removes_only_our_new_copy(fake_backend):

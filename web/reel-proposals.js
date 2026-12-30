@@ -5,6 +5,26 @@ export function supportsReelReview(project) {
 
 let activeReview = null;
 
+// The shelf preview is truncated at the opening. Resolve each edge against the
+// selected transcript IDs and the actual staged source times instead.
+function boundaryExcerpt(project, proposal, edge) {
+  const shelf = project.analysis?.review_candidates;
+  const segments = project.analysis?.transcript?.segments;
+  if (shelf?.revision !== proposal.revision || !Array.isArray(shelf?.items) || !Array.isArray(segments)) return "";
+  const ids = shelf.items.find(item => item?.id === proposal.candidate_id)?.segment_ids;
+  if (!Array.isArray(ids) || !ids.length) return "";
+  const index = edge === "start" ? 0 : -1;
+  const range = proposal.ranges.at(index);
+  const id = ids.at(index);
+  const row = segments.find(segment => id != null && segment?.id === id);
+  if (typeof row?.text !== "string" || row[edge] !== range[edge] ||
+      !(range.start <= row.start && row.start < row.end && row.end <= range.end)) return "";
+  const text = row.text.replace(/\p{Bidi_Control}/gu, "").replace(/\s+/gu, " ").trim();
+  const chars = Array.from(text);
+  if (chars.length <= 90) return text;
+  return edge === "start" ? chars.slice(0, 90).join("").trimEnd() + "…" : "…" + chars.slice(-90).join("").trimStart();
+}
+
 // Review ranges use the source clock, including subsecond edit boundaries.
 // The general transport formatter intentionally drops that precision.
 export function formatReelReviewTime(seconds) {
@@ -23,6 +43,7 @@ export class ReelProposalReview {
     this.applying = false;
     this.previewed = false;
     this.rangeIndex = 0;
+    this.jumpButtons = [];
     this.abort = new AbortController();
   }
 
@@ -41,6 +62,7 @@ export class ReelProposalReview {
     this.dialog.setAttribute("aria-labelledby", "reelReviewTitle");
     this.dialog.style.maxWidth = "min(720px, 94vw)";
     const shell = node("div", "", "dialog-shell");
+    shell.style.overflowWrap = "anywhere";
     const title = node("h2", this.label("סקירת הצעת עריכה", "Review edit proposal"));
     title.id = "reelReviewTitle";
     this.message = node("p", this.label("טוען הצעה…", "Loading proposal…"));
@@ -60,16 +82,24 @@ export class ReelProposalReview {
     this.applyButton.disabled = true;
     this.keepButton = node("button", this.label("השאר את העריכה הנוכחית", "Keep current edit"), "button ghost");
     this.keepButton.type = "button";
-    shell.append(title, this.message, this.request, this.ranges, this.video, this.applyButton, this.keepButton);
+    const boundaries = node("div");
+    const actions = node("div");
+    actions.style.cssText = "display:flex;flex-wrap:wrap;gap:8px;margin-block-start:16px";
+    actions.append(this.applyButton, this.keepButton);
+    shell.append(title, this.message, this.request, this.ranges, this.video, boundaries, actions);
     this.dialog.append(shell);
     document.body.append(this.dialog);
     this.keepButton.addEventListener("click", () => this.close());
     this.dialog.addEventListener("cancel", event => { event.preventDefault(); if (!this.applying) this.close(); });
     this.dialog.addEventListener("close", () => { if (!this.closed) this.close(); });
     this.applyButton.addEventListener("click", () => this.apply());
-    this.video.addEventListener("loadedmetadata", () => this.seekRange());
+    this.video.addEventListener("loadedmetadata", () => {
+      if (this.closed || this.failed || this.applying) return;
+      this.seekRange();
+      for (const button of this.jumpButtons) button.disabled = false;
+    });
     this.video.addEventListener("playing", () => {
-      if (!this.proposal || this.closed || this.failed) return;
+      if (!this.proposal || this.closed || this.failed || this.applying) return;
       this.previewed = true;
       this.applyButton.disabled = !this.options.isCurrent();
     });
@@ -85,9 +115,11 @@ export class ReelProposalReview {
       }
     });
     this.video.addEventListener("error", () => {
+      if (this.closed || this.applying) return;
       this.failed = true;
       this.previewed = false;
       this.applyButton.disabled = true;
+      for (const button of this.jumpButtons) button.disabled = true;
       this.message.textContent = this.label("לא ניתן לנגן את המקור. העריכה לא שונתה.", "Source playback failed. Your edit is unchanged.");
     });
     this.dialog.showModal();
@@ -112,11 +144,48 @@ export class ReelProposalReview {
         this.label(" | סגנון: ", " | Style: ") + (request.style || "—") +
         this.label(" | הגדרת משך: ", " | Duration setting: ") + `${request.target_duration ?? "—"}s (${request.duration_mode || "—"})`;
       this.ranges.textContent = `${proposal.ranges.map(range => `${format(range.start)}–${format(range.end)}`).join(" · ")} | ${format(proposal.output_duration)}`;
-      this.message.textContent = proposal.kind === "unverified_source_candidate" ? this.label(
-        "ה־AI לא אימת את התוכן או התמלול. זו הצעה לסקירה מהמקור בלבד. נגנו ובדקו לפני החלה; העריכה הנוכחית תישמר עד שתבחרו להחיל. Undo זמין לאחר החלה.",
-        "AI did not verify the content or transcript. This is an unapplied source proposal for review. Play and inspect it before applying; your edit stays unchanged until Apply. Undo remains available.") : this.label(
+      const sourceReview = proposal.kind === "unverified_source_candidate";
+      this.message.textContent = sourceReview ? this.label(
+        "ה־AI לא אימת את התוכן או התמלול. נגנו ובדקו אם הקטע מתחיל או מסתיים באמצע משפט. העריכה תשתנה רק לאחר החלה. אפשר לבטל באמצעות Undo.",
+        "AI did not verify the content or transcript. Play the clip and check whether it starts or ends mid-sentence. Your edit stays unchanged until Apply. Undo remains available.") : this.label(
         "טווחי המקור לאחר העריכות הידניות. לחצו לניגון לפני החלה. זו הצעה לבדיקה; תוכן, תמלול ועיצוב סופי לא אושרו. אפשר לבטל החלה באמצעות Undo.",
         "Source ranges after manual edits. Play before applying. This proposal still needs review of content, transcription and final layout. Apply can be undone.");
+      if (sourceReview) {
+        boundaries.style.cssText = "display:grid;gap:8px;margin-block-start:12px";
+        const [range] = proposal.ranges;
+        const single = proposal.ranges.length === 1;
+        for (const edge of ["start", "end"]) {
+          const start = edge === "start";
+          const row = node("div");
+          row.style.cssText = "display:flex;flex-wrap:wrap;gap:4px 12px;align-items:center;font-size:14px;line-height:1.45";
+          if (single) {
+            const ending = range.end - range.start > 4 ? this.label("4 שניות לסיום", "Last 4 seconds") : this.label("לסוף הקטע", "Ending");
+            const button = node("button", start ? this.label("לתחילת הקטע", "Jump to start") : ending, "button compact");
+            button.type = "button";
+            button.disabled = true;
+            button.style.cssText = "min-height:44px;flex:0 1 9rem";
+            button.setAttribute("data-reel-jump", edge);
+            button.setAttribute("aria-describedby", "reel-line-" + edge);
+            if (!start) button.title = this.label("עד ארבע שניות לפני סוף הקטע", "Up to four seconds before the end");
+            button.addEventListener("click", () => {
+              if (button.disabled || this.closed) return;
+              this.video.currentTime = start ? range.start : Math.max(range.start, range.end - 4);
+            });
+            this.jumpButtons.push(button);
+            row.append(button);
+          } else {
+            row.append(node("strong", start ? this.label("תחילת הקטע", "Opening") : this.label("סוף הקטע", "Ending")));
+          }
+          const text = boundaryExcerpt(project, proposal, edge);
+          const line = node("bdi", text || this.label("אין שורת תמלול זמינה", "Transcript line unavailable"));
+          line.id = "reel-line-" + edge;
+          line.dir = "auto";
+          line.style.cssText = "flex:1 1 12rem;min-width:0";
+          line.setAttribute("data-reel-line", edge);
+          row.append(line);
+          boundaries.append(row);
+        }
+      }
       this.video.src = this.options.sourceUrl;
       this.video.load();
     } catch (error) {
@@ -137,6 +206,7 @@ export class ReelProposalReview {
     }
     this.applying = true;
     this.applyButton.disabled = this.keepButton.disabled = true;
+    for (const button of this.jumpButtons) button.disabled = true;
     this.video.pause();
     try {
       const updated = await this.options.apply(this.proposal);

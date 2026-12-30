@@ -1,13 +1,13 @@
 {
-  "filename": "CUTROOM-2.1-Beta-combined-44440cb.zip",
-  "bytes": 16948961,
-  "sha256": "8dcb97026e25995cf2821bddb74dbf4a7198ca5300623917d88519e6f9f07aaa",
-  "manifest_sha256": "7dce55f8a6d4b452759d5af793c274e67d3fc1f47383646ced2ae3ef3381b072",
-  "build_id": "CUTROOM-2.1-beta-mac-20261228-150532",
-  "version": "2.1-beta",
-  "source_commit": "44440cbef9fccec91e133292818428b460dffe50",
-  "url": "https://cutroom-studio--y3y22zn7pk.expo.app/downloads/CUTROOM-2.1-Beta-combined-44440cb.zip",
+  "filename": "CUTROOM-2.2-Beta-combined-bf807cf.zip",
+  "bytes": 16972505,
+  "sha256": "c2dd28217959a926e62b83e47e369571df8a313b71c2ac57b60091d0d060b6e8",
+  "manifest_sha256": "a3730492729054a5e0e946886f872c0c122da868e1dff763937d41e43cf5e0e2",
+  "build_id": "CUTROOM-2.2-beta-mac-20261230-143217",
+  "version": "2.2-beta",
+  "source_commit": "bf807cfe20267ae22205f30701d37e4bf5980eb3",
+  "url": "https://cutroom-studio--twqpgm5cqj.expo.app/downloads/CUTROOM-2.2-Beta-combined-bf807cf.zip",
   "mirrors": [],
-  "note": "Built from clean Git archive 44440cb. Native qualification pending.",
+  "note": "Built from clean Git archive bf807cf. Native qualification pending.",
   "layout": "windows-mac-folders-v1"
 }
