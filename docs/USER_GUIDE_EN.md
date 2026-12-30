@@ -1,5 +1,12 @@
 # Your first edit in CUTROOM
 
+## Find a spoken clip
+
+1. Start a new Short with one recording and local transcription. Choose Smart or a talking or interview style. Leave the brief and source context blank.
+2. Select **Find spoken clips**. You may get up to three suggestions. **Below target** flags a shorter clip. Lite skips the optional local model comparison.
+3. Select **Review before applying**. For a single range, **Jump to start** and **Last 4 seconds** move within the source. If playback is paused, press Play. Check both lines against the recording. A pause can sound like an ending while the speaker is still mid-sentence.
+4. Listen before choosing **Apply proposal**. Use **Keep current edit** to return without changing the timeline or **Undo** to take back an accepted proposal.
+
 ## Review captions before export
 
 Review manual and imported captions in **Captions**. Choose **Needs review** to find overlaps, lines under 0.8 seconds and lines above 20 characters per second. These are suggestions. Search and press **Enter** for the next match or **Shift+Enter** for the previous one. **Save VTT** and **Save SRT** include all enabled custom captions, even when filtered.

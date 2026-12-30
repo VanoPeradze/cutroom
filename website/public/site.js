@@ -119,12 +119,13 @@
   function showScreenshot(index) {
     screenshotIndex = (index + screenshotLinks.length) % screenshotLinks.length;
     const link = screenshotLinks[screenshotIndex];
-    const image = link.querySelector('img');
-    expandedImage.src = link.href;
+    const image = [...link.querySelectorAll('img')].find(img => img.getClientRects().length) || link.querySelector('img');
+    const source = image.classList.contains('spoken-mobile') ? image.src : link.href;
+    expandedImage.src = source;
     expandedImage.alt = image.alt;
     expandedImage.width = image.naturalWidth || image.width;
     expandedImage.height = image.naturalHeight || image.height;
-    originalImage.href = link.href;
+    originalImage.href = source;
     imageCounter.textContent = `${screenshotIndex + 1} / ${screenshotLinks.length}`;
   }
   screenshotLinks.forEach((link, index) => {
