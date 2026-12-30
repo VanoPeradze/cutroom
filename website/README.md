@@ -13,6 +13,10 @@ The Edit and Clips links switch between two real December 12 screenshots. Each s
 
 The ZIP sizes describe the compressed downloads. First setup can install additional components. Local AI models are separate downloads.
 
+## 2.2 Beta · Check both ends of a clip
+
+Read the opening and closing lines before you use a clip. Choose Jump to start or Last 4 seconds, then play the recording to hear the cut. A complete answer can run shorter than your target. Check the wording when speakers interrupt each other or switch languages.
+
 ## 2.1 Beta · Find spoken clips
 
 Start a Short with one recording and local transcription. Choose Smart or a talking or interview style. Leave the brief and source context blank, then select Find spoken clips. Preview up to three excerpts at their original timestamps. Your timeline changes only when you accept one. Check names and listen for missing context. Lite mode skips optional local model ranking.

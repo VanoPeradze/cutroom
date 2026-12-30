@@ -27,7 +27,7 @@ function assertLocalized(link) {
   assert.match(link[0], />[^<>]*[A-Za-z][^<>]*</, 'The default link text must be English');
 }
 
-test('the 2.1 beta uses exact Windows, shared Mac/combined and source downloads', () => {
+test('the 2.2 beta uses exact Windows, shared Mac/combined and source downloads', () => {
   const release = JSON.parse(readFileSync(new URL('./release.json', import.meta.url), 'utf8'));
   const buttons = [...html.matchAll(/<a\b[^>]*class="(?:button|[^"]* button)(?: [^"]*)?"[^>]*>/g)];
   assert.equal(buttons.length, 2);
@@ -45,9 +45,9 @@ test('the 2.1 beta uses exact Windows, shared Mac/combined and source downloads'
     assert.match(mirror[0][2], /mirror/i);
     assert.ok(linksTo(html, `/downloads/${entry.filename}.sha256`).length >= 1);
   }
-  assert.equal(release.filename, 'CUTROOM-2.1-Beta-combined-44440cb.zip');
-  assert.equal(release.platforms.windows.filename, 'CUTROOM-2.1-Beta-Windows-44440cb.zip');
-  assert.equal(release.platforms.mac.filename, 'CUTROOM-2.1-Beta-combined-44440cb.zip');
+  assert.equal(release.filename, 'CUTROOM-2.2-Beta-combined-bf807cf.zip');
+  assert.equal(release.platforms.windows.filename, 'CUTROOM-2.2-Beta-Windows-bf807cf.zip');
+  assert.equal(release.platforms.mac.filename, 'CUTROOM-2.2-Beta-combined-bf807cf.zip');
   assert.equal(release.platforms.mac.filename, release.filename);
   assert.equal(release.platforms.mac.folder,'mac', 'Mac uses the shared combined archive mac folder');
   assert.equal(linksTo(html, release.url).length, 2); // Optional combined ZIP help link, separate from the Mac button.
@@ -56,12 +56,13 @@ test('the 2.1 beta uses exact Windows, shared Mac/combined and source downloads'
   assert.match(html, /Mac uses the combined ZIP\. Extract it, open mac, then run START CUTROOM\.command beside App\./);
   assert.match(region('details', 'install-help'), /The optional combined ZIP has exactly two folders: windows and mac/);
   const source = release.source_archive;
-  assert.equal(source.filename, 'SOURCE-44440cb.zip');
+  assert.equal(source.filename, 'SOURCE-bf807cf.zip');
   for (const url of [source.url, `/downloads/${source.filename}`, `/downloads/${source.filename}.sha256`]) assert.equal(linksTo(html,url).length,1);
   assert.equal(downloadEntries(release).length,3);
-  assert.ok(html.includes('2.1 Beta · Find spoken clips'));
+  assert.ok(html.includes('2.2 Beta · Check both ends of a clip'));
   const update = region('details', 'update-status');
   assert.match(update, /Preview up to three excerpts.*only when you accept one/);
+  assert.match(update, /Jump to start or Last 4 seconds/);
   assert.match(update, /lightweight proxies/);
   assert.match(update, /Make proxy.*on disk/);
   assert.match(update, /Make proxy.*מקום נוסף בדיסק/);
@@ -76,9 +77,9 @@ test('the 2.1 beta uses exact Windows, shared Mac/combined and source downloads'
 
 test('download metadata pins a dated release and preserves Expo mirrors and provenance', () => {
   const release = JSON.parse(readFileSync(new URL('./release.json', import.meta.url), 'utf8'));
-  assert.equal(release.github_release.tag, 'v2.1-beta-20261228-director1');
-  assert.equal(release.github_release.previous_public_tag, 'v2.0-beta-20261222-review1');
-  assert.equal(release.github_release.tag_commit, '44440cbef9fccec91e133292818428b460dffe50');
+  assert.equal(release.github_release.tag, 'v2.2-beta-20261230-story1');
+  assert.equal(release.github_release.previous_public_tag, 'v2.1-beta-20261228-director1');
+  assert.equal(release.github_release.tag_commit, 'bf807cfe20267ae22205f30701d37e4bf5980eb3');
   assert.equal(release.github_release.package_bytes_changed, true);
   assert.equal(release.github_release.url, `${repository}/releases/tag/${release.github_release.tag}`);
   for (const entry of downloadEntries(release)) {
@@ -92,10 +93,10 @@ test('public beta retains exact automated native provenance and visible pending 
   assertPublishable(release);
   assert.equal(release.release_state,'beta');
   assert.equal(release.full_release_qualified,false);
-  assert.equal(release.source_commit,'44440cbef9fccec91e133292818428b460dffe50');
-  assert.equal(release.github_release.tag,'v2.1-beta-20261228-director1');
-  assert.equal(release.native_validation.run_id,52322126809);
-  assert.equal(release.validated_pr_head,'301f24ce609b9f7a624ec590c5fb4966e4aab173');
+  assert.equal(release.source_commit,'bf807cfe20267ae22205f30701d37e4bf5980eb3');
+  assert.equal(release.github_release.tag,'v2.2-beta-20261230-story1');
+  assert.equal(release.native_validation.run_id,52770941211);
+  assert.equal(release.validated_pr_head,'9bf399c0bb95dc960415d799085775d5d72f7a6b');
   assert.equal(release.native_validation.head_commit,release.validated_pr_head);
   assert.equal(release.native_validation.application_source_commit,release.source_commit);
   assert.equal(release.native_validation.transcription_run,false);
@@ -109,7 +110,7 @@ test('public beta retains exact automated native provenance and visible pending 
     assert.equal(checks.required_cases_passed,50);
     assert.equal(checks.skipped,0);
     assert.equal(checks.source_audio_and_caption_checks,'passed');
-    assert.equal(checks.job_id,architecture === 'arm64' ? 161819284211 : 161819283528);
+    assert.equal(checks.job_id,architecture === 'arm64' ? 163359819127 : 163335580389);
     for (const gate of ['fresh_app_install','missing_pip_recovery','restart_persistence']) assert.equal(checks[gate],'passed');
     assert.equal(checks.combined_archive_sha256,release.sha256);
   }
@@ -328,8 +329,8 @@ test('the workspace tour follows the editor order and stays readable without scr
 test('spoken clip guide links to the recorded product UI and explains review and local limits', () => {
   const guide = region('section','spoken-clips');
   assertLocalized(linksTo(region('section','download'), '#spoken-clips')[0]);
-  for (const text of ['Find spoken clips', 'Review before applying', 'Apply proposal', 'Lite', 'Undo', 'תמלול מקומי']) assert.ok(guide.includes(text));
-  for (const name of ['spoken21', 'spoken21-mobile']) {
+  for (const text of ['Find spoken clips', 'Review before applying', 'Apply proposal', 'Lite', 'Undo', 'תמלול מקומי', 'Last 4 seconds', 'Jump to start', 'Below target']) assert.ok(guide.includes(text));
+  for (const name of ['spoken21', 'spoken21-mobile', 'review22', 'review22-mobile']) {
     const src = '/assets/' + name + '.png';
     const png = readFileSync(new URL('./public' + src, import.meta.url));
     assert.ok(guide.includes(src));
@@ -506,8 +507,8 @@ test('gallery has progressive enhancement, original links and keyboard controls'
   assert.match(html, /<a id="expandShot" href="\/assets\/cutroom-pro-rgb-20261212\.png"/);
   for (const id of ['previousImage', 'nextImage', 'originalImage', 'imageCounter']) assert.ok(html.includes(`id="${id}"`));
   assert.match(script, /event.ctrlKey \|\| event.metaKey/);
-  assert.match(script, /expandedImage.src = link.href/);
-  assert.match(script, /originalImage.href = link.href/);
+  assert.match(script, /expandedImage.src = source/);
+  assert.match(script, /originalImage.href = source/);
   assert.match(script, /screenshotOpener\?\.focus/);
 });
 
@@ -686,7 +687,8 @@ test('screenshot dialog follows the selected original, wraps, respects modifiers
   const end = script.indexOf('  // Native details', start);
   const element = () => ({events:{}, addEventListener(type, fn) {this.events[type] = fn;}, setAttribute() {}});
   const links = ['home', 'edit', 'settings'].map(name => ({...element(), href:`/assets/${name}.png`,
-    querySelector:() => ({alt:name, naturalWidth:1600, naturalHeight:900, width:400, height:225}),
+    querySelectorAll:() => [{alt:name, naturalWidth:1600, naturalHeight:900, width:400, height:225,
+      getClientRects:()=>[{}], classList:{contains:()=>false}}],
     focus(){this.focused=true;}}));
   const ids = Object.fromEntries(['expandedImage', 'originalImage', 'imageCounter', 'previousImage', 'nextImage', 'closeImage'].map(id => [id, element()]));
   const dialog = {...element(), open:false, showModal(){this.open=true;}, close(){this.open=false;this.events.close();}};
@@ -718,6 +720,16 @@ test('screenshot dialog follows the selected original, wraps, respects modifiers
   dialog.events.click({target:dialog});
   assert.equal(dialog.open,false);
   assert.equal(links[0].focused,true);
+  links[2].querySelectorAll = () => [
+    {getClientRects:()=>[]},
+    {getClientRects:()=>[{}], classList:{contains:key=>key==='spoken-mobile'},
+      src:'/assets/review22-mobile.png', alt:'mobile', naturalWidth:656, naturalHeight:332}
+  ];
+  click(links[2]);
+  assert.equal(ids.expandedImage.src,'/assets/review22-mobile.png');
+  assert.equal(ids.originalImage.href,ids.expandedImage.src);
+  assert.equal(ids.expandedImage.alt,'mobile');
+  assert.equal(ids.expandedImage.width,656);
 });
 
 test('archived supplemental views and undated AI setup are labeled honestly', () => {
@@ -738,7 +750,7 @@ test('current release discloses archival screenshots and preserves preceding Nov
   assert.equal(release.historical_native_validation.find(row=>row.release_tag==='v1.3-beta-20261108-studio1').native_validation.run_id,42489336008);
   assert.equal(release.historical_native_validation.find(row=>row.release_tag==='v1.3-beta-20261111-gray1').native_validation.run_id,42965402773);
   const retained = JSON.parse(readFileSync(new URL('./retained-downloads.json', import.meta.url),'utf8'));
-  assert.equal(retained.length,87);
+  assert.equal(retained.length,90);
   for (const entry of retained) {
     assert.ok(new URL(entry.url).protocol==='https:');
     assert.match(entry.sha256,/^[a-f0-9]{64}$/);
@@ -786,7 +798,7 @@ test('studio finish stays local, preserves real imagery and has bounded responsi
    assert.match(clips,new RegExp(`data-workspace="${workspace}"[^>]*><img src="/assets/studio-${image}\\.png\\?v=20261128-clips2"`));
  }
  const landing=readFileSync(new URL('./public/landing.css',import.meta.url),'utf8');
- assert.match(html,/href="\/landing\.css\?v=20261228-director21"/);
+ assert.match(html,/href="\/landing\.css\?v=20261230-story22"/);
  assert.doesNotMatch(landing,/@import|url\(['"]?https?:/);
  assert.match(landing,/@media\s*\(prefers-reduced-motion:\s*reduce\)/);
  assert.match(html,/Real interface · 12 December 2026/);
@@ -849,8 +861,8 @@ test('the new editor release copy is bilingual and clearly dated', () => {
   assert.ok(note);
   assert.match(note[1], /[\u0590-\u05ff]/);
   for(const text of ['transcript edits','animated captions','vertical copies','FCPXML or EDL']) assert.ok(note[2].includes(text), text);
-  assert.match(html,/Beta build · 28 December 2026/);
-  assert.match(html,/Beta release notes - build 28 December 2026/);
+  assert.match(html,/Beta build · 30 December 2026/);
+  assert.match(html,/Beta release notes - build 30 December 2026/);
   assert.match(update, /Press Shift\+P/);
   assert.match(html, /class="mix-shot" src="\/assets\/clip-mix-14\.png"/);
   assert.ok(update.includes("Sound at playhead") && update.includes("להשתיק קליפ בודד"));

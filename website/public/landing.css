@@ -266,6 +266,15 @@ html[dir=rtl] .mix-level span {text-align:left}
 .caption-tour figure {min-width:0}
 #spoken-clips .flow-keys b {color:var(--cyan)}
 #spoken-clips .spoken-mobile {display:none}
+.review-example {display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.25fr);gap:clamp(24px,4vw,64px);align-items:center;margin-block:clamp(26px,3vw,44px)}
+.review-example h3 {margin:0 0 10px;font-size:clamp(23px,2vw,32px);line-height:1.16}
+.review-example p {color:var(--dim);font-size:clamp(16px,1.1vw,18px);line-height:1.55;margin:0}
+.review-example a {border-radius:16px;background:#212228;padding:clamp(16px,2vw,28px)}
+.flow-tour .review-example img {box-shadow:none;border-radius:0}
+@media(max-width:900px) {
+  .review-example {grid-template-columns:1fr;gap:16px}
+  .review-example a {max-width:640px;width:100%;justify-self:center}
+}
 @media(max-width:680px) {
   #spoken-clips .spoken-desktop {display:none}
   #spoken-clips .spoken-mobile {display:block;max-width:390px;margin-inline:auto}
