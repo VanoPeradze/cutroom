@@ -8,14 +8,14 @@ import { initAudioSourceReview } from "./audio-source-review.js?v=20261117-audio
 import { initPreviewRepairController } from "./preview-repair.js?v=20261116-preview-repair2";
 import { initTrackLevelControls } from "./track-level-controls.js?v=20261116-track-levels2-mixer1-detach1";
 import { initProjectCopyController } from "./project-copy.js?v=20261116-project-copy2";
-import { layerTrackLevels, planLayerTrackAudio, verifyLayerTrackAudio, layerTrackSoundSummaries, layerTrackState, layerTrackRanks, layerTrackUpdateIssue, layerMutationIssue, layerAssetMutationIssue, createLayerMutationPlanner, planLayerTrackMove, planLibraryTrackPlacement, createLibraryPlacementPlanner } from "./layer-tracks.js?v=20261116-track-levels2-opacity1-detach1-captions19";
-import { initLayerTrackManager } from "./layer-track-manager.js?v=20261116-track-levels2-detach1";
+import { layerTrackLevels, planLayerTrackAudio, verifyLayerTrackAudio, layerTrackSoundSummaries, layerTrackState, layerTrackRanks, layerTrackUpdateIssue, layerMutationIssue, layerAssetMutationIssue, createLayerMutationPlanner, planLayerTrackMove, planLibraryTrackPlacement, createLibraryPlacementPlanner } from "./layer-tracks.js?v=20261116-track-levels2-opacity1-detach1-captions19-tracks23";
+import { initLayerTrackManager } from "./layer-track-manager.js?v=20261116-track-levels2-detach1-tracks23";
 import { planLayerGroupMove, planLayerGroupRemove, planLayerGroupDuplicate, verifyLayerGroupDuplicate } from "./layer-selection.js?v=20261116-track-levels2-detach1";
 import { planLayerGroupFrame, verifyLayerGroupFrame } from "./layer-group-frame.js?v=20261117-match-frame3-detach1";
 import { planLayerGroupRelocate, verifyLayerGroupRelocate } from "./layer-group-tracks.js?v=20261116-track-levels2-detach1";
 import { applyTranslations, dictionaries } from "./i18n.js?v=1.2-beta";
-import { TimelineView, formatTime, editableClips, timelineDuration, sequenceBlocks, sequenceGaps, sequenceGapClosureIssue, rippleMoveStart, sourceClipLevel } from "./timeline.js?v=20261117-editing-context1-markers1-precision1-codes1-sound1-mix2-playback16-shot17-flow18";
-import { MediaStudio, libraryInsertReadiness, libraryAssetUsage, readLibraryShotMarks } from "./media-studio.js?v=20261117-audio-source1-mixer1-roll1-slide1-take1-ow1-sourceview1-opacity1-ripplechapter1-matchseam1-sourcedrag1-frame1-voiceclean1-tech1-handoff1-sound1-mix2-playback16";
+import { TimelineView, formatTime, editableClips, timelineDuration, sequenceBlocks, sequenceGaps, sequenceGapClosureIssue, rippleMoveStart, sourceClipLevel } from "./timeline.js?v=20261117-editing-context1-markers1-precision1-codes1-sound1-mix2-playback16-shot17-flow18-tracks23";
+import { MediaStudio, libraryInsertReadiness, libraryAssetUsage, readLibraryShotMarks } from "./media-studio.js?v=20261117-audio-source1-mixer1-roll1-slide1-take1-ow1-sourceview1-opacity1-ripplechapter1-matchseam1-sourcedrag1-frame1-voiceclean1-tech1-handoff1-sound1-mix2-playback16-tracks23";
 import { initMediaFrameEditor } from "./viewer-transform.js?v=20261116-transform2";
 import { initTimelineMediaDrop } from "./timeline-media-drop.js?v=20261117-editing-context1-sourcedrag1-detach1-playback16-flow18";
 import { StabilizationStudio } from "./stabilization-studio.js?v=20261215-shot17";
@@ -1020,7 +1020,7 @@ async function openLayerTrackManager(trackId) {
 }
 
 async function editLayerTrack(action, detail={}) {
-  const allowed=["layer_tracks_enable","layer_track_add","layer_track_rename","layer_track_reorder","layer_track_remove","layer_track_lock","layer_move"];
+  const allowed=["layer_tracks_enable","layer_track_add","layer_track_rename","layer_track_follow","layer_track_reorder","layer_track_remove","layer_track_lock","layer_move"];
   if(!allowed.includes(action))return null;
   const unlocking=layerTrackUnlockRequested(action,detail);
   const issue=layerTrackActionIssue({allowUnlock:unlocking}) || layerEditProtectionIssue(action,detail);if(issue){toast(issue);return null;}
@@ -1067,7 +1067,6 @@ function layerSplitIssue(clipId, time) {
   const asset = project.assets?.[clip.asset_id];
   if (!asset || asset.status !== "ready") return "The selected media is not ready. Prepare it before splitting.";
   if (asset.kind !== "audio" && (clip.motion || "none") !== "none") return "Splitting this pan/zoom clip would restart its motion. Turn off motion or keep the occurrence intact.";
-  if (time - clip.start < Number(clip.fade_in || 0) - 1e-9 || clip.end - time < Number(clip.fade_out || 0) - 1e-9) return "The split point is inside a media audio fade. Choose a point outside the fade.";
   return "";
 }
 
@@ -2050,12 +2049,24 @@ function layerTrimPlan(clipId, edge, time) {
   const asset = project.assets?.[clip.asset_id];
   if (!asset || asset.status !== "ready") return blocked("The selected media is not ready. Prepare it before trimming.");
   if (asset.kind !== "audio" && (clip.motion || "none") !== "none") return blocked("Trimming this pan/zoom clip would change its motion phase. Turn off motion or keep its edges intact.");
-  const fadeIn = Number(clip.fade_in || 0), fadeOut = Number(clip.fade_out || 0), shortening = edge === "start" ? delta > 0 : delta < 0;
+  const shortening = edge === "start" ? delta > 0 : delta < 0;
   const fade = edge === "start" ? "fade_in" : "fade_out";
   if (shortening) {
-    if (time - clip.start < fadeIn - 1e-9 || clip.end - time < fadeOut - 1e-9) return blocked("The trim point is inside a media audio fade. Choose a point outside the fade.");
-    patch[fade] = 0;
-  } else if (Number(clip[fade] || 0) > 1e-9) return blocked("Extending this faded edge would move its original audio envelope. Remove that edge's fade first or keep the edge intact.");
+    for (const key of ["fade_in", "fade_out"]) {
+      const length = Number(clip[key] || 0), field = key + "_curve";
+      const origin = key === "fade_in" ? clip.start : clip.end - length;
+      const lo = Math.max(0, start - origin), hi = Math.min(length, end - origin);
+      if (hi - lo <= 1e-9) {
+        if (key === fade || length) patch[key] = 0;
+        if (clip[field]) patch[field] = undefined;
+      } else if (lo > 1e-9 || hi < length - 1e-9) {
+        const [a,b] = clip[field] || (key === "fade_in" ? [0,1] : [1,0]);
+        patch[key] = Math.round((hi - lo) * 1e9) / 1e9;
+        patch[field] = [lo <= 1e-9 ? a : a + (b-a)*lo/length, hi >= length-1e-9 ? b : a + (b-a)*hi/length];
+      }
+    }
+  } else if (Number(clip[fade] || 0) > 1e-9 ||
+      (edge === "start" ? clip.fade_out_curve?.[0] < 1 : clip.fade_in_curve?.[1] < 1)) return blocked("Extending this faded edge would move its original audio envelope. Remove that edge's fade first or keep the edge intact.");
   if (asset.kind !== "image") {
     const sourceStart = Math.round((Number(clip.source_start || 0) + (edge === "start" ? delta : 0)) * 1e9) / 1e9;
     if (sourceStart < 0) return blocked("No earlier source footage is available at this trim point.");
@@ -11142,7 +11153,8 @@ function timelineEditIdentity(project, action, detail = {}) {
     project?.editor_sequence?.source_tracks?.[detail.slot], project?.sources?.[detail.slot]?.generation,
     project?.manual?.track_locks?.[detail.slot],
   ])};
-  if (action === "sequence_ripple_delete") return { selection: JSON.stringify({
+  if (action === "sequence_ripple_delete" || (action === "sequence_move_range" && detail.mode === "ripple" && !detail.slot)) return { selection: JSON.stringify({
+    tracks: project?.manual?.layer_tracks,
     sequence: project?.editor_sequence, media: project?.manual?.media_clips, text: project?.manual?.text_clips,
     captions: project?.editor_captions, overrides: project?.manual?.caption_overrides,
   }) };
@@ -11264,7 +11276,7 @@ async function applyManualEdit(action, detail = {}, { isCurrent = () => true, st
   if (unlocking && (state.mediaStudio?.saving || state.textStudio?.saving || state.chromaStudio?.saving)) return null;
   if (!unlocking && (!action.startsWith("text_") || layerStructural) && state.textStudio && !(await state.textStudio.flush())) return null;
   if (state.project?.id !== displayedProjectId || state.manualEditBusy || foregroundBusy() || !isCurrent()) return null;
-  if (!unlocking && (action === "undo" || action === "redo" || action === "sequence_ripple_delete" || action === "sequence_clip_audio" || action === "sequence_clip_picture" || layerStructural) && state.mediaStudio && !(await state.mediaStudio.flush())) return null;
+  if (!unlocking && (action === "undo" || action === "redo" || action === "sequence_ripple_delete" || (action === "sequence_move_range" && !detail.slot && detail.mode === "ripple") || action === "sequence_clip_audio" || action === "sequence_clip_picture" || layerStructural) && state.mediaStudio && !(await state.mediaStudio.flush())) return null;
   if (state.project?.id !== displayedProjectId || state.manualEditBusy || foregroundBusy() || !isCurrent()) return null;
   state.timeline?.cancelPendingCut?.();
   const projectId = state.project.id, editViewToken = state.projectViewToken;

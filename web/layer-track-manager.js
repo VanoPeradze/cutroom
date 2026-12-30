@@ -11,7 +11,7 @@ export function initLayerTrackManager(root, {snapshot, action, planMove, lockIss
   };
   const details = make('details', 'layer-track-details');
   const summary = make('summary', 'layer-track-summary', 'Tracks');
-  const note = make('p', 'layer-track-note', 'Visual tracks stack bottom to top. Text stays above visuals. Audio tracks do not change sound routing. Original A/B and automatic captions stay separate. Locks protect saved clips and track order, not global output or mix settings. Protection stays outside Undo.');
+  const note = make('p', 'layer-track-note', 'Visual tracks stack bottom to top. Text stays above visuals. Use Follow A/B moves to carry whole clips when dragging in Together mode. Automatic captions follow speech. Locks protect saved clips and track order, not global output or mix settings. Protection stays outside Undo.');
   const status = make('p', 'layer-track-status');
   status.setAttribute('role', 'status'); status.setAttribute('aria-live', 'polite');
   const button = (text, key, fn) => {
@@ -80,7 +80,8 @@ export function initLayerTrackManager(root, {snapshot, action, planMove, lockIss
     const issue = mutationIssue(s.project, type, payload);
     if (issue) { message = issue; sync(); return; }
     const id = s.project.id, ticket = epoch;
-    const origin = type === 'layer_track_lock' && doc.activeElement?.dataset?.trackLock === payload.track_id ? doc.activeElement : null;
+    const control = type === 'layer_track_follow' ? 'trackFollow' : type === 'layer_track_lock' ? 'trackLock' : null;
+    const origin = control && doc.activeElement?.dataset?.[control] === payload.track_id ? doc.activeElement : null;
     let focusOwned = Boolean(origin);
     const noticeFocus = event => {
       if (event.type === 'focusin' ? event.target !== origin && event.target !== doc.body
@@ -120,7 +121,17 @@ export function initLayerTrackManager(root, {snapshot, action, planMove, lockIss
     const protection = make('label', 'layer-track-protection');
     const lock = make('input'); lock.type = 'checkbox'; lock.dataset.trackLock = track.id;
     const lockText = make('span', '', 'Lock track edits'); protection.append(lock, lockText);
-    const record = {node, input, info, lock, protection, dirty: false, buttons: {}};
+    const followLabel = make('label', 'layer-track-protection');
+    const follow = make('input'); follow.type = 'checkbox'; follow.dataset.trackFollow = track.id;
+    followLabel.append(follow, make('span', '', 'Follow A/B moves'));
+    const record = {node, input, info, lock, protection, follow, followLabel, dirty: false, buttons: {}};
+    follow.addEventListener('change', () => {
+      const saved = layerTrackState(read().project).tracks.find(row => row.id === track.id);
+      const requested = follow.checked;
+      follow.checked = saved?.follow_moves === true;
+      if (!destroyed && !follow.disabled && saved && requested !== follow.checked)
+        run('layer_track_follow', {track_id:track.id, follow_moves:requested});
+    });
     lock.addEventListener('change', () => {
       const saved = layerTrackState(read().project).tracks.find(row => row.id === track.id);
       const requested = lock.checked;
@@ -136,7 +147,7 @@ export function initLayerTrackManager(root, {snapshot, action, planMove, lockIss
     for (const [position, text] of [['back', 'To bottom'], ['backward', 'Down'], ['forward', 'Up'], ['front', 'To top']])
       record.buttons[position] = button(text, position, () => run('layer_track_reorder', {track_id: track.id, position}));
     record.buttons.remove = button('Remove empty track', 'remove', () => run('layer_track_remove', {track_id: track.id}));
-    controls.append(...Object.values(record.buttons)); node.append(label, info, protection, controls); return record;
+    controls.append(...Object.values(record.buttons)); node.append(label, info, protection, followLabel, controls); return record;
   }
   function disabled(node, issue) { node.disabled = Boolean(issue); node.title = issue || ''; }
   function sync() {
@@ -173,6 +184,12 @@ export function initLayerTrackManager(root, {snapshot, action, planMove, lockIss
       }
       r.node.dataset.kind = track.kind; r.node.dataset.trackLocked = String(track.locked === true);
       r.lock.checked = track.locked === true;
+      r.follow.checked = track.follow_moves === true;
+      r.follow.setAttribute('aria-label', `Follow A/B moves on track ${track.name}`);
+      const followIssue = issue || (track.locked ? 'Unlock this track to change how it moves.' :
+        readinessIssue('layer_track_follow', {track_id:track.id, follow_moves:!r.follow.checked}));
+      disabled(r.follow, followIssue);
+      r.followLabel.title = followIssue || 'Move whole clips with Together drags. Split clips that cross a move boundary first. Single-source moves stay independent.';
       r.lock.setAttribute('aria-label', `Lock edits on track ${track.name}`);
       const toggleIssue = protectionGate(s,state,track.id,track.locked !== true) || readinessIssue('layer_track_lock', {track_id:track.id, locked:track.locked !== true});
       disabled(r.lock, toggleIssue); r.protection.title = toggleIssue || 'Protects saved clips and track order. Selection, source audition, export and renaming stay available. Protection is kept outside Undo.';

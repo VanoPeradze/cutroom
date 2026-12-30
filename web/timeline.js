@@ -1386,6 +1386,8 @@ export class TimelineView {
         const waveform=asset.waveform || [];
         if(waveform.length && asset.kind==='audio') {
           ctx.globalAlpha=disabled ? .35 : 1;
+          const volume=clip.muted ? 0 : 10**(Number(clip.volume_db||0)/20);
+          const [inStart,inEnd]=clip.fade_in_curve||[0,1], [outStart,outEnd]=clip.fade_out_curve||[1,0];
           const waveTop=row.top+18,waveBottom=row.bottom-7,mid=(waveTop+waveBottom)/2,maxAmp=(waveBottom-waveTop)/2;
           ctx.strokeStyle=this.color("media-wave", '#86dcc0'); ctx.beginPath();
           for(let ix=Math.max(x,left);ix<Math.min(x+w,right);ix+=3) {
@@ -1397,9 +1399,10 @@ export class TimelineView {
             // point sampling can hide short transients at Fit/low zoom.
             let value=0;
             for(let bin=first;bin<=last;bin++) value=Math.max(value,Math.abs(Number(waveform[bin])||0));
-            const sampleTime=(ix+1.5)/px;
-            const level=clip.muted ? 0 : 10**(Number(clip.volume_db||0)/20) *
-              Math.min(1,clip.fade_in>0?(sampleTime-clip.start)/clip.fade_in:1,clip.fade_out>0?(clip.end-sampleTime)/clip.fade_out:1);
+            const sampleTime=Math.min(clip.end,(ix+1.5)/px), elapsed=sampleTime-clip.start, remaining=clip.end-sampleTime;
+            let level=volume;
+            if(elapsed<clip.fade_in) level*=inStart+(inEnd-inStart)*elapsed/clip.fade_in;
+            if(clip.fade_out>0 && remaining<=clip.fade_out+1e-9) level*=outEnd+(outStart-outEnd)*Math.min(1,remaining/clip.fade_out);
             const amp=Math.min(maxAmp,value*maxAmp*Math.max(0,level)); ctx.moveTo(ix,mid-amp); ctx.lineTo(ix,mid+amp);
           } ctx.stroke();
           ctx.globalAlpha=1;
@@ -1409,8 +1412,9 @@ export class TimelineView {
         const nameX=Math.max(x+5,left+(this.headersActive ? 6 : ctx.measureText(row.label).width+22));
         ctx.fillText(`${disabled ? 'Disabled · ' : ''}${asset.kind==='text' ? clip.kind==='title' ? 'Text' : 'Caption' : asset.kind==='audio' ? clip.role || 'music' : asset.kind} · ${asset.name}${Number.isFinite(clip.speed)&&clip.speed!==1 ? ` · ${clip.speed}×` : ''}`,nameX,row.top+12);
         ctx.strokeStyle=this.color("selected", '#d4c84f');ctx.beginPath();
-        if(clip.fade_in>0){ctx.moveTo(x,row.bottom-6);ctx.lineTo(x+clip.fade_in*px,row.top+18);}
-        if(clip.fade_out>0){ctx.moveTo(x+w-clip.fade_out*px,row.top+18);ctx.lineTo(x+w,row.bottom-6);}ctx.stroke();
+        const fadeY=level=>row.bottom-6-level*(row.bottom-row.top-24);
+        if(clip.fade_in>0){const [a,b]=clip.fade_in_curve||[0,1];ctx.moveTo(x,fadeY(a));ctx.lineTo(x+clip.fade_in*px,fadeY(b));}
+        if(clip.fade_out>0){const [a,b]=clip.fade_out_curve||[1,0];ctx.moveTo(x+w-clip.fade_out*px,fadeY(a));ctx.lineTo(x+w,fadeY(b));}ctx.stroke();
         ctx.restore();
         ctx.save(); ctx.setLineDash(disabled && !selected ? [4,3] : []);
         ctx.strokeStyle=selected ? this.color("selected", '#ffe174'):this.color("clip-edge", '#b8a4d1'); ctx.lineWidth=selected ? 2:1; ctx.strokeRect(x+.5,row.top+1.5,Math.max(0,w-1),row.height-7);

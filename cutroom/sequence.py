@@ -519,6 +519,38 @@ def _validate_mixed_delete_captions(project: dict[str, Any], staged_manual: dict
             raise SourceTrackError("Range removal would merge or change an edited automatic caption. Resolve that caption edit first; no layers were changed.")
 
 
+def _follow_layer_moves(manual: dict[str, Any], start: float, end: float, at: float) -> None:
+    """Move whole layer occurrences alongside a Together lift and insert.
+
+    The drop time is measured after the lift. Clips in the displaced interval
+    move in the opposite direction, including clips hidden or muted for review.
+    """
+    tracks = {t["id"]: t for t in (manual.get("layer_tracks") or {}).get("tracks", [])
+              if t.get("follow_moves")}
+    if not tracks:
+        return
+    length = end - start
+    displaced = (at, start, length) if at < start else (end, at + length, -length)
+    for key in ("media_clips", "text_clips"):
+        for row in manual.get(key, []):
+            track = tracks.get(row.get("track_id"))
+            if not track:
+                continue
+            for left, right, delta in ((start, end, at - start), displaced):
+                if row["end"] <= left + EPSILON or row["start"] >= right - EPSILON:
+                    continue
+                if track.get("locked"):
+                    raise SourceTrackError(f'Unlock "{track["name"]}" before moving its clips with A/B.')
+                if row["start"] < left - EPSILON or row["end"] > right + EPSILON:
+                    boundary = left if row["start"] < left - EPSILON else right
+                    raise SourceTrackError(
+                        f'Split the clip on "{track["name"]}" at {boundary:.3f}s or turn off Follow A/B moves for this track.'
+                    )
+                row["start"] = round(row["start"] + delta, 9)
+                row["end"] = round(row["end"] + delta, 9)
+                break
+
+
 def _ripple_move(value: dict[str, Any], start: float, end: float, at: float, slot: str | None = None) -> dict[str, Any] | None:
     """Lift and insert, closing the origin and pushing destination footage.
 
@@ -546,6 +578,7 @@ def _ripple_move(value: dict[str, Any], start: float, end: float, at: float, slo
         block = _time_block(manual, start, end)
         if not any(block["source_tracks"].values()):
             return None
+        _follow_layer_moves(manual, start, end, at)
         _remove_time(manual, start, end)
         _insert_time(manual, block, at)
     _finish(value)

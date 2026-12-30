@@ -74,14 +74,15 @@ def test_animated_split_is_atomic_instead_of_restarting_motion(unlocked, kind, m
     assert store.state_path(pid).read_bytes() == before
 
 
-@pytest.mark.parametrize("at", [4.1, 5.9])
-def test_fade_interior_split_is_atomic_instead_of_retiming_envelope(unlocked, at):
+@pytest.mark.parametrize("at,field,gain", [(4.1, "fade_in_curve", .5), (5.9, "fade_out_curve", 1/3)])
+def test_fade_interior_split_keeps_continuous_gain(unlocked, at, field, gain):
     _, _, store, pid = unlocked
     store.update(pid, mixed_layers)
-    before = store.state_path(pid).read_bytes()
     response = post(unlocked, "media_split", clip_id="media_" + "2" * 32, time=at)
-    assert response.status_code == 400 and "fade" in response.get_json()["message"]
-    assert store.state_path(pid).read_bytes() == before
+    assert response.status_code == 200, response.get_json()
+    left, right = store.load(pid)["manual"]["media_clips"][1:3]
+    assert left[field][1] == right[field][0] == pytest.approx(gain)
+    assert left["volume_db"] == right["volume_db"] == -3.
 
 
 @pytest.mark.parametrize("bounds,fade", [((4., 6.), 1.), ((4.92, 5.08), .08)])

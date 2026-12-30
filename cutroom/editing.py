@@ -1351,7 +1351,8 @@ def _apply_manual_edit(project: dict[str, Any], payload: dict[str, Any], *, snap
                     manual[key] = sequence_edit[key]
                 else:
                     manual.pop(key, None)
-            if action in {"sequence_ripple_delete", "sequence_insert_all"} or action == "sequence_close_gaps" and not payload.get("slot"):
+            together_move = action == "sequence_move_range" and payload.get("mode") == "ripple" and not payload.get("slot")
+            if action in {"sequence_ripple_delete", "sequence_insert_all"} or together_move or action == "sequence_close_gaps" and not payload.get("slot"):
                 # Commit staged all-layer time changes in the same history
                 # entry as source timing. Source-only and other sequence edits
                 # keep their existing independent-layer behavior.

@@ -34,6 +34,8 @@ MAX_ASSET_SECONDS = 4 * 3600
 # conversion. This is a preparation policy, not a video upload size limit.
 DIRECT_VIDEO_PREVIEW_BYTES = 2 * 1024**3
 CLIP_FIELDS = {"start", "end", "source_start", "speed", "volume_db", "muted", "role", "fade_in", "fade_out", "x", "y", "w", "h", "fit", "motion", "audio_enabled"}
+# Partial linear ramps are derived state, never editable request fields.
+_FADE_ENDPOINTS = {"fade_in": (0., 1.), "fade_out": (1., 0.)}
 AUDIO_MIXER_DEFAULTS = {
     "source_db": 0.0, "music_db": 0.0, "effects_db": 0.0, "voice_db": 0.0, "master_db": 0.0,
     "source_muted": False, "music_muted": False, "effects_muted": False, "voice_muted": False,
@@ -502,6 +504,65 @@ def validate_clip_opacity(row, asset):
     return value
 
 
+def validate_fade_curves(row):
+    """Only a ramp spanning the entire piece can meet a non-unity inner edge."""
+    for key in _FADE_ENDPOINTS:
+        field = key + "_curve"
+        if field not in row:
+            continue
+        curve = row[field]
+        if (not isinstance(curve, list) or len(curve) != 2 or
+                any(type(v) not in (int, float) or not 0 <= v <= 1 for v in curve)):
+            raise MediaLibraryError("Invalid audio fade endpoints")
+        low, high = curve if key == "fade_in" else reversed(curve)
+        length = number(row.get("end"), "end", 0, MAX_SEQUENCE_SECONDS) - number(row.get("start"), "start", 0, MAX_SEQUENCE_SECONDS)
+        ramp = number(row.get(key), key, 0, MAX_SEQUENCE_SECONDS)
+        other = number(row.get("fade_out" if key == "fade_in" else "fade_in", 0), "fade", 0, MAX_SEQUENCE_SECONDS)
+        if (low >= high or ramp <= 0 or ramp + other > length + 1e-8 or
+                (high < 1 and (abs(ramp - length) > 1e-8 or other > 0))):
+            raise MediaLibraryError("Invalid partial audio fade")
+
+
+def _slice_fades(row, piece, start, end):
+    """Intersect original ramps with [start, end] on the old edit clock."""
+    for key, default in _FADE_ENDPOINTS.items():
+        field = key + "_curve"
+        duration = row[key]
+        origin = row["start"] if key == "fade_in" else row["end"] - duration
+        lo, hi = max(0., start - origin), min(duration, end - origin)
+        piece.pop(field, None)
+        if hi - lo <= 1e-9:
+            piece[key] = 0.
+            continue
+        piece[key] = round(hi - lo, 9)
+        first, last = row.get(field, default)
+        a = first if lo <= 1e-9 else first + (last - first) * (lo / duration)
+        b = last if hi >= duration - 1e-9 else first + (last - first) * (hi / duration)
+        if (a, b) != default:
+            piece[field] = [a, b]
+
+
+def media_interval(project, row, start, end, at, duration, *, new_id=False):
+    """Place part of a validated occurrence at a new edit time, preserving its clocks."""
+    if start < row["start"] - 1e-9 or end > row["end"] + 1e-9 or end <= start:
+        raise MediaLibraryError("The interval must be inside the selected media clip")
+    kind = occurrence_asset(row, project["assets"][row["asset_id"]])["kind"]
+    offset = round(start - row["start"], 9)
+    piece = {**row, "start": round(at, 9), "end": round(at + end - start, 9)}
+    if new_id:
+        piece["id"] = "media_" + uuid.uuid4().hex
+    if offset > 1e-9 or end < row["end"] - 1e-9:
+        if kind != "audio" and row["motion"] != "none":
+            raise MediaLibraryError("Cutting this animated pan/zoom clip would restart its motion. "
+                                    "Turn off motion or keep the occurrence intact.")
+        _slice_fades(row, piece, start, end)
+        if kind != "image":
+            piece["source_start"] = round(row["source_start"] + offset, 9)
+        if kind == "video":
+            piece["video_source_start"] = round(row["video_source_start"] + offset * row["speed"], 9)
+    return validate_media_clip(project, piece, duration)
+
+
 def validate_media_clip(project: dict[str, Any], row: dict[str, Any], duration: float) -> dict[str, Any]:
     asset = (project.get("assets") or {}).get(row.get("asset_id"))
     if not isinstance(asset, dict) or asset.get("status", "ready") != "ready":
@@ -526,6 +587,7 @@ def validate_media_clip(project: dict[str, Any], row: dict[str, Any], duration: 
         result["video_source_start"] = number(row.get("video_source_start", result["source_start"]), "video_source_start", 0, MAX_ASSET_SECONDS * 4)
     if result["fade_in"] + result["fade_out"] > length + 1e-8:
         raise MediaLibraryError("Audio fades must fit inside the clip")
+    validate_fade_curves(result)
     if result["x"] + result["w"] > 1 + 1e-8 or result["y"] + result["h"] > 1 + 1e-8:
         raise MediaLibraryError("Position and size must fit inside the frame")
     for key in ("muted", "audio_enabled"):
@@ -607,11 +669,14 @@ def prepare_media_edit(project: dict[str, Any], payload: dict[str, Any]) -> dict
             # Share the existing asset and normal-speed source clock. Keep
             # track_id temporarily so track placement inherits the old fader.
             sound = {key: checked[key] for key in ("asset_id", "track_id", "start", "end", "source_start",
-                                                    "volume_db", "muted", "role", "fade_in", "fade_out") if key in checked}
+                                                    "volume_db", "muted", "role", "fade_in", "fade_out",
+                                                    "fade_in_curve", "fade_out_curve") if key in checked}
             sound.update(id="media_" + uuid.uuid4().hex, audio_only=True, audio_enabled=True,
                          speed=1, x=0, y=0, w=1, h=1, fit="cover", motion="none")
             clips.append(validate_media_clip(project, sound, duration))
             clip.update(audio_enabled=False, fade_in=0, fade_out=0)
+            clip.pop("fade_in_curve", None)
+            clip.pop("fade_out_curve", None)
         elif action == "media_remove":
             clips.pop(index)
         elif action == "media_set_opacity":
@@ -692,6 +757,9 @@ def prepare_media_edit(project: dict[str, Any], payload: dict[str, Any]) -> dict
             if clip.get("audio_only") and {"x", "y", "w", "h", "fit", "motion", "speed"} & payload.keys():
                 raise MediaLibraryError("Picture controls do not apply to detached sound")
             candidate = {**clip, **{key: payload[key] for key in CLIP_FIELDS if key in payload}}
+            for key in _FADE_ENDPOINTS:
+                if key in payload and number(payload[key], key, 0, duration) != clip[key]:
+                    candidate.pop(key + "_curve", None)
             asset = occurrence_asset(clip, project["assets"][clip["asset_id"]])
             if asset["kind"] == "video" and "source_start" in payload:
                 source_start = number(payload["source_start"], "source_start", 0, MAX_ASSET_SECONDS)
@@ -739,13 +807,12 @@ def prepare_media_edit(project: dict[str, Any], payload: dict[str, Any]) -> dict
             shortening = delta > 0 if edge == "start" else delta < 0
             fade = "fade_in" if edge == "start" else "fade_out"
             if shortening:
-                if time - checked["start"] < checked["fade_in"] - 1e-9 or checked["end"] - time < checked["fade_out"] - 1e-9:
-                    raise MediaLibraryError("The trim point is inside a media audio fade. "
-                                            "Choose a point outside the fade; nothing was trimmed.")
-                candidate[fade] = 0
-            elif checked[fade] > 1e-9:
+                _slice_fades(checked, candidate, candidate["start"], candidate["end"])
+            elif (checked[fade] > 1e-9 or
+                  (edge == "start" and checked.get("fade_out_curve", (1, 0))[0] < 1) or
+                  (edge == "end" and checked.get("fade_in_curve", (0, 1))[1] < 1)):
                 raise MediaLibraryError("Extending this faded edge would move its original audio envelope. "
-                                        "Remove that edge's fade first or keep the edge intact; nothing was trimmed.")
+                                        "Remove the fade first or keep the edge intact; nothing was trimmed.")
             if edge == "start" and kind != "image":
                 candidate["source_start"] = round(checked["source_start"] + delta, 9)
                 if candidate["source_start"] < 0:
@@ -758,21 +825,10 @@ def prepare_media_edit(project: dict[str, Any], payload: dict[str, Any]) -> dict
         elif action == "media_split":
             checked = validate_media_clip(project, clip, duration)
             time = number(payload.get("time"), "time", checked["start"] + .08, checked["end"] - .08)
-            before, after = time - checked["start"], checked["end"] - time
-            kind = occurrence_asset(clip, project["assets"][clip["asset_id"]])["kind"]
-            if kind != "audio" and checked["motion"] != "none":
-                raise MediaLibraryError("Splitting this animated pan/zoom clip would restart its motion. "
-                                        "Turn off motion or keep the occurrence intact; nothing was split.")
-            if before < checked["fade_in"] - 1e-9 or after < checked["fade_out"] - 1e-9:
-                raise MediaLibraryError("The split point is inside a media audio fade. "
-                                        "Choose a point outside the fade; nothing was split.")
-            left = {**checked, "end": time, "fade_out": 0}
-            right = {**checked, "id": "media_" + uuid.uuid4().hex, "start": time, "fade_in": 0}
-            if kind != "image":
-                right["source_start"] = round(checked["source_start"] + before, 9)
-            if kind == "video":
-                right["video_source_start"] = round(checked["video_source_start"] + before * checked["speed"], 9)
-            clips[index:index + 1] = [validate_media_clip(project, left, duration), validate_media_clip(project, right, duration)]
+            clips[index:index + 1] = [
+                media_interval(project, checked, checked["start"], time, checked["start"], duration),
+                media_interval(project, checked, time, checked["end"], time, duration, new_id=True),
+            ]
     if len(clips) > MAX_MEDIA_CLIPS:
         raise MediaLibraryError(f"A project can contain at most {MAX_MEDIA_CLIPS} media clips")
     return None if clips == (manual.get("media_clips") or []) else {"media_clips": clips}
@@ -866,6 +922,8 @@ def _insert_layer_time(project: dict[str, Any], at: float, length: float,
                             "the fade or a clip boundary before inserting.")
                     left["fade_out"] = 0
                     right["fade_in"] = 0
+                    left.pop("fade_out_curve", None)
+                    right.pop("fade_in_curve", None)
                     if kind != "image":
                         right["source_start"] = round(checked["source_start"] + before, 9)
                     if kind == "video":
@@ -890,8 +948,8 @@ def remove_layer_time(project: dict[str, Any], start: float, end: float,
     """Remove one edit-time interval from independent layers, never asset files.
 
     The first retained piece keeps its occurrence ID; only a second piece needs
-    a new ID. No effect is approximated: partial animated motion or fade-phase
-    cuts need a richer clip clock and are refused until that exists.
+    a new ID. All-layer ripple retains its own conservative policy for partial
+    motion and fades, independent of the single-clip split and trim tools.
     """
     from .text_clips import MAX_TEXT_CLIPS, validate_text_clip
 
@@ -945,8 +1003,10 @@ def remove_layer_time(project: dict[str, Any], start: float, end: float,
                                     "or to a clip boundary; no layers were changed.")
                     if a > left + 1e-9:
                         piece["fade_in"] = 0
+                        piece.pop("fade_in_curve", None)
                     if b < right - 1e-9:
                         piece["fade_out"] = 0
+                        piece.pop("fade_out_curve", None)
                     if kind != "image":
                         piece["source_start"] = round(checked["source_start"] + offset, 9)
                     if kind == "video":

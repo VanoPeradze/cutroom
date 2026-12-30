@@ -6,6 +6,7 @@ from pathlib import Path
 from typing import Any
 
 from .layer_tracks import validate_layer_tracks, ordered_layer_clips, layer_audio_gain
+from .media_library import validate_fade_curves
 from .composition import source_chroma_key
 from .effects import build_chroma_key_nodes
 from .frame_rates import first_display_frame as _first_display_frame, project_export_fps
@@ -34,6 +35,17 @@ def library_input_args(project: dict[str, Any], project_dir: Path,
 
 def _gain(mixer: dict[str, Any], role: str) -> float:
     return 0.0 if mixer.get(f"{role}_muted") else 10 ** (max(-60, min(12, _number(mixer.get(f"{role}_db")))) / 20)
+
+
+def _fade_filter(direction, start, duration, curve):
+    if curve is None:
+        offset = "0" if direction == "in" else f"{start:.9f}"
+        return f",afade=t={direction}:st={offset}:d={duration:.9f}"
+    # A cut can leave less than a microsecond of a ramp. Explicit samples
+    # avoid afade treating a zero duration as its default 44100 samples.
+    low, high = curve if direction == "in" else reversed(curve)
+    return (f",afade=t={direction}:ss={max(0, round(start * 48000))}"
+            f":ns={max(1, round(duration * 48000))}:silence={low:.15f}:unity={high:.15f}")
 
 
 def master_gain_db(project: dict[str, Any]) -> float:
@@ -104,6 +116,7 @@ def append_media_graph(
         input_index = inputs[index].index
         fade_in = max(0.0, min(length, _number(clip.get("fade_in"))))
         fade_out = max(0.0, min(length, _number(clip.get("fade_out"))))
+        validate_fade_curves(clip)
         if asset["kind"] in {"video", "image"}:
             speed = max(0.25, min(4.0, _number(clip.get("speed"), 1)))
             first, last = _first_display_frame(start, fps), _first_display_frame(end, fps)
@@ -209,17 +222,32 @@ def append_media_graph(
             if role == "voice" and gain > 0:
                 audible_voice = True
             # Picture speed never retimes speech or a music/effects recording.
-            audio = (f"[{input_index}:a]atrim=start={source_start:.9f}:end={source_start + length:.9f},"
-                     "asetpts=PTS-STARTPTS,aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo,"
-                     f"apad,atrim=duration={length:.9f},volume={gain:.9f}")
+            # Quantize shared boundaries once. Rounding a fractional duration
+            # independently can leave a missing or doubled sample at a split.
+            sample_start = round(start * 48000)
+            audio_length = (round(end * 48000) - sample_start) / 48000
+            audio_start = max(0, round((source_start - start) * 48000) + sample_start) / 48000
+            trim = f"atrim=start={audio_start:.9f}:end={audio_start + audio_length:.9f}"
+            if (abs(audio_length - length) > 1e-9 or abs(audio_start - source_start) > 1e-9
+                    or "fade_in_curve" in clip or "fade_out_curve" in clip):
+                # Give resampling its full input window across a cut. Cutting
+                # the original rate first can lose a sample (e.g. 32 kHz).
+                window_start = max(0, math.floor(audio_start - .05))
+                window_end = audio_start + audio_length + .05
+                trim = (f"atrim=start={window_start}:end={window_end:.9f},"
+                        f"aresample=48000,{trim},asetpts=PTS-STARTPTS")
+            else:
+                trim += ",asetpts=PTS-STARTPTS,aresample=48000"
+            audio = (f"[{input_index}:a]{trim},aformat=sample_fmts=fltp:channel_layouts=stereo,"
+                     f"apad,atrim=duration={audio_length:.9f},volume={gain:.9f}")
             if fade_in:
-                audio += f",afade=t=in:st=0:d={fade_in:.9f}"
+                audio += _fade_filter("in", 0, fade_in, clip.get("fade_in_curve"))
             if fade_out:
-                audio += f",afade=t=out:st={length - fade_out:.9f}:d={fade_out:.9f}"
+                audio += _fade_filter("out", length - fade_out, fade_out, clip.get("fade_out_curve"))
             # Delay can emit leading silence before its first timestamped
             # input frame. Establish the sample clock before a time-based trim
             # can discard that padding and pull speech earlier in the edit.
-            audio += f",adelay={round(start * 48000)}S:all=1,asetpts=N/48000/TB,apad,atrim=duration={duration:.9f},asetpts=N/48000/TB[libaudio{index}]"
+            audio += f",adelay={sample_start}S:all=1,asetpts=N/48000/TB,apad,atrim=duration={duration:.9f},asetpts=N/48000/TB[libaudio{index}]"
             filters.append(audio)
             audio_roles[role].append(f"[libaudio{index}]")
     if tracked:

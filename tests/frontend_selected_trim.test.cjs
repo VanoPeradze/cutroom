@@ -95,7 +95,7 @@ test('unfaded static extension preserves opposite envelope and independent sourc
  run('state.project.manual.media_clips[0].fade_out=0;');assert.deepEqual(plain(run('layerTrimPlan("media_a","end",6)')),{issue:'',patch:{end:6}});
 });
 for(const [edge,time,patch,reason] of [
- ['start',1.1,{},/fade/],['end',4.9,{},/fade/],['start',0,{},/envelope/],['end',6,{},/envelope/],
+ ['start',0,{},/envelope/],['end',6,{},/envelope/],
  ['start',3,{motion:'pan'},/pan\/zoom/],['end',3,{motion:'zoom_in'},/pan\/zoom/],
  ['start',0,{fade_in:0,source_start:.5},/earlier source/],['start',0,{fade_in:0,video_source_start:.25},/earlier picture/],
  ['start',4.97,{},/0\.08/],['end',1.03,{},/0\.08/],['start',-1,{},/inside/],['end',7,{},/inside/],
@@ -181,4 +181,12 @@ test('Full source audition does not replace inspector trim/split readiness with 
 test('canonical head preview rejects a negative nanosecond instead of clamping independent picture time',()=>{
  const {run}=layers();run('state.project.manual.media_clips[0].fade_in=0;state.project.manual.media_clips[0].video_source_start=.499999999;');assert.match(run('layerTrimPlan("media_a","start",0).issue'),/earlier picture/);
  run('state.project.manual.media_clips[0].video_source_start=57600;');assert.match(run('layerTrimPlan("media_a","start",3).issue'),/limit/);
+});
+
+test('shortening a fade keeps its partial endpoints in the drag preview',()=>{
+  const {run}=layers();
+  run('Object.assign(state.project.manual.media_clips[0],{fade_in:2,fade_out:1})');
+  assert.deepEqual(plain(run('layerTrimPlan("media_a","start",2).patch.fade_in_curve')),[.5,1]);
+  assert.deepEqual(plain(run('layerTrimPlan("media_a","end",2).patch.fade_in_curve')),[0,.5]);
+  assert.deepEqual(plain(run('layerTrimPlan("media_a","end",4.5).patch.fade_out_curve')),[1,.5]);
 });

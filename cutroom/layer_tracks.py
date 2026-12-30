@@ -11,6 +11,7 @@ KINDS = {"visual", "audio", "text"}
 MAX_TRACKS = 4096
 TRACK_ACTION_FIELDS = {
     "layer_tracks_enable": set(),
+    "layer_track_follow": {"track_id", "follow_moves"},
     "layer_track_lock": {"track_id", "locked"},
     "layer_track_audio": {"track_id", "gain_db", "muted"},
     "layer_track_add": {"kind", "name"},
@@ -97,8 +98,10 @@ def validate_layer_tracks(project):
         raise LayerTrackError("Invalid layer track list")
     lookup = {}
     for track in tracks:
-        if not isinstance(track,dict) or set(track)!=({"id","kind","name","locked"}|({"audio"} if track.get("kind") in {"visual","audio"} else set()) if model["version"]==3 else {"id","kind","name","locked"} if model["version"]==2 else {"id","kind","name"}) or not isinstance(track.get("id"),str) or not TRACK_RE.fullmatch(track["id"]) or track["id"] in lookup or not isinstance(track.get("kind"),str) or track["kind"] not in KINDS:
+        if not isinstance(track,dict) or set(track)-{"follow_moves"}!=({"id","kind","name","locked"}|({"audio"} if track.get("kind") in {"visual","audio"} else set()) if model["version"]==3 else {"id","kind","name","locked"} if model["version"]==2 else {"id","kind","name"}) or not isinstance(track.get("id"),str) or not TRACK_RE.fullmatch(track["id"]) or track["id"] in lookup or not isinstance(track.get("kind"),str) or track["kind"] not in KINDS:
             raise LayerTrackError("Invalid or duplicate layer track")
+        if "follow_moves" in track and track["follow_moves"] is not True:
+            raise LayerTrackError("Invalid track follow setting")
         if model["version"]>=2 and type(track.get("locked")) is not bool:
             raise LayerTrackError("Saved track locks must be booleans")
         if model["version"]==3 and model["protection_version"]==1 and track["locked"]:raise LayerTrackError("Version 1 protection cannot contain locks")
@@ -255,6 +258,18 @@ def prepare_layer_track_edit(project,payload):
                     item.setdefault("locked",False)
                     if item["kind"]!="text":item["audio"]={"gain_db":0,"muted":False}
             track["audio"]=dict(audio)
+        elif action == "layer_track_follow":
+            enabled = payload.get("follow_moves")
+            if type(enabled) is not bool:
+                raise LayerTrackError("Choose whether this track follows A/B moves")
+            if track.get("locked"):
+                raise LayerTrackError("Unlock this track before changing how it moves")
+            if track.get("follow_moves", False) == enabled:
+                return None
+            if enabled:
+                track["follow_moves"] = True
+            else:
+                track.pop("follow_moves")
         elif action=="layer_track_rename":track['name']=_name(payload.get('name'))
         elif action=="layer_track_remove":
             if any(r.get('track_id')==identity for r,k in _rows(staged)):raise LayerTrackError("Only empty tracks can be removed; move or remove their clips first")

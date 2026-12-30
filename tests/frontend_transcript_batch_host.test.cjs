@@ -712,10 +712,10 @@ for (const [name, guard, code] of [['copy', 'projectCopySourceBusy', 'project_co
     await pending;
   });
 
-test('alignment stylesheet and its approved cache remain unchanged', () => {
+test('alignment stylesheet and cache include track checkbox alignment', () => {
   const crypto = require('node:crypto');
-  assert.equal(crypto.createHash('sha256').update(fs.readFileSync('web/studio-workbench.css','utf8').replace(/\r\n/g,'\n')).digest('hex'), '6e9c8497d286cd2993bfc6b64c1f20d761d5c44f0500d7dc26c2d87057491833');
-  assert.match(fs.readFileSync('web/index.html', 'utf8'), /studio-workbench\.css\?v=20261117-urgent-alignment2/);
+  assert.equal(crypto.createHash('sha256').update(fs.readFileSync('web/studio-workbench.css','utf8').replace(/\r\n/g,'\n')).digest('hex'), '42a17a4ca143c4e4b1b004d37ae76839daa416b8388f83c9129dfc02723fbb22');
+  assert.match(fs.readFileSync('web/index.html', 'utf8'), /studio-workbench\.css\?v=20261117-urgent-alignment2-tracks23/);
 });
 
 function installActualTabRecovery(x) {
