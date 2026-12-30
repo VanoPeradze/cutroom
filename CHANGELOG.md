@@ -2,6 +2,7 @@
 
 ## 2026-12-30 | 2.2 Beta
 
+- Fixed intermittent frame corruption near a cut when stabilizing H.264 footage with threaded decoding on Windows.
 - **Find spoken clips** now checks both sides of transcript boundaries. It favors a complete answer and skips common sponsor cues. A shorter suggestion can carry a **Below target** label.
 - Read the first and last transcript lines and use **Jump to start** and **Last 4 seconds** in a single-range source review. Seeking alone never approves an edit.
 - Story AI now considers whether a Short introduces its subject and completes the thought. It prefers fewer repeated takes while preserving explicit instructions. The local comparison still uses one optional model call.

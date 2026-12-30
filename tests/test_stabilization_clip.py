@@ -10,7 +10,7 @@ import server
 from cutroom import stabilization, stabilization_assets
 from cutroom.config import load_settings
 from cutroom.sequence import editor_sequence_snapshot
-from test_media_render import pixel, samples, tone_level
+from test_media_render import samples, tone_level
 from test_stabilization_api import api, pending_copy, start
 
 
@@ -163,7 +163,15 @@ def test_real_shot_contains_only_selected_picture_and_sound(api, monkeypatch):
     assert metadata["frame_count"] == 29
     assert metadata["audio_duration"] == pytest.approx(.989, abs=.003)
     assert metadata["has_audio"] and asset["waveform"]
-    assert all(pixel(settings.ffmpeg, output, at)[1] > 190 for at in (0, .4, .93))
+    # A damaged penultimate frame can escape both the metadata check and
+    # spot seeks. Decode every center pixel in presentation order.
+    centers = subprocess.check_output([
+        settings.ffmpeg, "-nostdin", "-v", "error", "-i", str(output), "-an",
+        "-vf", "format=rgb24,crop=1:1:80:45", "-fps_mode", "passthrough",
+        "-pix_fmt", "rgb24", "-f", "rawvideo", "pipe:1",
+    ], timeout=30)
+    assert len(centers) == 29 * 3
+    assert all(green > 190 for green in centers[1::3])
     signal = samples(settings.ffmpeg, output)
     assert tone_level(signal, .3, 440) > .2 and tone_level(signal, .3, 880) < .01
     assert after["draft"] == before["draft"] and after["manual"] == before["manual"]

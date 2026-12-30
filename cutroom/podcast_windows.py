@@ -40,9 +40,13 @@ _NEW_TOPIC = re.compile(
 _RESTART = re.compile(
     r"^(?:one of the (?:things|reasons|problems)|(?:yeah[., ]+.{0,30})?hey[, ]+you know what else|"
     r"(?:but )?start with|let['’]s try something|the next thing|זה גם אחד|זה אחד הדברים|הדבר הבא)\b", re.I)
+_REPORTED = re.compile(
+    r"^(?:(?:so |then )?(?:he|she|they|i) (?:said|asked|told)|"
+    r"(?:(?:היא|הוא|אני|אז) )?(?:אומרת?|אמרתי|אמרה?|שאלתי|שאלה?) (?:לי|לו|לה))\b", re.I)
 _PROMO = re.compile(
     r"\b(?:brought to you by|(?:episode|video|show) is sponsored by|thanks to (?:our|today['’]s) sponsor|"
-    r"word from our sponsor|give a shout[ -]out to|use (?:promo |discount )?code|"
+    r"word from our sponsor|visit our sponsor|give a shout[ -]out to|use (?:the |our )?(?:promo |discount )?code|"
+    r"(?:offer|promotion|discount) (?:ends|expires)|"
     r"הפרק בחסות|בחסות חברת|תודה לנותני החסות|קוד קופון)\b", re.I)
 
 
@@ -157,6 +161,7 @@ def rank_windows(segments, brief, cancel_check=None):
         previous_question = bool(i and features[i-1][0] and not features[i-1][1])
         pending = paired = resolution = False
         first_question = None
+        reported = False
         word_count = repetitious = question_count = 0
         shifts = 0
         previous_repeat = False
@@ -184,6 +189,7 @@ def rank_windows(segments, brief, cancel_check=None):
             if question:
                 if first_question is None:
                     first_question = row["start"]
+                    reported = bool(_REPORTED.match(str(row.get('text') or '').strip()[:80]))
                 pending = not inside
                 paired |= inside
                 question_count += 1
@@ -206,8 +212,8 @@ def rank_windows(segments, brief, cancel_check=None):
             # Penalize a new exchange and recut fragments within a sentence.
             score = (1.1 * paired + .9 * (paired and starts_question)
                      + .48 * resolution + .65 * opening + .8 * closing
-                     + .28 * (next_question or gap >= .4)
-                     - .1 * max(0, question_count-2) - 1.25 * repetitious
+                     + .28 * (next_question or gap >= .4) + .45 * (paired and stop and next_question)
+                     - .1 * max(0, question_count-2) - 2.6 * repetitious
                      - .8 * features[i][4] - 1.15 * previous_question
                      - edges[i][1] - 1.55 * edges[j+1][1] - 2.15 * shifts
                      - .8 * (not opening and not closing and features[i][4])
@@ -216,11 +222,17 @@ def rank_windows(segments, brief, cancel_check=None):
                      + .22 * min(1., word_count / 18))
             if bounds["origin"] == "derived_target" and length >= bounds["minimum_seconds"]:
                 score += .84
+            # A substantial answer attached directly to its question is
+            # stronger evidence than a coincidental question in the middle.
+            if paired and starts_question and question_count == 1 and j > i and not reported:
+                score += .95 * min(1., (word_count - len(features[i][-1])) / 14)
+            if paired and not starts_question and question_count and first_question is not None:
+                score -= .7 * (first_question - start > length * .3)
             # If a question follows a short scene-setting statement, keep
             # that introduction. This also preserves reported dialogue.
             if (paired and not starts_question and opening and first_question is not None
                     and first_question - start <= min(15., length * .5)):
-                score += 1.25 + .9 * (i == 0 or features[i-1][2])
+                score += .35 + .3 * (i == 0 or features[i-1][2]) + 1.9 * reported
             if i and start - segments[i-1]["end"] >= .8:
                 score += .28
             if starts_question and i and not opening:
@@ -231,7 +243,7 @@ def rank_windows(segments, brief, cancel_check=None):
                 score += 1.
             if chapter_end and (not i or start - segments[i-1]["end"] >= .75):
                 score += 1.4
-            if i == 0 and j == len(segments)-1:
+            if i == 0 and j == len(segments)-1 and not repetitious:
                 score += 1.6
             if j+1 < len(features) and features[j+1][-1] == words:
                 score -= 1.6

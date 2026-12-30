@@ -279,7 +279,10 @@ def stabilize_video(
                     audio_message = "no audio in this source"
                 progress(.5, f"Stabilizing picture; {audio_message}")
             maxshift = min(64, max(1, int(min(width, height) * .1)))
-            expression = (f"{trim}vidstabtransform=input=transforms.trf:smoothing={smoothing}:optalgo=gauss:"
+            # Give the transform private frames. With threaded H.264 decoding
+            # FFmpeg 7.1.1 on Windows can otherwise corrupt reference pictures
+            # near a cut, even with the correct frame count and timestamps.
+            expression = (f"{trim}copy,vidstabtransform=input=transforms.trf:smoothing={smoothing}:optalgo=gauss:"
                           f"maxshift={maxshift}:maxangle=0.15:crop=black:optzoom=1:interpol=bilinear,format=yuv420p")
             audio = ["-c:a", "copy"] if copy_audio else ["-c:a", "aac", "-b:a", "192k"]
             audio_map = ["-map", "0:a:0?"] if original.get("has_audio") else ["-an"]

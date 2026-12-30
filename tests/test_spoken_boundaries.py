@@ -42,6 +42,18 @@ def test_soft_target_does_not_force_a_broken_ending(a, b):
     assert all(("1" in c["segment_ids"]) == ("2" in c["segment_ids"]) for c in clips)
 
 
+def test_direct_question_keeps_its_result_instead_of_the_previous_topic():
+    items = rows("The studio walls were painted on Tuesday.", "Why did you replace the microphone?",
+                 "It picked up every truck in the street.", "The new one only picks up my voice.")
+    assert rank_windows(items, brief(12))[0]["segment_ids"] == ["1", "2", "3"]
+
+
+def test_ad_only_excerpt_cannot_be_reassembled_around_a_sponsor_cue():
+    items = rows("This show is sponsored by Sample.", "Visit our sponsor online today.",
+                 "The offer expires tomorrow at noon.")
+    assert rank_windows(items, brief()) == []
+
+
 def test_detect_ad_and_duplicate_takes():
     text = "We finally fixed the audio."
     clips = rank_windows(rows("This episode is sponsored by Acme.", text, text, text), brief())
