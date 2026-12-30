@@ -13,6 +13,10 @@ The Edit and Clips links switch between two real December 12 screenshots. Each s
 
 The ZIP sizes describe the compressed downloads. First setup can install additional components. Local AI models are separate downloads.
 
+## 2.3 Beta · Independent tracks
+
+In Media, open Tracks and turn on Follow A/B moves for titles or video. Drag in Together mode to move those clips with the footage. Leave music off the list to keep it in place. Splitting a single imported clip now preserves its audio fade.
+
 ## 2.2 Beta · Check both ends of a clip
 
 Read the opening and closing lines before you use a clip. Choose Jump to start or Last 4 seconds, then play the recording to hear the cut. A complete answer can run shorter than your target. Check the wording when speakers interrupt each other or switch languages.
@@ -285,3 +289,7 @@ video editing stays local.
 The editor workflow is **Media → Edit → Layout → Audio → Captions → Output**.
 Green screen lives in **Edit → Effects · Green screen**; Layout contains picture
 composition, sizing and framing. Current screenshots must show this actual workflow.
+
+## Editor captures in 2.3
+
+The site copies the editor screenshot from `docs/images/readme-hero.png` during asset preparation. The editor screenshot and track detail come from the Windows beta on 30 December 2026. The demo uses two crops of [Grand Canyon South Rim at Sunset](https://commons.wikimedia.org/wiki/File:Grand_Canyon_South_Rim_at_Sunset.jpg) by Mgimelfarb (CC0), with a synthetic test tone. The Clips board capture is from 12 December 2026.

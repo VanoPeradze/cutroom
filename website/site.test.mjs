@@ -27,7 +27,7 @@ function assertLocalized(link) {
   assert.match(link[0], />[^<>]*[A-Za-z][^<>]*</, 'The default link text must be English');
 }
 
-test('the 2.2 beta uses exact Windows, shared Mac/combined and source downloads', () => {
+test('the 2.3 beta uses exact Windows, shared Mac/combined and source downloads', () => {
   const release = JSON.parse(readFileSync(new URL('./release.json', import.meta.url), 'utf8'));
   const buttons = [...html.matchAll(/<a\b[^>]*class="(?:button|[^"]* button)(?: [^"]*)?"[^>]*>/g)];
   assert.equal(buttons.length, 2);
@@ -45,9 +45,9 @@ test('the 2.2 beta uses exact Windows, shared Mac/combined and source downloads'
     assert.match(mirror[0][2], /mirror/i);
     assert.ok(linksTo(html, `/downloads/${entry.filename}.sha256`).length >= 1);
   }
-  assert.equal(release.filename, 'CUTROOM-2.2-Beta-combined-bf807cf.zip');
-  assert.equal(release.platforms.windows.filename, 'CUTROOM-2.2-Beta-Windows-bf807cf.zip');
-  assert.equal(release.platforms.mac.filename, 'CUTROOM-2.2-Beta-combined-bf807cf.zip');
+  assert.equal(release.filename, 'CUTROOM-2.3-Beta-combined-bb377c3.zip');
+  assert.equal(release.platforms.windows.filename, 'CUTROOM-2.3-Beta-Windows-bb377c3.zip');
+  assert.equal(release.platforms.mac.filename, 'CUTROOM-2.3-Beta-combined-bb377c3.zip');
   assert.equal(release.platforms.mac.filename, release.filename);
   assert.equal(release.platforms.mac.folder,'mac', 'Mac uses the shared combined archive mac folder');
   assert.equal(linksTo(html, release.url).length, 2); // Optional combined ZIP help link, separate from the Mac button.
@@ -56,13 +56,14 @@ test('the 2.2 beta uses exact Windows, shared Mac/combined and source downloads'
   assert.match(html, /Mac uses the combined ZIP\. Extract it, open mac, then run START CUTROOM\.command beside App\./);
   assert.match(region('details', 'install-help'), /The optional combined ZIP has exactly two folders: windows and mac/);
   const source = release.source_archive;
-  assert.equal(source.filename, 'SOURCE-bf807cf.zip');
+  assert.equal(source.filename, 'SOURCE-bb377c3.zip');
   for (const url of [source.url, `/downloads/${source.filename}`, `/downloads/${source.filename}.sha256`]) assert.equal(linksTo(html,url).length,1);
   assert.equal(downloadEntries(release).length,3);
-  assert.ok(html.includes('2.2 Beta · Check both ends of a clip'));
+  assert.ok(html.includes('2.3 Beta · Independent tracks'));
   const update = region('details', 'update-status');
   assert.match(update, /Preview up to three excerpts.*only when you accept one/);
   assert.match(update, /Jump to start or Last 4 seconds/);
+  assert.ok(update.includes("2.3 Beta \u00b7 Independent tracks"));
   assert.match(update, /lightweight proxies/);
   assert.match(update, /Make proxy.*on disk/);
   assert.match(update, /Make proxy.*מקום נוסף בדיסק/);
@@ -77,9 +78,9 @@ test('the 2.2 beta uses exact Windows, shared Mac/combined and source downloads'
 
 test('download metadata pins a dated release and preserves Expo mirrors and provenance', () => {
   const release = JSON.parse(readFileSync(new URL('./release.json', import.meta.url), 'utf8'));
-  assert.equal(release.github_release.tag, 'v2.2-beta-20261230-story1');
-  assert.equal(release.github_release.previous_public_tag, 'v2.1-beta-20261228-director1');
-  assert.equal(release.github_release.tag_commit, 'bf807cfe20267ae22205f30701d37e4bf5980eb3');
+  assert.equal(release.github_release.tag, 'v2.3-beta-20261230-tracks1');
+  assert.equal(release.github_release.previous_public_tag, 'v2.2-beta-20261230-story1');
+  assert.equal(release.github_release.tag_commit, 'bb377c3e693e7c375bda8c918cecfdfd633bb25b');
   assert.equal(release.github_release.package_bytes_changed, true);
   assert.equal(release.github_release.url, `${repository}/releases/tag/${release.github_release.tag}`);
   for (const entry of downloadEntries(release)) {
@@ -93,10 +94,10 @@ test('public beta retains exact automated native provenance and visible pending 
   assertPublishable(release);
   assert.equal(release.release_state,'beta');
   assert.equal(release.full_release_qualified,false);
-  assert.equal(release.source_commit,'bf807cfe20267ae22205f30701d37e4bf5980eb3');
-  assert.equal(release.github_release.tag,'v2.2-beta-20261230-story1');
-  assert.equal(release.native_validation.run_id,52770941211);
-  assert.equal(release.validated_pr_head,'9bf399c0bb95dc960415d799085775d5d72f7a6b');
+  assert.equal(release.source_commit,'bb377c3e693e7c375bda8c918cecfdfd633bb25b');
+  assert.equal(release.github_release.tag,'v2.3-beta-20261230-tracks1');
+  assert.equal(release.native_validation.run_id,52788696176);
+  assert.equal(release.validated_pr_head,'1a89393ae64d92fec5e74a597b39131c9d355022');
   assert.equal(release.native_validation.head_commit,release.validated_pr_head);
   assert.equal(release.native_validation.application_source_commit,release.source_commit);
   assert.equal(release.native_validation.transcription_run,false);
@@ -110,7 +111,7 @@ test('public beta retains exact automated native provenance and visible pending 
     assert.equal(checks.required_cases_passed,50);
     assert.equal(checks.skipped,0);
     assert.equal(checks.source_audio_and_caption_checks,'passed');
-    assert.equal(checks.job_id,architecture === 'arm64' ? 163359819127 : 163335580389);
+    assert.equal(checks.job_id,architecture === 'arm64' ? 163395999832 : 163395999199);
     for (const gate of ['fresh_app_install','missing_pip_recovery','restart_persistence']) assert.equal(checks[gate],'passed');
     assert.equal(checks.combined_archive_sha256,release.sha256);
   }
@@ -215,14 +216,14 @@ test('the concise introduction shows an authentic bilingual preview from the Dec
   lines.forEach(line => { assert.match(line[1], /data-he="[^"]*[\u0590-\u05ff]/); assert.match(line[2], /[A-Za-z]/); });
   const image = hero.match(/<img\b[^>]*id="editorImage"[^>]*>/)?.[0];
   assert.ok(image, 'The first section must show the editor');
-  assert.match(image, /src="\/assets\/cutroom-pro-rgb-20261212\.png"/);
+  assert.match(image, /src="\/assets\/cutroom-23-edit\.png"/);
   assert.match(image, /width="1920" height="1080"/);
   assert.match(image, /alt="[^"]+"/);
   assert.match(image, /data-he-alt="[^"]*[\u0590-\u05ff]/);
   assert.match(image, /fetchpriority="high"/);
-  assert.ok(region('dialog', 'imageDialog').includes('src="/assets/cutroom-pro-rgb-20261212.png"'), 'Enlargement preserves the original screenshot, without artwork framing');
-  assert.match(hero, /Real interface · 12 December 2026/);
-  assert.match(hero, /Actual editor with synthetic demo footage\./);
+  assert.ok(region('dialog', 'imageDialog').includes('src="/assets/cutroom-23-edit.png"'), 'Enlargement preserves the original screenshot, without artwork framing');
+  assert.match(hero, /Edit · 30 Dec 2026 \/ Clips · 12 Dec 2026/);
+  assert.match(hero, /Actual editor with demo footage\./);
   assert.doesNotMatch(html, /src="[^"]*showcase|<table\b/);
 });
 
@@ -454,7 +455,7 @@ test('every gallery image links to the exact same full-resolution PNG', () => {
 });
 
 test('sharing metadata uses the actual editor PNG without artwork', () => {
-  const url = 'https://cutroom-studio.expo.app/assets/cutroom-pro-rgb-20261212.png';
+  const url = 'https://cutroom-studio.expo.app/assets/cutroom-23-edit.png';
   for (const field of ['property="og:image"', 'name="twitter:image"']) assert.ok(html.includes(`${field} content="${url}"`));
   assert.match(html, /property="og:image:type" content="image\/png"/);
   assert.match(html, /property="og:image:width" content="1920"/);
@@ -504,7 +505,7 @@ test('bilingual demo controls and the original audio screenshot work without a c
 });
 
 test('gallery has progressive enhancement, original links and keyboard controls', () => {
-  assert.match(html, /<a id="expandShot" href="\/assets\/cutroom-pro-rgb-20261212\.png"/);
+  assert.match(html, /<a id="expandShot" href="\/assets\/cutroom-23-edit\.png"/);
   for (const id of ['previousImage', 'nextImage', 'originalImage', 'imageCounter']) assert.ok(html.includes(`id="${id}"`));
   assert.match(script, /event.ctrlKey \|\| event.metaKey/);
   assert.match(script, /expandedImage.src = source/);
@@ -734,7 +735,7 @@ test('screenshot dialog follows the selected original, wraps, respects modifiers
 
 test('archived supplemental views and undated AI setup are labeled honestly', () => {
   assert.match(html, /studio-ai-setup\.png/);
-  assert.match(html, /Actual editor with synthetic demo footage/);
+  assert.match(html, /Actual editor with demo footage/);
   for (const id of ['projects', 'export']) {
     const panel = html.slice(html.indexOf(`id="panel-${id}"`));
     assert.match(panel, /\?v=20261128-clips2/, 'Projects and export keep their documented original captures');
@@ -750,7 +751,7 @@ test('current release discloses archival screenshots and preserves preceding Nov
   assert.equal(release.historical_native_validation.find(row=>row.release_tag==='v1.3-beta-20261108-studio1').native_validation.run_id,42489336008);
   assert.equal(release.historical_native_validation.find(row=>row.release_tag==='v1.3-beta-20261111-gray1').native_validation.run_id,42965402773);
   const retained = JSON.parse(readFileSync(new URL('./retained-downloads.json', import.meta.url),'utf8'));
-  assert.equal(retained.length,90);
+  assert.equal(retained.length,93);
   for (const entry of retained) {
     assert.ok(new URL(entry.url).protocol==='https:');
     assert.match(entry.sha256,/^[a-f0-9]{64}$/);
@@ -798,10 +799,10 @@ test('studio finish stays local, preserves real imagery and has bounded responsi
    assert.match(clips,new RegExp(`data-workspace="${workspace}"[^>]*><img src="/assets/studio-${image}\\.png\\?v=20261128-clips2"`));
  }
  const landing=readFileSync(new URL('./public/landing.css',import.meta.url),'utf8');
- assert.match(html,/href="\/landing\.css\?v=20261230-story22"/);
+ assert.match(html,/href="\/landing\.css\?v=20261230-tracks23"/);
  assert.doesNotMatch(landing,/@import|url\(['"]?https?:/);
  assert.match(landing,/@media\s*\(prefers-reduced-motion:\s*reduce\)/);
- assert.match(html,/Real interface · 12 December 2026/);
+ assert.match(html,/Edit · 30 Dec 2026 \/ Clips · 12 Dec 2026/);
 });
 
 
@@ -892,4 +893,14 @@ test('Current Clips gallery explains manual and suggested ranges in both languag
   const panel = region('div','panel-clips');
   assert.match(html, /studio-clips\.png\?v=20261128-clips2/);
   assert.match(panel, /Manual ranges/);
+});
+
+test('2.3 shows the actual track control and explains the boundary guard in both languages', () => {
+  const follow = region('section','follow-moves');
+  assertLocalized(linksTo(region('section','download'), '#follow-moves')[0]);
+  for (const label of ['Follow A/B moves', 'Together', 'Undo', 'לפיצול', 'split it']) assert.ok(follow.includes(label));
+  const src = '/assets/cutroom-23-follow.png';
+  const data = readFileSync(new URL('./public'+src,import.meta.url));
+  assert.ok(follow.includes(src));
+  assert.deepEqual([data.readUInt32BE(16), data.readUInt32BE(20)], [279,319]);
 });

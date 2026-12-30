@@ -283,3 +283,9 @@ html[dir=rtl] .mix-level span {text-align:left}
   .caption-tour {grid-template-columns:1fr;gap:24px}
   .caption-tour .caption-intro {margin-block:16px 22px}
 }
+
+.follow-demo {display:grid;grid-template-columns:minmax(0, 1fr) minmax(230px,279px);align-items:center;gap:clamp(36px,7vw,110px);max-width:1120px}
+.follow-copy h2 {font-size:clamp(36px,4vw,60px);text-wrap:balance}
+.follow-copy > p:not(.flow-edition) {max-width:58ch;margin:20px 0 0;font-size:clamp(16px,1.2vw,19px);line-height:1.58;color:var(--dim)}
+.follow-demo figure {max-width:279px;justify-self:center}
+@media(max-width:760px){.follow-demo {grid-template-columns:minmax(0,1fr);gap:28px}}
