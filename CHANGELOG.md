@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-30 | 2.3 Beta
+
+- Choose **Follow A/B moves** separately for each editable video, audio and custom text track. Together moves carry whole clips and shift displaced ones in the same Undo step. Crossing clips get a precise split time.
+- Split or shorten an individual imported clip inside a fade while keeping the original volume curve in preview and export.
+- Improved Hebrew spoken clip suggestions around quoted speech, incomplete endings and sponsor segments.
+
 ## 2026-12-30 | 2.2 Beta
 
 - Fixed intermittent frame corruption near a cut when stabilizing H.264 footage with threaded decoding on Windows.

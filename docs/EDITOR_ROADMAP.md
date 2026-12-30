@@ -1,5 +1,9 @@
 # CUTROOM editor roadmap
 
+## 2.3 Beta
+
+Follow whole clips on selected tracks when moving A/B together. Preserve partial audio fades when splitting or trimming individual imported clips. Next, test linked editing across long sessions and collect independent ratings for spoken suggestions.
+
 ## 2.2 Beta
 
 Review the opening and ending of each spoken proposal. A stronger suggestion should need fewer manual trims, even when it covers the same highlighted moment. Next, compare first choices on new recordings with independent editor ratings, including mixed-language speech and false starts. Keep checking long sequences for sync drift.

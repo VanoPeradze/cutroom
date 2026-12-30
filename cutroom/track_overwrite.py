@@ -80,11 +80,13 @@ def remove_track_window(project, track_id, begin, end, duration, *, operation="o
             if begin - row["start"] < .08 - 1e-9:
                 raise MediaLibraryError("A retained piece would be shorter than 0.08 seconds")
             piece = {**row, "end":begin, "fade_out":0}
+            piece.pop("fade_out_curve", None)
             validate_media_clip(project, piece, duration); rows.append(piece)
         if right:
             if row["end"] - end < .08 - 1e-9:
                 raise MediaLibraryError("A retained piece would be shorter than 0.08 seconds")
             piece = {**row, "start":end, "fade_in":0}
+            piece.pop("fade_in_curve", None)
             if left:
                 piece["id"] = "media_" + uuid.uuid4().hex
             if original["kind"] == "video":

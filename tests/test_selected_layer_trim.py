@@ -85,9 +85,21 @@ def test_unfaded_static_edges_extend_without_moving_the_opposite_edge(unlocked, 
         assert (row["fade_in"], row["fade_out"]) == (old["fade_in"], old["fade_out"])
 
 
+@pytest.mark.parametrize("edge,time,field,expected", [
+    ("start", 4.1, "fade_in_curve", [.5, 1.]), ("end", 5.9, "fade_out_curve", [1., 1/3]),
+    ("start", 5.8, "fade_out_curve", [2/3, 0.]), ("end", 4.1, "fade_in_curve", [0., .5]),
+])
+def test_trim_preserves_the_visible_fade_segment(unlocked, edge, time, field, expected):
+    _, _, store, pid = unlocked
+    store.update(pid, mixed_layers)
+    response = post(unlocked, "media_trim", clip_id="media_" + "2" * 32, edge=edge, time=time)
+    assert response.status_code == 200, response.get_json()
+    row = store.load(pid)["manual"]["media_clips"][1]
+    assert row[field] == pytest.approx(expected)
+    assert row[edge] == time
+
+
 @pytest.mark.parametrize("edge,time,patch,reason", [
-    ("start", 4.1, {}, "fade"), ("end", 5.9, {}, "fade"),
-    ("start", 5.8, {}, "fade"), ("end", 4.1, {}, "fade"),
     ("start", 3., {}, "envelope"), ("end", 7., {}, "envelope"),
     ("start", 5., {"motion": "pan"}, "pan/zoom"), ("end", 5., {"motion": "zoom_in"}, "pan/zoom"),
     ("start", 2., {"fade_in": 0}, "earlier source"),

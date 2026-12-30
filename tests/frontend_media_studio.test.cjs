@@ -870,3 +870,12 @@ test('sound clocks preserve contiguous cuts but jump immediately at a short remo
   roll(2.9,jump,true);
   assert.equal(seeks.length,4,'an explicit seek can supersede one in progress');
 });
+
+test('partial ramps keep their original level through a second cut', () => {
+  const {clipEnvelope} = load();
+  assert.equal(clipEnvelope({start:1,end:2,fade_out:1,fade_out_curve:[.5,0]},1),.5);
+  const left = {start:0,end:1,fade_in:1,fade_in_curve:[0,.5]};
+  const right = {start:1,end:4,fade_in:1,fade_in_curve:[.5,1],fade_out:1,fade_out_curve:[1,.25]};
+  for (const [time, level] of [[0,0],[.5,.25],[1,.5],[1.5,.75],[2,1],[3,1],[3.5,.625],[4,0]])
+    assert.equal(clipEnvelope(time < 1 ? left : right, time), level);
+});

@@ -1,6 +1,8 @@
 # Beta status and limitations
 
-## 2.2 Beta | December 2026
+## 2.3 Beta | December 2026
+
+**Moving between versions.** Make a project copy before using Follow A/B moves or cutting through an audio fade. Earlier releases may reject the new track settings and partial fades. Group and insert operations can still require a cut outside a fade.
 
 **Check the ends.** For one recording with local transcription, use **Find spoken clips** to compare excerpts. Read the first and last lines and listen at both ends before applying a clip. A shorter clip may be marked **Below target**. Automatic punctuation, interruptions and changes of subject can still hide a missing word.
 

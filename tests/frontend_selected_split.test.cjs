@@ -87,7 +87,7 @@ test('selected layer split ignores source-only locks while toolbar explains its 
 test('native split point is aligned to output frames before policy and API dispatch',async()=>{
  const {run}=layers();run('state.project.settings.fps=24;state.timeline.playhead=3.02;');await run('splitTimelineSelection()');assert.equal(run('requests[0].body.time'),3);
 });
-for(const [patch,reason] of [[{motion:'pan'},/pan\/zoom/],[{motion:'zoom_in'},/pan\/zoom/],[{fade_in:2.1},/fade/],[{fade_out:2.1},/fade/],[{start:2.94},/0\.08/],[{end:3.06},/0\.08/]])test(`all native split paths block unsafe ${JSON.stringify(patch)}`,async()=>{
+for(const [patch,reason] of [[{motion:'pan'},/pan\/zoom/],[{motion:'zoom_in'},/pan\/zoom/],[{start:2.94},/0\.08/],[{end:3.06},/0\.08/]])test(`all native split paths block unsafe ${JSON.stringify(patch)}`,async()=>{
  const {run}=layers();run(`Object.assign(state.project.manual.media_clips[0],${JSON.stringify(patch)});`);
  assert.match(run('layerSplitIssue("media_a",3)'),reason);assert.equal(await run('applyManualEdit("media_split",{clip_id:"media_a",time:3})'),null);assert.equal(run('requests.length'),0);
 });
@@ -132,7 +132,7 @@ test('split revision conflict fetches latest exactly once and never retries old 
 test('seek/playback uses identical layer readiness and never re-enables an unsafe split or obeys unrelated A/B gaps',()=>{
  const {run,nodes}=layers();run(`state.timeline.canSplitAt=()=>false;state.trackProtection={lockedNames:()=>['A'],render(){}};publishPreviewPlayhead(3,3);`);assert.equal(nodes.get('manualSplit').disabled,false);
  run(`state.project.manual.media_clips[0].motion='pan';publishPreviewPlayhead(3,3);`);assert.equal(nodes.get('manualSplit').disabled,true);assert.match(nodes.get('manualSplit').title,/pan\/zoom/);
- run(`state.project.manual.media_clips[0].motion='none';state.project.manual.media_clips[0].fade_in=.5;publishPreviewPlayhead(1.2,1.2);`);assert.equal(nodes.get('manualSplit').disabled,true);assert.match(nodes.get('manualSplit').title,/fade/);
+ run(`state.project.manual.media_clips[0].motion='none';state.project.manual.media_clips[0].fade_in=.5;publishPreviewPlayhead(1.2,1.2);`);assert.equal(nodes.get('manualSplit').disabled,false);
  run(`publishPreviewPlayhead(2,2);`);assert.equal(nodes.get('manualSplit').disabled,false);
  run(`state.timeline.mediaSelection=null;publishPreviewPlayhead(2,2);`);assert.equal(nodes.get('manualSplit').disabled,true);assert.match(nodes.get('manualSplit').title,/locked/);
 });
@@ -177,4 +177,12 @@ for(const fps of [24,30,60])test('Old stored title frame accepted only for exact
     if(!text)right.source_start=z+delta-3;return [{id:'project',revision:3,settings:{fps},editor_sequence:{duration:9},draft:{status:'ready'},assets:{asset:{id:'asset',kind:'video',duration:9,status:'ready'}},manual:{text_clips:text?[left,right]:[],media_clips:text?[]:[left,right]}},[a,b]];};
   for(const t of ['plain','lower_third','callout','highlight']){const x=make('title',t),plan=planGroupJoin(...x);assert.equal(plan.issue,'');assert.equal(plan.seam,z);assert.equal(plan.frame,frame);}
   for(const x of [make('title','chapter'),make('caption','plain'),make('video',null),make('title','plain',1e-7)])assert.ok(planGroupJoin(...x).issue);
+});
+
+test('an individual cut is allowed inside either audio ramp',()=>{
+  const {run}=layers();
+  for (const field of ['fade_in','fade_out']) {
+    run('Object.assign(state.project.manual.media_clips[0],{fade_in:0,fade_out:0,'+field+':2.1});');
+    assert.equal(run('layerSplitIssue("media_a",3)'),'');
+  }
 });

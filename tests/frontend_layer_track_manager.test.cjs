@@ -95,3 +95,19 @@ test('manager Unlock recovery fails closed on in-flight, throwing or malformed h
 function focusRecoveryFixture(){const f=fixture(true),n=lockInput(f),listeners=new Map();f.doc.body={};f.doc.addEventListener=(type,fn)=>listeners.set(type,fn);f.doc.removeEventListener=type=>listeners.delete(type);n.isConnected=true;n.getClientRects=()=>[{}];n.focus();let resolve;f.action=()=>new Promise(r=>resolve=r);n.checked=true;n.emit('change');f.doc.activeElement=f.doc.body;return {f,n,listeners,finish:async()=>{protect(f);f.project.revision++;resolve(f.project);await tick()}};}
 test('manager keyboard protection restores only its lost-to-body origin after pending disable',async()=>{const {f,n,listeners,finish}=focusRecoveryFixture();await finish();assert.equal(f.doc.activeElement,n);assert.equal(listeners.size,0)});
 for(const mode of ['newFocus','pointer','Tab','hidden','destroy','project'])test('manager pending protection never steals focus after '+mode,async()=>{const {f,n,listeners,finish}=focusRecoveryFixture();const other={};if(mode==='newFocus')f.doc.activeElement=other;else if(mode==='pointer')listeners.get('pointerdown')({type:'pointerdown',target:f.doc.body});else if(mode==='Tab')listeners.get('keydown')({type:'keydown',key:'Tab',target:f.doc.body});else if(mode==='hidden')n.getClientRects=()=>[];else if(mode==='destroy')f.manager.destroy();else{f.project={...f.project,id:'other'};f.manager.sync()}await finish();assert.notEqual(f.doc.activeElement,n);assert.equal(listeners.size,0)});
+
+test('follow moves opts in, rolls back to saved values while pending and respects protection',async()=>{
+  const f=fixture(true),id=t(1).id,n=f.all(f.row(id)).find(node=>node.dataset.trackFollow===id);
+  assert.equal(n.checked,false);
+  assert.match(n.attrs['aria-label'],/Follow A.B moves on track Track 1/);
+  let resolve;
+  f.action=()=>new Promise(r=>resolve=r);
+  n.checked=true;n.emit('change');
+  assert.equal(n.checked,false);assert.equal(n.disabled,true);
+  assert.deepEqual(f.calls,[{type:'layer_track_follow',payload:{track_id:id,follow_moves:true}}]);
+  f.project.manual.layer_tracks.tracks[0].follow_moves=true;
+  f.project.revision++;resolve(f.project);await tick();
+  assert.equal(n.checked,true);assert.equal(n.disabled,false);
+  protect(f);f.manager.sync();
+  assert.equal(n.checked,true);assert.equal(n.disabled,true);
+});

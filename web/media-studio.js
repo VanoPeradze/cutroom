@@ -27,8 +27,15 @@ export function stillContainMatte(item,asset,clip,motion) {
 export function clipEnvelope(clip, time) {
   const elapsed = time - clip.start, remaining = clip.end - time;
   if (elapsed < 0 || remaining <= 0 || clip.muted || clip.enabled === false) return 0;
-  return Math.min(1, clip.fade_in > 0 ? elapsed / clip.fade_in : 1,
-    clip.fade_out > 0 ? remaining / clip.fade_out : 1);
+  if (elapsed < clip.fade_in) {
+    const [a,b] = clip.fade_in_curve || [0,1];
+    return a + (b-a) * elapsed / clip.fade_in;
+  }
+  if (clip.fade_out > 0 && remaining <= clip.fade_out + 1e-9) {
+    const [a,b] = clip.fade_out_curve || [1,0];
+    return b + (a-b) * Math.min(1, remaining / clip.fade_out);
+  }
+  return 1;
 }
 
 export function mediaGain(clip, mixer, time, trackLevel = null) {

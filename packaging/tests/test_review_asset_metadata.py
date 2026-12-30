@@ -145,15 +145,18 @@ class ReviewAssetMetadataTests(unittest.TestCase):
     def test_22_beta_metadata_accepts_only_matching_pinned_names(self) -> None:
         self.check_pinned_names("2.2")
 
+    def test_23_beta_metadata_accepts_only_matching_pinned_names(self) -> None:
+        self.check_pinned_names("2.3")
+
     def test_mixed_pinned_beta_versions_are_rejected(self) -> None:
         self.record["windows"]["build_id"] = "CUTROOM-1.3-beta-20261025"
         with self.assertRaisesRegex(ValueError, "versions differ"):
             self.validate()
 
     def test_unsupported_or_malformed_pinned_beta_version_is_rejected(self) -> None:
-        for build_id in ("CUTROOM-2.3-beta-20261228", "CUTROOM-1.10-beta-20261025", "CUTROOM-1.3-beta-", "CUTROOM-1.3-beta-20261025\n",
+        for build_id in ("CUTROOM-2.4-beta-20261228", "CUTROOM-1.10-beta-20261025", "CUTROOM-1.3-beta-", "CUTROOM-1.3-beta-20261025\n",
                          "CUTROOM-1.3-Beta-20261025", "CUTROOM-1.3-beta-../unsafe", True):
-            with self.subTest(build_id=build_id), self.assertRaisesRegex(ValueError, r"pinned 1\.2 through 2\.2"):
+            with self.subTest(build_id=build_id), self.assertRaisesRegex(ValueError, r"pinned 1\.2 through 2\.3"):
                 self.record["windows"]["build_id"] = build_id
                 self.validate()
 

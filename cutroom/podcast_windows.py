@@ -43,11 +43,34 @@ _RESTART = re.compile(
 _REPORTED = re.compile(
     r"^(?:(?:so |then )?(?:he|she|they|i) (?:said|asked|told)|"
     r"(?:(?:היא|הוא|אני|אז) )?(?:אומרת?|אמרתי|אמרה?|שאלתי|שאלה?) (?:לי|לו|לה))\b", re.I)
+# A narrator can quote a question partway through a sentence. Require a
+# speech verb and a separator before the quoted words. A direct question
+# like "Who asked for a refund?" must retain its own opening.
+_QUOTE_INTRO = re.compile(
+    r"\b(?:asks?|asked|asking|said|says?|saying|called out|wondered|"
+    r"ו?(?:שואל(?:ת|ים|ות)?|שאל(?:תי|ה|ו)?|אמר(?:תי|ה|ו)?|אומר(?:ת|ים|ות)?))\b"
+    r'[^?!.,:؟]{0,42}[,:"“״]\s*\S', re.I)
+_SUSPENDED = re.compile(
+    r"\b(?:maybe|approximately|roughly|just over|almost|more than|less than|as you|"
+    r"אולי|בערך|כמעט|יותר מ|פחות מ|בסביבות|למעלה מ|כ־)$", re.I)
+# Production chatter can itself contain a perfectly formed question and
+# answer. Keep it available, but prefer the actual interview when possible.
+_HOUSEKEEPING = re.compile(
+    r"^(?:are we (?:live|on (?:the )?air|recording)|can you hear me|"
+    r"(?:when|what time) (?:is|does) (?:our |the )?next (?:show|episode|stream)|"
+    r"(?:we['’]ll |we will )?be (?:right )?back after|(?:like and |please )?subscribe to|"
+    r"אנחנו (?:באוויר|בשידור|מקליטים)|שומעים אותי|מתי (?:עולה |יוצא )?הפרק הבא|"
+    r"נחזור (?:אחרי|לאחר|אליכם|למאזינים)|(?:תירשמו|הירשמו) לערוץ)\b", re.I)
 _PROMO = re.compile(
-    r"\b(?:brought to you by|(?:episode|video|show) is sponsored by|thanks to (?:our|today['’]s) sponsor|"
-    r"word from our sponsor|visit our sponsor|give a shout[ -]out to|use (?:the |our )?(?:promo |discount )?code|"
+    r"\b(?:brought to you by|(?:episode|video|show|podcast|segment) (?:is |was )?sponsored by|"
+    r"thanks to (?:our|today['’]s) sponsor|word from our sponsor|visit our sponsor|give a shout[ -]out to|"
+    r"(?:use|enter|apply) (?:the |our |my )?(?:promo |coupon |discount )code|"
+    r"""(?:use|enter|apply) (?:the |our |my )?code ['"“]?(?:"""
+    r"""[\w-]{2,24}['"”]? (?:at checkout|for (?:a discount|free|\d+)|to (?:get|save))|(?-i:[A-Z0-9]{3,24}))|"""
     r"(?:offer|promotion|discount) (?:ends|expires)|"
-    r"הפרק בחסות|בחסות חברת|תודה לנותני החסות|קוד קופון)\b", re.I)
+    r"(?:הפרק|הסרטון|המשדר|הפודקאסט|התוכנית|התכנית)(?: הזה| הזאת| היום)? (?:מוגש(?:ת)? )?בחסות|"
+    r"(?:מוגש|מוגשת|מובא|מובאת) בחסות|בחסות חברת|תודה לנותני החסות|"
+    r"(?:הזינו|הקלידו|השתמשו) (?:את ה?|ב)?קוד ה?(?:קופון|הנחה)|קוד קופון)\b", re.I)
 
 
 def _boundary(left, right, before, after):
@@ -58,6 +81,8 @@ def _boundary(left, right, before, after):
     topic = bool(_NEW_TOPIC.match(b))
     if gap > 3 or topic or before[6] or after[6]:
         return False, 0., topic
+    if before[3] and not after[0] and _SUSPENDED.search(a):
+        return True, 0., False
     # A speech restart may close a clause even when the recognizer left
     # a comma or no punctuation at all. Keep the new setup with its payoff.
     if (_RESTART.match(b) and not before[0] and not _BRIDGE.search(a)
@@ -105,7 +130,11 @@ def _features(row):
     qmark = max(text.rfind("?"), text.rfind("؟"))
     inside = qmark >= 0 and len(_WORDS.findall(text[qmark+1:])) >= 3
     question = qmark >= 0 or (bool(_QUESTION.match(text)) and not text.endswith((".", ",", "!")))
-    return (question, inside, bool(_END.search(text)), bool(_INCOMPLETE.search(text) or _BRIDGE.search(text)),
+    # A speaker may pause for a number or estimate. Even a long pause
+    # doesn't turn "it took roughly" into an ending. Keep "Maybe." intact.
+    unfinished = (_INCOMPLETE.search(text) or _BRIDGE.search(text)
+                  or (len(words) > 1 and _SUSPENDED.search(text)))
+    return (question, inside, bool(_END.search(text)), bool(unfinished),
             bool(_FOLLOW_ON.match(text)), bool(_OUTCOME.search(text)),
             not words or bool(_NOISE.fullmatch(text)), words)
 
@@ -138,12 +167,29 @@ def rank_windows(segments, brief, cancel_check=None):
     fps = brief.get("fps") or 30
     edges = [(False, 0., False)]
     promos = []
+    last_promo = None
+    reported_questions = []
+    housekeeping = []
     for k, row in enumerate(segments):
         if cancel_check and k % 64 == 0:
             cancel_check()
         if k:
             edges.append(_boundary(segments[k-1], row, features[k-1], features[k]))
-        promos.append(bool(_PROMO.search(str(row.get("text") or "")[:4096])))
+            if edges[k][2] or row["start"] - segments[k-1]["end"] >= 1.5:
+                last_promo = None
+        text = str(row.get("text") or "").strip()[:4096]
+        housekeeping.append(bool(_HOUSEKEEPING.match(text)))
+        reported_questions.append(features[k][0] and bool(
+            _REPORTED.match(text[:80]) or (not _QUESTION.match(text) and _QUOTE_INTRO.search(text[:160]))))
+        promos.append(bool(_PROMO.search(text)))
+        if promos[k]:
+            # Do not nominate an isolated sales pitch between the sponsor
+            # credit and a coupon. Never extend a lone cue to adjacent speech.
+            if (last_promo is not None and k - last_promo <= 5
+                    and row["start"] - segments[last_promo]["end"] <= 20):
+                for index in range(last_promo + 1, k):
+                    promos[index] = True
+            last_promo = k
     edges.append((False, 0., False))
     choices = []
     for i, first in enumerate(segments):
@@ -164,6 +210,7 @@ def rank_windows(segments, brief, cancel_check=None):
         reported = False
         word_count = repetitious = question_count = 0
         shifts = 0
+        off_topic = False
         previous_repeat = False
         best = None
         for j in range(i, min(i + 96, len(segments))):
@@ -174,6 +221,7 @@ def rank_windows(segments, brief, cancel_check=None):
             question, inside, stop, unfinished, _, outcome, noise, words = features[j]
             if noise or promos[j] or (j > i and edges[j][2] and not bounds["explicit"]):
                 break
+            off_topic |= housekeeping[j]
             # Do not borrow another interview question to fill the duration.
             if j > i and question and paired and not pending and features[j-1][2] and starts_question:
                 shifts += 1
@@ -189,7 +237,7 @@ def rank_windows(segments, brief, cancel_check=None):
             if question:
                 if first_question is None:
                     first_question = row["start"]
-                    reported = bool(_REPORTED.match(str(row.get('text') or '').strip()[:80]))
+                    reported = reported_questions[j]
                 pending = not inside
                 paired |= inside
                 question_count += 1
@@ -213,7 +261,7 @@ def rank_windows(segments, brief, cancel_check=None):
             score = (1.1 * paired + .9 * (paired and starts_question)
                      + .48 * resolution + .65 * opening + .8 * closing
                      + .28 * (next_question or gap >= .4) + .45 * (paired and stop and next_question)
-                     - .1 * max(0, question_count-2) - 2.6 * repetitious
+                     - .1 * max(0, question_count-2) - 2.6 * repetitious - 1.8 * off_topic
                      - .8 * features[i][4] - 1.15 * previous_question
                      - edges[i][1] - 1.55 * edges[j+1][1] - 2.15 * shifts
                      - .8 * (not opening and not closing and features[i][4])

@@ -79,6 +79,8 @@ def _pieces(project, row, seam, duration, right_id):
         if before < row["fade_in"] - 1e-9 or after < row["fade_out"] - 1e-9:
             raise LayerSelectionError("The playhead is inside a selected media audio fade")
         left["fade_out"] = right["fade_in"] = 0
+        left.pop("fade_out_curve", None)
+        right.pop("fade_in_curve", None)
         if asset["kind"] != "image":
             right["source_start"] = _ns(row["source_start"] + before)
         if asset["kind"] == "video" and not row.get("audio_only"):

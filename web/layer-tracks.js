@@ -33,6 +33,10 @@ export function layerTrackState(project) {
   const tracks = new Map();
   for (const track of model.tracks) {
     const keys = ['id', 'kind', 'name', ...(model.version >= 2 ? ['locked'] : []), ...(model.version === 3 && track?.kind !== 'text' ? ['audio'] : [])];
+    if (Object.hasOwn(track || {}, 'follow_moves')) {
+      if (track.follow_moves !== true) return fail('Invalid track follow setting. Reload the project.');
+      keys.push('follow_moves');
+    }
     if (!exactKeys(track, keys) || model.version >= 2 && typeof track.locked !== 'boolean'
       || model.version === 3 && (model.protection_version === 1 && track.locked || track.kind !== 'text'
         && (!exactKeys(track.audio, ['gain_db', 'muted']) || !Number.isFinite(track.audio.gain_db)
@@ -292,7 +296,7 @@ function mutationIssue(project, action, payload, state) {
   const rows = layerRows(project), lockedRows = rows.filter(row => byTrack.get(row.track_id)?.locked === true);
   const deny = row => row ? lockReason(byTrack.get(row.track_id)) : '';
   if (['layer_track_audio','layer_track_lock','layer_track_rename','layer_track_add','layer_tracks_enable'].includes(action)) return '';
-  if (action === 'layer_track_remove') return byTrack.get(payload.track_id)?.locked ? lockReason(byTrack.get(payload.track_id)) : '';
+  if (['layer_track_remove', 'layer_track_follow'].includes(action)) return byTrack.get(payload.track_id)?.locked ? lockReason(byTrack.get(payload.track_id)) : '';
   if (action === 'layer_track_reorder') {
     const track = byTrack.get(payload.track_id); if (!track) return '';
     const same = tracks.filter(row => row.kind === track.kind), old = same.indexOf(track);
