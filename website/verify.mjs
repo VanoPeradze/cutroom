@@ -29,19 +29,19 @@ for (const filename of pageFiles) {
 const release = JSON.parse(readFileSync(resolve(root,'release.json'),'utf8'));
 const zip = release.filename;
 assert.match(zip, /^CUTROOM-[A-Za-z0-9.-]+\.zip$/, 'Unsafe release filename');
-assert.equal(release.version, '2.2-beta');
-assert.equal(release.label, '2.2 Beta');
+assert.equal(release.version, '2.3-beta');
+assert.equal(release.label, '2.3 Beta');
 assert.equal(release.layout, 'windows-mac-folders-v1');
 assert.ok(html.includes('Double-click START CUTROOM.bat'), 'The page must explain the single download launcher');
-assert.equal(JSON.parse(readFileSync(resolve(root,'package.json'),'utf8')).version, '2.2.0-beta');
-assert.ok(html.includes('WINDOWS + MAC · 2.2 BETA'), 'The download must display both platforms and 2.2 Beta');
+assert.equal(JSON.parse(readFileSync(resolve(root,'package.json'),'utf8')).version, '2.3.0-beta');
+assert.ok(html.includes('WINDOWS + MAC · 2.3 BETA'), 'The download must display both platforms and 2.3 Beta');
 assertPublishable(release);
 assert.equal(release.release_state, 'beta');
-assert.equal(release.source_commit, 'bf807cfe20267ae22205f30701d37e4bf5980eb3');
-assert.equal(release.filename, 'CUTROOM-2.2-Beta-combined-bf807cf.zip');
-assert.equal(release.platforms.windows.filename, 'CUTROOM-2.2-Beta-Windows-bf807cf.zip');
-assert.equal(release.platforms.mac.filename, 'CUTROOM-2.2-Beta-combined-bf807cf.zip');
-assert.equal(release.source_archive.filename, 'SOURCE-bf807cf.zip');
+assert.equal(release.source_commit, 'bb377c3e693e7c375bda8c918cecfdfd633bb25b');
+assert.equal(release.filename, 'CUTROOM-2.3-Beta-combined-bb377c3.zip');
+assert.equal(release.platforms.windows.filename, 'CUTROOM-2.3-Beta-Windows-bb377c3.zip');
+assert.equal(release.platforms.mac.filename, 'CUTROOM-2.3-Beta-combined-bb377c3.zip');
+assert.equal(release.source_archive.filename, 'SOURCE-bb377c3.zip');
 assert.equal(downloadEntries(release).length,3,'Three exact public archives must be prepared');
 assert.equal(release.platforms.mac.filename, release.filename);
 assert.equal(release.platforms.mac.folder,'mac','Mac uses the shared combined archive mac folder');
@@ -53,12 +53,13 @@ assert.ok(html.includes('/downloads/'+zip+'.sha256"'), 'The checksum link must m
 assert.ok(!html.includes('5.6.1'), 'Stale application version on the public page');
 assert.match(release.sha256, /^[a-f0-9]{64}$/);
 assert.ok(Number.isSafeInteger(release.bytes) && release.bytes > 0);
-assert.equal(release.github_release.tag, 'v2.2-beta-20261230-story1');
-assert.equal(release.github_release.previous_public_tag, 'v2.1-beta-20261228-director1');
-assert.equal(release.github_release.tag_commit, 'bf807cfe20267ae22205f30701d37e4bf5980eb3');
+assert.equal(release.github_release.tag, 'v2.3-beta-20261230-tracks1');
+assert.equal(release.github_release.previous_public_tag, 'v2.2-beta-20261230-story1');
+assert.equal(release.github_release.tag_commit, 'bb377c3e693e7c375bda8c918cecfdfd633bb25b');
 const releaseBase = `https://github.com/VanoPeradze/cutroom/releases/download/${release.github_release.tag}/`;
 const retained = JSON.parse(readFileSync(resolve(root,'retained-downloads.json'),'utf8'));
 const retainedTags = new Map([
+  ...["CUTROOM-2.2-Beta-Windows-bf807cf.zip", "CUTROOM-2.2-Beta-combined-bf807cf.zip", "SOURCE-bf807cf.zip"].map(filename=>[filename,'v2.2-beta-20261230-story1']),
   ...["CUTROOM-2.1-Beta-Windows-44440cb.zip", "CUTROOM-2.1-Beta-combined-44440cb.zip", "SOURCE-44440cb.zip"].map(filename=>[filename,'v2.1-beta-20261228-director1']),
   ...["CUTROOM-2.0-Beta-Windows-d092c85.zip", "CUTROOM-2.0-Beta-combined-d092c85.zip", "SOURCE-d092c85.zip"].map(filename=>[filename,'v2.0-beta-20261222-review1']),
   ...["CUTROOM-1.9-Beta-Windows-67407b9.zip", "CUTROOM-1.9-Beta-combined-67407b9.zip", "SOURCE-67407b9.zip"].map(filename=>[filename,'v1.9-beta-20261221-captions1']),
@@ -100,7 +101,7 @@ const retainedTags = new Map([
   ...['CUTROOM-1.2-Beta-Windows-review-fe35453.zip','CUTROOM-1.2-Beta-combined-review-fe35453.zip','SOURCE-fe35453.zip'].map(filename=>[filename,'v1.2-beta-20261018']),
   ...['CUTROOM-1.2-Beta-20261019.zip','CUTROOM-1.2-Beta-Windows-20261019.zip','CUTROOM-1.2-Beta-Mac-20261019.zip','SOURCE-20261019.zip'].map(filename=>[filename,'v1.2-beta-20261019']),
 ]);
-assert.deepEqual(retained.map(entry=>entry.filename).sort(),[...retainedTags.keys()].sort(),'Preserve all 90 historical archives including the preceding live website downloads');
+assert.deepEqual(retained.map(entry=>entry.filename).sort(),[...retainedTags.keys()].sort(),'Preserve all 93 historical archives including the preceding live website downloads');
 uniqueDownloadEntries([...downloadEntries(release), ...retained]);
 for (const entry of downloadEntries(release)) {
   assert.equal(entry.url, releaseBase + entry.filename);
@@ -115,7 +116,7 @@ for (const entry of downloadEntries(release)) {
   assert.equal(sidecar[1], entry.filename);
 }
 for (const entry of retained) {
-  if (/4a9a5d9|ba67003|e9b6997|cdd1e83|cdbf6a8|c857aaa|7904a45|1f4b8bf|92f0ac3|952e9de|f282eaf|ddeb738|2b43dcd|67407b9|d092c85|44440cb/.test(entry.filename)) {
+  if (/4a9a5d9|ba67003|e9b6997|cdd1e83|cdbf6a8|c857aaa|7904a45|1f4b8bf|92f0ac3|952e9de|f282eaf|ddeb738|2b43dcd|67407b9|d092c85|44440cb|bf807cf/.test(entry.filename)) {
     assert.equal(entry.url, `https://github.com/VanoPeradze/cutroom/releases/download/${retainedTags.get(entry.filename)}/${entry.filename}`);
     assert.deepEqual(entry.mirrors,[`https://cutroom-studio.expo.app/downloads/${entry.filename}`]);
   } else {

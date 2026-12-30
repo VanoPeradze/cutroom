@@ -8,6 +8,7 @@ const assets = [
   ['docs/images/welcome.png', 'website/public/assets/welcome.png'],
   ['docs/images/editor.png', 'website/public/assets/editor.png'],
   ['docs/images/ai-options.png', 'website/public/assets/ai-options.png'],
+  ['docs/images/readme-hero.png', 'website/public/assets/cutroom-23-edit.png'],
   ...['home', 'media', 'edit', 'layout', 'audio', 'captions', 'output', 'projects', 'export-dialog', 'clips', 'ai-setup', 'youtube-style', 'style-families'].map(name => [
     `docs/images/readme/studio-${name}-20261128.png`, `website/public/assets/studio-${name}.png`,
   ]),
