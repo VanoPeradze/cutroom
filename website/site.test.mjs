@@ -45,9 +45,9 @@ test('the 2.3 beta uses exact Windows, shared Mac/combined and source downloads'
     assert.match(mirror[0][2], /mirror/i);
     assert.ok(linksTo(html, `/downloads/${entry.filename}.sha256`).length >= 1);
   }
-  assert.equal(release.filename, 'CUTROOM-2.3-Beta-combined-bb377c3.zip');
-  assert.equal(release.platforms.windows.filename, 'CUTROOM-2.3-Beta-Windows-bb377c3.zip');
-  assert.equal(release.platforms.mac.filename, 'CUTROOM-2.3-Beta-combined-bb377c3.zip');
+  assert.equal(release.filename, 'CUTROOM-2.3-Beta-combined-a1c8a8a.zip');
+  assert.equal(release.platforms.windows.filename, 'CUTROOM-2.3-Beta-Windows-a1c8a8a.zip');
+  assert.equal(release.platforms.mac.filename, 'CUTROOM-2.3-Beta-combined-a1c8a8a.zip');
   assert.equal(release.platforms.mac.filename, release.filename);
   assert.equal(release.platforms.mac.folder,'mac', 'Mac uses the shared combined archive mac folder');
   assert.equal(linksTo(html, release.url).length, 2); // Optional combined ZIP help link, separate from the Mac button.
@@ -56,7 +56,7 @@ test('the 2.3 beta uses exact Windows, shared Mac/combined and source downloads'
   assert.match(html, /Mac uses the combined ZIP\. Extract it, open mac, then run START CUTROOM\.command beside App\./);
   assert.match(region('details', 'install-help'), /The optional combined ZIP has exactly two folders: windows and mac/);
   const source = release.source_archive;
-  assert.equal(source.filename, 'SOURCE-bb377c3.zip');
+  assert.equal(source.filename, 'SOURCE-a1c8a8a.zip');
   for (const url of [source.url, `/downloads/${source.filename}`, `/downloads/${source.filename}.sha256`]) assert.equal(linksTo(html,url).length,1);
   assert.equal(downloadEntries(release).length,3);
   assert.ok(html.includes('2.3 Beta · Independent tracks'));
@@ -78,9 +78,9 @@ test('the 2.3 beta uses exact Windows, shared Mac/combined and source downloads'
 
 test('download metadata pins a dated release and preserves Expo mirrors and provenance', () => {
   const release = JSON.parse(readFileSync(new URL('./release.json', import.meta.url), 'utf8'));
-  assert.equal(release.github_release.tag, 'v2.3-beta-20261230-tracks1');
-  assert.equal(release.github_release.previous_public_tag, 'v2.2-beta-20261230-story1');
-  assert.equal(release.github_release.tag_commit, 'bb377c3e693e7c375bda8c918cecfdfd633bb25b');
+  assert.equal(release.github_release.tag, 'v2.3-beta-20261231-studio1');
+  assert.equal(release.github_release.previous_public_tag, 'v2.3-beta-20261230-tracks1');
+  assert.equal(release.github_release.tag_commit, 'a1c8a8a5bf564ee5b045db07c85226be6e03355c');
   assert.equal(release.github_release.package_bytes_changed, true);
   assert.equal(release.github_release.url, `${repository}/releases/tag/${release.github_release.tag}`);
   for (const entry of downloadEntries(release)) {
@@ -94,10 +94,10 @@ test('public beta retains exact automated native provenance and visible pending 
   assertPublishable(release);
   assert.equal(release.release_state,'beta');
   assert.equal(release.full_release_qualified,false);
-  assert.equal(release.source_commit,'bb377c3e693e7c375bda8c918cecfdfd633bb25b');
-  assert.equal(release.github_release.tag,'v2.3-beta-20261230-tracks1');
-  assert.equal(release.native_validation.run_id,52788696176);
-  assert.equal(release.validated_pr_head,'1a89393ae64d92fec5e74a597b39131c9d355022');
+  assert.equal(release.source_commit,'a1c8a8a5bf564ee5b045db07c85226be6e03355c');
+  assert.equal(release.github_release.tag,'v2.3-beta-20261231-studio1');
+  assert.equal(release.native_validation.run_id,52915790240);
+  assert.equal(release.validated_pr_head,'f3f25218b1c014026d2d1bfbc24a3add1a32354a');
   assert.equal(release.native_validation.head_commit,release.validated_pr_head);
   assert.equal(release.native_validation.application_source_commit,release.source_commit);
   assert.equal(release.native_validation.transcription_run,false);
@@ -111,7 +111,7 @@ test('public beta retains exact automated native provenance and visible pending 
     assert.equal(checks.required_cases_passed,50);
     assert.equal(checks.skipped,0);
     assert.equal(checks.source_audio_and_caption_checks,'passed');
-    assert.equal(checks.job_id,architecture === 'arm64' ? 163395999832 : 163395999199);
+    assert.equal(checks.job_id,architecture === 'arm64' ? 163823857053 : 163823856771);
     for (const gate of ['fresh_app_install','missing_pip_recovery','restart_persistence']) assert.equal(checks[gate],'passed');
     assert.equal(checks.combined_archive_sha256,release.sha256);
   }
@@ -751,7 +751,7 @@ test('current release discloses archival screenshots and preserves preceding Nov
   assert.equal(release.historical_native_validation.find(row=>row.release_tag==='v1.3-beta-20261108-studio1').native_validation.run_id,42489336008);
   assert.equal(release.historical_native_validation.find(row=>row.release_tag==='v1.3-beta-20261111-gray1').native_validation.run_id,42965402773);
   const retained = JSON.parse(readFileSync(new URL('./retained-downloads.json', import.meta.url),'utf8'));
-  assert.equal(retained.length,93);
+  assert.equal(retained.length,96);
   for (const entry of retained) {
     assert.ok(new URL(entry.url).protocol==='https:');
     assert.match(entry.sha256,/^[a-f0-9]{64}$/);
@@ -862,8 +862,8 @@ test('the new editor release copy is bilingual and clearly dated', () => {
   assert.ok(note);
   assert.match(note[1], /[\u0590-\u05ff]/);
   for(const text of ['transcript edits','animated captions','vertical copies','FCPXML or EDL']) assert.ok(note[2].includes(text), text);
-  assert.match(html,/Beta build · 30 December 2026/);
-  assert.match(html,/Beta release notes - build 30 December 2026/);
+  assert.match(html,/Beta build · 31 December 2026/);
+  assert.match(html,/Beta release notes - build 31 December 2026/);
   assert.match(update, /Press Shift\+P/);
   assert.match(html, /class="mix-shot" src="\/assets\/clip-mix-14\.png"/);
   assert.ok(update.includes("Sound at playhead") && update.includes("להשתיק קליפ בודד"));
