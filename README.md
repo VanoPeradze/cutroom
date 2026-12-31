@@ -13,8 +13,8 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/VanoPeradze/cutroom/releases/download/v2.3-beta-20261230-tracks1/CUTROOM-2.3-Beta-Windows-bb377c3.zip"><strong>Download for Windows</strong></a> &nbsp; · &nbsp;
-  <a href="https://github.com/VanoPeradze/cutroom/releases/download/v2.3-beta-20261230-tracks1/CUTROOM-2.3-Beta-combined-bb377c3.zip"><strong>Download for Mac</strong></a> &nbsp; · &nbsp;
+  <a href="https://github.com/VanoPeradze/cutroom/releases/download/v2.3-beta-20261231-studio1/CUTROOM-2.3-Beta-Windows-a1c8a8a.zip"><strong>Download for Windows</strong></a> &nbsp; · &nbsp;
+  <a href="https://github.com/VanoPeradze/cutroom/releases/download/v2.3-beta-20261231-studio1/CUTROOM-2.3-Beta-combined-a1c8a8a.zip"><strong>Download for Mac</strong></a> &nbsp; · &nbsp;
   <a href="#quick-start">Setup</a> &nbsp; · &nbsp;
   <a href="https://cutroom-studio.expo.app/">Website</a> &nbsp; · &nbsp;
   <a href="docs/README_HE.md">Hebrew guide</a>
@@ -30,8 +30,8 @@
 
 | System | Before you start | Open after extracting |
 | --- | --- | --- |
-| [Windows ZIP](https://github.com/VanoPeradze/cutroom/releases/download/v2.3-beta-20261230-tracks1/CUTROOM-2.3-Beta-Windows-bb377c3.zip) | Check that WinGet is available and install the [Microsoft Visual C++ x64 runtime](https://aka.ms/vc14/vc_redist.x64.exe). | **START CUTROOM.bat** beside the **App** folder |
-| [Mac ZIP](https://github.com/VanoPeradze/cutroom/releases/download/v2.3-beta-20261230-tracks1/CUTROOM-2.3-Beta-combined-bb377c3.zip) | macOS 15 or later on Apple silicon or Intel. The launcher is unsigned. Read the [Mac setup guide](https://github.com/VanoPeradze/cutroom/blob/master/docs/MAC_BETA.md). | Open **mac** in the combined ZIP and run **START CUTROOM.command** |
+| [Windows ZIP](https://github.com/VanoPeradze/cutroom/releases/download/v2.3-beta-20261231-studio1/CUTROOM-2.3-Beta-Windows-a1c8a8a.zip) | Check that WinGet is available and install the [Microsoft Visual C++ x64 runtime](https://aka.ms/vc14/vc_redist.x64.exe). | **START CUTROOM.bat** beside the **App** folder |
+| [Mac ZIP](https://github.com/VanoPeradze/cutroom/releases/download/v2.3-beta-20261231-studio1/CUTROOM-2.3-Beta-combined-a1c8a8a.zip) | macOS 15 or later on Apple silicon or Intel. The launcher is unsigned. Read the [Mac setup guide](https://github.com/VanoPeradze/cutroom/blob/master/docs/MAC_BETA.md). | Open **mac** in the combined ZIP and run **START CUTROOM.command** |
 | [Linux source](docs/PLATFORMS.md) | Development setup with Python 3.12, Bash and FFmpeg. | Run `bash setup_linux.sh` once, then `bash run_linux.sh` |
 
 Keep the launch window open while you edit. CUTROOM opens in your browser and stores projects on your computer. If the browser stays closed, open the address printed in the launch window.
@@ -56,7 +56,7 @@ Only whole clips move. If a clip crosses the boundary, split it at the time CUTR
 
 **Check spoken clips.** The local picker handles more examples of quoted questions, incomplete answers and sponsorships in Hebrew and English. Listen to the first and last few seconds before accepting a suggestion.
 
-[See the track control](https://github.com/VanoPeradze/cutroom/blob/master/website/public/assets/cutroom-23-follow.png) · [Release files and checks](https://github.com/VanoPeradze/cutroom/releases/tag/v2.3-beta-20261230-tracks1) · [Changelog](CHANGELOG.md) · [Editing limits](docs/INDEPENDENT_TRACKS.md)
+[See the track control](https://github.com/VanoPeradze/cutroom/blob/master/website/public/assets/cutroom-23-follow.png) · [Release files and checks](https://github.com/VanoPeradze/cutroom/releases/tag/v2.3-beta-20261231-studio1) · [Changelog](CHANGELOG.md) · [Editing limits](docs/INDEPENDENT_TRACKS.md)
 
 ## Choose how to use AI
 
